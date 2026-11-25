@@ -143,5 +143,37 @@ test('server keeps profile secrets private, translates a reference only, isolate
   assert.equal((await processReference('scholar',legacy.id)).status,'done');
   assert.deepEqual(seen.slice(migratedFrom).filter(translation).map(r=>[r.model,englishOf(r)]),[['scholar',['CACHED_BEFORE_FAILURE','ABORT_THIS_BLOCK','NOT_YET_ATTEMPTED']]]);
 
+  const aReaderUrl=route+'/reference-reader?source='+a.id;
+  const freshness=async()=>{const {stale,sourceChanged}=await api(aReaderUrl);return {stale,sourceChanged};};
+  assert.deepEqual(await freshness(),{stale:false,sourceChanged:false},'changes to other files leave this translation current');
+  const imported=await fetch(base+route+'/parsed?source='+a.id,{method:'POST',headers:{'x-parse-format':'json'},
+   body:JSON.stringify([{type:'text',page_idx:0,text:'Corrected text from the same PDF.'}])});
+  assert.equal(imported.status,200);
+  assert.deepEqual(await freshness(),{stale:true,sourceChanged:false},'a new parse does not change the original');
+  const course='/w/'+encodeURIComponent(p.id),aPage=course+'/read/ref/'+encodeURIComponent(a.id)+'/p/1';
+  if(ui){
+   await go(ui,'#'+course+'/overview');
+   await reload(ui);
+   await waitText(ui,'材料有变化 · 建议更新','main');
+   await go(ui,'#'+aPage);
+   await waitText(ui,'材料有变化 · 建议更新','main');
+  }
+  const readerPath=path.join(data,'classes',p.id,'Output','References',a.id,'Reference_Reader.json');
+  const published=JSON.parse(await readFile(readerPath,'utf8'));
+  const {sourceHash:oldSourceHash,...withoutSourceHash}=published;
+  await writeFile(readerPath,JSON.stringify(withoutSourceHash));
+  assert.deepEqual(await freshness(),{stale:true,sourceChanged:false},'an older result without an original hash cannot prove a change');
+  // Simulate a translation from an older original by changing only its saved provenance.
+  assert.notEqual(oldSourceHash,b.sha256);
+  await writeFile(readerPath,JSON.stringify({...published,sourceHash:b.sha256}));
+  assert.deepEqual(await freshness(),{stale:true,sourceChanged:true});
+  if(ui){
+   await go(ui,'#'+course+'/overview');
+   await reload(ui);
+   await waitText(ui,'原件已变更 · 建议更新','main');
+   await go(ui,'#'+aPage);
+   await waitText(ui,'原件已变更 · 建议更新','main');
+  }
+
  }finally{await ui?.close();child.kill();await new Promise(r=>child.once('exit',r));await new Promise(r=>mock.close(r));await rm(data,{recursive:true,force:true});}
 });

@@ -805,9 +805,9 @@ const server=http.createServer(async(req,res)=>{
    }
    if(action==='reference-reader'&&method==='GET'){
     const f=p.files.find(f=>f.id===url.searchParams.get('source')&&f.role==='reading');if(!f)throw Error('参考文献不存在。');
-    const {source,paragraphs,summary,stale,reader}=await referenceProgress(p,f,dir),settings=await config(),task=p.tasks?.[taskKey('reference',f.id)],glossary=await readReferenceTerms(dir,f.id,source);
+    const {source,paragraphs,summary,stale,sourceChanged,reader}=await referenceProgress(p,f,dir),settings=await config(),task=p.tasks?.[taskKey('reference',f.id)],glossary=await readReferenceTerms(dir,f.id,source);
     const needsPublish=summary.completed>0&&summary.completed===summary.total&&(!reader||reader.summary?.blocked>0);
-    return respond(res,200,{sourceId:f.id,source:f.name,sourceWarnings:{missingPages:source.parserCoverage?.missing||[],uncertaintyCount:source.uncertainties?.length||0},pdf:/\.pdf$/i.test(f.name),generated:summary.completed>0||summary.blocked>0,stale,needsPublish,paragraphs,summary,terminology:glossary?{terms:glossary.terms,status:glossary.status,error:glossary.error,current:glossary.current}:null,taskStatus:task?.status,taskError:task?.error,models:settings.modelProfiles.map(({id,name,model})=>({id,name,model}))});
+    return respond(res,200,{sourceId:f.id,source:f.name,sourceWarnings:{missingPages:source.parserCoverage?.missing||[],uncertaintyCount:source.uncertainties?.length||0},pdf:/\.pdf$/i.test(f.name),generated:summary.completed>0||summary.blocked>0,stale,sourceChanged,needsPublish,paragraphs,summary,terminology:glossary?{terms:glossary.terms,status:glossary.status,error:glossary.error,current:glossary.current}:null,taskStatus:task?.status,taskError:task?.error,models:settings.modelProfiles.map(({id,name,model})=>({id,name,model}))});
    }
    if(action==='reference-file'&&['GET','HEAD'].includes(method)){
     const f=p.files.find(f=>f.id===url.searchParams.get('source')&&f.role==='reading');if(!f)throw Error('参考文献不存在。');return serveLocalFile(req,res,dir,f,{mime:/\.pdf$/i.test(f.name)?'application/pdf':'application/octet-stream'});

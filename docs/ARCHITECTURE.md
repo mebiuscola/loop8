@@ -2,7 +2,7 @@
 
 > 规则见 `AGENTS.md`，进度见 `docs/STATUS.md`，接口见 `docs/API.md`，界面结构见 `docs/IA-PROPOSAL.md`。
 > 本文写的是"代码里有、但不读代码看不出来"的机制和不变量。改到这些地方时先读这里，改完同步更新。
-> 最后更新：2026-11-24（Claude Code）。
+> 最后更新：2026-11-25（Codex）。
 
 ## 1. 数据怎么存
 
@@ -46,7 +46,7 @@
 - 先读 PDF 文字层（`lib/pdf-text.mjs`），读不出的用 MinerU 或 AI 补救。
 - 翻译（`lib/reference-study.mjs`）：先整理本文自己的术语表（`lib/reference-terms.mjs`：每部分约 3 万字符，最多 120 条，并核对确实出现在原文中），再按约 4000 字符 / 12 段一批、几批同时翻译。回复被截断时用 `salvageTranslations`（`lib/translation-batch.mjs`）保留完整的段，只补缺的。
 - 同一周同一时间只翻译一份文献，其他排队（`tasks['reference:<id>'].status==='queued'`）。其他任务类型忙时仍直接拒绝（待办）。
-- 状态文字："原件已变更"目前只看 `stale`，还没有像课件那样区分原件变化和其他材料变化（待办，见 `docs/STATUS.md`）。
+- 状态文字：已发布译文记录的原件哈希与当前有效原件不同时，显示"原件已变更"（`sourceChanged`）。只有解析变化，或旧译文缺少原件哈希时，沿用原有的过期判定（`stale`），显示"材料有变化"。其他文件的变化不影响这份文献的译文。
 
 ## 4. 模型分配与思考强度
 

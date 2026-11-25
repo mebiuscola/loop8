@@ -36,7 +36,8 @@ export function referenceStatus(project:Project,file:SourceFile,reader?:Referenc
  if(task?.status==='running')return {kind:'running',text:'翻译中'+(reader?' '+reader.summary.completed+'/'+reader.summary.total:'')};
  if(!reader)return {kind:'idle',text:'读取中…'};
  const {total,completed,blocked}=reader.summary;
- if(reader.stale)return {kind:'stale',text:'原件已变更 · 建议更新'};
+ if(reader.sourceChanged)return {kind:'stale',text:'原件已变更 · 建议更新'};
+ if(reader.stale)return {kind:'stale',text:'材料有变化 · 建议更新'};
  if(total&&completed===total)return {kind:'done',text:'已翻译'};
  if(task&&['error','partial'].includes(task.status)){
   const k=taskStatus(task);return {kind:k,text:(k==='stopped'?'已停止':'失败')+(k==='failed'?reason(task.error):'')+' · '+completed+'/'+total+' 已保存'+(blocked?' · '+blocked+' 段被过滤':'')};
