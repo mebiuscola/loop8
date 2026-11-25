@@ -5,7 +5,7 @@
 import {api,ApiError,type Project,type ProjectSummary,type Task} from './api';
 import {courseStatus,taskStatus,taskLabel,type StatusKind} from './status';
 
-export interface TaskRow{courseId:string;courseName:string;key:string;action:string;target:string;kind:StatusKind;detail:string;time?:string;}
+export interface TaskRow{courseId:string;courseName:string;key:string;action:string;target:string;kind:StatusKind;detail:string;time?:string;reference?:Task;}
 
 const FAST=3000,SLOW=15000,SAFETY=60000,SETTLE=250;
 // "知道了" is stored on the task by the server (task.dismissed) so every device agrees. It records
@@ -94,9 +94,10 @@ class Store{
   if(id)await this.tick();
  }
 
- /** Load full objects of courses that have running or unfinished tasks, for readable task names. */
+ /** Load full objects of courses shown in the panel, for readable task names. */
  async loadTaskDetails(){
-  const wanted=this.projects.filter(p=>Object.keys(p.tasks||{}).length&&courseStatus(p)!=='ready'&&!this.details[p.id]);
+  const dayAgo=Date.now()-86400000;
+  const wanted=this.projects.filter(p=>!this.details[p.id]&&Object.values(p.tasks||{}).some(task=>task.status!=='complete'||Date.parse(task.finished||'')>=dayAgo));
   if(!wanted.length)return;
   const loaded=await Promise.allSettled(wanted.map(p=>api.getProject(p.id)));
   const next={...this.details};
@@ -115,7 +116,7 @@ class Store{
     if((kind==='failed'||kind==='stopped')&&this.isDismissed(p.id,key,task))continue;
     const {action,target}=taskLabel(key,full||undefined);
     const detail=kind==='running'?(task.stage||''):kind==='done'?'':(task.error||task.stage||'');
-    rows.push({courseId:p.id,courseName:p.name,key,action,target,kind,detail,time});
+    rows.push({courseId:p.id,courseName:p.name,key,action,target,kind,detail,time,reference:key.startsWith('reference:')?task:undefined});
    }
   }
   const order:Record<StatusKind,number>={running:0,failed:1,stopped:2,stale:3,idle:4,done:5};

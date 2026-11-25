@@ -9,11 +9,13 @@
  import {courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
  import {canChangeRole,deckReviewText,isPdf,isPlainBb,materialView,roleLabel,roleTag,sizeText} from '../../lib/overview';
+ import ReferenceTaskDetails from '../ReferenceTaskDetails.svelte';
 
  let {project,file,reader,locked}:{project:Project;file:SourceFile;reader?:CoursewareReader|ReferenceReader|null;locked:boolean}=$props();
 
  const view=$derived(materialView(project,file,reader));
  const ai=$derived(file.aiParse);
+ const translationTask=$derived(file.role==='reading'?project.tasks?.['reference:'+file.id]:undefined);
  const running=$derived(ai?.status==='running'||file.parseStatus==='running');
  const pendingDelete=$derived(project.materialDeletionPending?.sourceId===file.id);
  const readHref=$derived(courseHref(project.id,'read',(file.role==='ppt'?'ppt':'ref')+'/'+encodeURIComponent(file.id)+'/p/1'));
@@ -29,6 +31,7 @@
  function step(){
   const s=view.step;if(!s)return;
   if(s.kind==='cancel')act(()=>api.cancelAiParse(project.id,file.id),'正在停止；已完成的页面会保留。');
+  else if(s.kind==='cancel-reference'&&translationTask?.runId){const runId=translationTask.runId;act(()=>api.cancelReference(project.id,file.id,runId),'正在停止；已完成的译文会保留。');}
   else if(s.kind==='ai-parse')act(()=>api.aiParse(project.id,file.id),'已开始，可以去阅读已完成的部分。');
   else if(s.kind==='parse-pdf')act(()=>api.parsePdf(project.id,file.id),'已开始解析。');
   else if(s.kind==='translate')act(async()=>{const p=await api.process(project.id,'reference',file.id);queuedNow=p?.tasks?.['reference:'+file.id]?.status==='queued';},()=>queuedNow?'本周有其他任务正在进行，翻译已排队，完成后自动开始。':'已开始翻译。');
@@ -83,7 +86,7 @@
  };
  const queued=$derived(project.tasks?.['reference:'+file.id]?.status==='queued');
  const elapsed=$derived(ai?.started?Math.max(0,Math.round(((ai.finished||Date.now())-ai.started)/1000)):0);
- const hasDetails=$derived(!!(ai||file.error||file.progress||file.parseSource));
+ const hasDetails=$derived(!!(translationTask||ai||file.error||file.progress||file.parseSource));
 </script>
 
 <svelte:window onclick={outside} onkeydown={e=>{if(e.key==='Escape')menuOpen=false;}}/>
@@ -105,7 +108,7 @@
    <a class="btn" href={readHref}>阅读</a>
   {:else if view.step}
    <!-- Next steps use the normal button style: "＋ 添加文件" stays the page's one main button. -->
-   <button class="btn" onclick={step} disabled={working||locked&&view.step.kind!=='cancel'&&view.step.kind!=='translate'}>{view.step.label}</button>
+   <button class="btn" onclick={step} disabled={working||locked&&!['cancel','cancel-reference','translate'].includes(view.step.kind)}>{view.step.label}</button>
   {/if}
   <div class="menu" bind:this={menuWrap}>
    <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多" aria-label={'更多 · '+file.name}>⋯</button>
@@ -149,6 +152,11 @@
  {#if hasDetails}
   <details class="details">
    <summary>详情</summary>
+   {#if translationTask}
+    <p><strong>翻译记录</strong></p>
+    <ReferenceTaskDetails task={translationTask}/>
+   {/if}
+   {#if file.role==='reading'&&(ai||file.error||file.progress||file.parseSource)}<p><strong>解析记录</strong></p>{/if}
    {#if file.parseSource}<p>文字来源：{file.parseSource==='text-layer'?'PDF 自带文字（未上传）':'MinerU 识别'}</p>{/if}
    {#if file.progress}<p>进度：{file.progress}</p>{/if}
    {#if file.error}<p class="error">{file.error}</p>{/if}

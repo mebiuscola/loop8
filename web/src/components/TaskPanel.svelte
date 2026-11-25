@@ -1,6 +1,8 @@
 <script lang="ts">
  import {onMount} from 'svelte';
  import StatusBadge from './StatusBadge.svelte';
+ import ReferenceTaskDetails from './ReferenceTaskDetails.svelte';
+ import {api} from '../lib/api';
  import {store} from '../lib/store.svelte';
  import {courseHref} from '../lib/router.svelte';
  import {statusWord} from '../lib/status';
@@ -8,6 +10,13 @@
  let {onclose}:{onclose:()=>void}=$props();
  // Load once per opening. (An $effect here would track store.details and re-run after every load.)
  onMount(()=>{store.loadTaskDetails();});
+ let stopping=$state(''),stopError=$state<{runId:string;text:string}|null>(null);
+ async function stop(courseId:string,key:string,runId:string){
+  stopping=runId;stopError=null;
+  try{await api.cancelReference(courseId,key.slice('reference:'.length),runId);await store.refresh();}
+  catch(error){stopError={runId,text:(error as Error).message};}
+  finally{stopping='';}
+ }
 
  function when(time?:string){
   if(!time)return '';
@@ -24,11 +33,16 @@
     <li class={t.kind}>
      <div class="main">
       <div class="title"><span class="course">{t.courseName}</span>{' · '+t.action}{#if t.target}<span class="target">{' · '+t.target}</span>{/if}</div>
-      {#if t.detail}<div class="detail">{t.detail}</div>{/if}
+      {#if t.reference}<div class="detail"><ReferenceTaskDetails task={t.reference} compact/></div>
+      {:else if t.detail}<div class="detail">{t.detail}</div>{/if}
+      {#if stopError&&t.reference?.runId===stopError.runId}<div class="detail" role="alert">{stopError.text}</div>{/if}
      </div>
      <div class="side">
       <StatusBadge kind={t.kind} text={t.kind==='done'?statusWord.done+' · '+when(t.time):undefined}/>
       <div class="row-actions">
+       {#if t.reference?.status==='running'&&t.reference.runId}
+        <button class="btn btn-quiet" disabled={stopping===t.reference.runId} onclick={()=>stop(t.courseId,t.key,t.reference!.runId!)}>停止翻译</button>
+       {/if}
        {#if t.kind==='failed'||t.kind==='stopped'}<button class="btn btn-quiet" onclick={e=>{e.stopPropagation();store.dismiss(t);}} title="从列表中移除；材料或课堂旁的状态和继续按钮不变">知道了</button>{/if}
        <a class="btn btn-quiet" href={courseHref(t.courseId,'overview')} onclick={onclose}>去看看</a>
       </div>
@@ -36,7 +50,7 @@
     </li>
    {/each}
   </ul>
-  <p class="note">停止或继续：点"去看看"，在对应的材料、课堂或 Deep Dive 旁操作。"知道了"只把失败或停止的任务从这里移除，再次运行后仍会显示。</p>
+  <p class="note">点"去看看"打开对应的材料、课堂或 Deep Dive。"知道了"会收起这次记录，材料旁仍可继续。</p>
  {:else}
   <p class="empty">没有正在运行或需要处理的任务。</p>
  {/if}

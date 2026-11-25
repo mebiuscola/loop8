@@ -22,6 +22,11 @@ test('ChatGPT default serves diagnostics, Ask, whole course workflows and isolat
   let firstReference=0,secondReference=0;
   registerHooks({load(url,context,next){
    const value=next(url,context);
+   if(url.endsWith('/lib/acp-jobs.mjs'))return {...value,source:value.source.toString()
+    .replaceAll('Date.now()', '(Date.now()+(globalThis.workflowClockOffset||0))')
+    .replace('Math.min(abandonMs,5000)', 'Math.min(abandonMs,20)')};
+   if(url.endsWith('/lib/chatgpt-responses.mjs'))return {...value,source:value.source.toString()
+    .replace('AbortSignal.timeout(600000)','AbortSignal.timeout(text.includes("TIMEOUT_REFERENCE")?500:600000)')};
    if(!url.endsWith('/lib/chatgpt-plan.mjs'))return value;
    return {...value,source:value.source.toString().replace(
     'request=fetch,vault=windowsVault','request=globalThis.responsesFixture,vault=windowsVault'
@@ -53,6 +58,15 @@ test('ChatGPT default serves diagnostics, Ask, whole course workflows and isolat
    else if(prompt.includes('Reference glossary'))text='{"terms":[]}';
    else if(prompt.includes('Reference bilingual translation')){
     const english=input.english??input.items.map(i=>i.english).join(' ');
+    if(english.includes('UNOBSERVED_REFERENCE')){
+     globalThis.workflowClockOffset=65000;
+     await new Promise(resolve=>setTimeout(resolve,100));
+     options.signal.throwIfAborted();
+    }
+    if(english.includes('TIMEOUT_REFERENCE'))return new Response(new ReadableStream({start(stream){
+     if(options.signal.aborted)stream.error(options.signal.reason);
+     else options.signal.addEventListener('abort',()=>stream.error(options.signal.reason),{once:true});
+    }}),{headers:{'content-type':'text/event-stream'}});
     if(english.includes('FIRST_REFERENCE'))assert.equal(++firstReference,1);
     if(english.includes('SECOND_REFERENCE')&&++secondReference===1){
      const stopped=new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
@@ -72,18 +86,20 @@ test('ChatGPT default serves diagnostics, Ask, whole course workflows and isolat
    return new Response(Buffer.from(event({type:'response.output_text.delta',delta:text})+event({type:'response.completed',response:{status:'completed'}})));
   };
  `);
- const child=spawn(process.execPath,['--import',pathToFileURL(fixture).href,'server.mjs'],{cwd:new URL('..',import.meta.url),
-  env:{...process.env,PORT:'0',CLASSROOM_DATA:dir},windowsHide:true,stdio:['ignore','pipe','pipe']});
- let log='';
- child.stdout.on('data',value=>log+=value);
- child.stderr.on('data',value=>log+=value);
- t.after(async()=>{
-  if(child.exitCode===null&&child.signalCode===null){child.kill();await new Promise(resolve=>child.once('exit',resolve));}
-  await rm(dir,{recursive:true,force:true,maxRetries:4,retryDelay:50});
- });
- let base;
- for(let i=0;i<200&&!base&&child.exitCode===null;i++){await sleep(25);base=log.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];}
- assert(base,log);
+ let child,base;
+ async function startServer(){
+  child=spawn(process.execPath,['--import',pathToFileURL(fixture).href,'server.mjs'],{cwd:new URL('..',import.meta.url),
+   env:{...process.env,PORT:'0',CLASSROOM_DATA:dir},windowsHide:true,stdio:['ignore','pipe','pipe']});
+  let log='';base=null;
+  child.stdout.on('data',value=>log+=value);child.stderr.on('data',value=>log+=value);
+  for(let i=0;i<200&&!base&&child.exitCode===null;i++){await sleep(25);base=log.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];}
+  assert(base,log);
+ }
+ async function stopServer(){
+  if(child?.exitCode===null&&child.signalCode===null){const exited=new Promise(resolve=>child.once('exit',resolve));child.kill();await exited;}
+ }
+ t.after(async()=>{await stopServer();await rm(dir,{recursive:true,force:true,maxRetries:4,retryDelay:50});});
+ await startServer();
  async function request(route,options){
   const response=await fetch(base+route,options),value=await response.json();
   assert(response.ok,JSON.stringify(value));
@@ -160,16 +176,79 @@ test('ChatGPT default serves diagnostics, Ask, whole course workflows and isolat
  ])});
  // The first 12 paragraphs fill one batch; one batch at a time, so the stop comes after they are saved.
  await post('/api/settings/editor',{section:'advanced',parseConcurrency:1});
- const referenceJob=(await post(route+'/process',{mode:'reference',sourceId:reference.id})).chatgptJobId;
+ const started=await post(route+'/process',{mode:'reference',sourceId:reference.id}),key='reference:'+reference.id;
+ const referenceJob=started.chatgptJobId;
  const marker=path.join(dir,'reference-started');
  for(let i=0;i<200;i++){if(await access(marker).then(()=>true,()=>false))break;await sleep(20);}
  await access(marker);
- await post('/api/chatgpt/jobs/'+referenceJob+'/cancel',{});
+ await go(ui,'#/w/'+encodeURIComponent(project.id)+'/overview');
+ await waitText(ui,'停止翻译','main');
+ await ui.evaluate(`document.querySelector('.topbar button[title="后台任务"]').click()`);
+ await waitText(ui,'等待模型回复','[role=dialog][aria-label=后台任务]');
+ await click(ui,'停止翻译','[role=dialog][aria-label=后台任务] button');
  for(let i=0;i<200;i++){if((await request('/api/chatgpt/jobs/'+referenceJob)).status==='cancelled')break;await sleep(20);}
  assert.equal((await request('/api/chatgpt/jobs/'+referenceJob)).status,'cancelled');
  assert.equal((await request(route+'/reference-reader?source='+reference.id)).summary.completed,12);
+ const stopped=(await request(route)).tasks[key];
+ assert.equal(stopped.runId,started.tasks[key].runId);
+ assert.equal(stopped.started,started.tasks[key].started);
+ assert(stopped.finished);
+ assert.equal(stopped.endReason,'user_stopped');
+ assert.equal(stopped.phase,'translation');
+ assert.deepEqual(stopped.progress,{total:13,completed:12,blocked:0,reused:0});
+ assert.deepEqual(stopped.models,{referenceTerms:{model:'fixture-model',provider:'chatgpt-plan'},referenceTranslation:{model:'fixture-model',provider:'chatgpt-plan'}});
+ assert.equal(stopped.waitingSince,undefined);
+ await waitText(ui,'手动停止','main');
  await wait((await post(route+'/process',{mode:'reference',sourceId:reference.id})).chatgptJobId);
  const reader=await request(route+'/reference-reader?source='+reference.id);
  assert.equal(reader.summary.completed,13);
  assert.equal(reader.paragraphs[0].chinese,'文献中文译文。');
+ const completed=(await request(route)).tasks[key];
+ assert.equal(completed.endReason,'complete');
+ assert.equal(completed.previous.runId,stopped.runId);
+ assert.deepEqual(completed.progress,{total:13,completed:13,blocked:0,reused:12});
+ assert.deepEqual(Object.keys(completed.models),['referenceTranslation'],'saved glossary does not count as a request');
+ const uploadReference=async name=>{
+  const f=(await request(route+'/upload',{method:'POST',headers:{'x-file-role':'reading','x-file-name':name+'.pdf'},body:Buffer.concat([testPdf(),Buffer.from(name)])})).files.at(-1);
+  await request(route+'/parsed?source='+f.id,{method:'POST',headers:{'x-parse-format':'json'},body:JSON.stringify([{type:'text',page_idx:0,text:name+' Comparative reading evidence.'}])});
+  return f.id;
+ };
+ const finishedReference=async id=>{
+  for(let i=0;i<200;i++){
+   const task=(await request(route)).tasks['reference:'+id];
+   if(task?.finished)return task;
+   await sleep(25);
+  }
+  assert.fail('reference did not finish');
+ };
+ const unobserved=await uploadReference('UNOBSERVED_REFERENCE');
+ await post(route+'/process',{mode:'reference',sourceId:unobserved});
+ // Only project status is refreshed while the fixture advances the job's clock past its old expiry.
+ const background=await finishedReference(unobserved);
+ assert.equal(background.endReason,'complete');
+ assert.equal(background.progress.completed,1);
+ const timedOut=await uploadReference('TIMEOUT_REFERENCE');
+ await post(route+'/process',{mode:'reference',sourceId:timedOut});
+ const timed=await finishedReference(timedOut);
+ assert.equal(timed.endReason,'timeout');
+ assert.equal(timed.phase,'translation');
+ assert.equal(timed.error,'模型请求超时。');
+ assert.equal(timed.progress.completed,0);
+ assert.equal(timed.models.referenceTranslation.model,'fixture-model');
+
+ const lostId=await uploadReference('RESTART_REFERENCE'),lostKey='reference:'+lostId;
+ const saved=await request(route);
+ // Simulate the durable snapshot of a task interrupted by an abrupt service exit.
+ saved.status='running';
+ saved.tasks[lostKey]={...stopped,status:'running',runId:'restart-fixture',finished:undefined,endReason:undefined,waitingSince:new Date().toISOString()};
+ await ui.close();
+ await stopServer();
+ await writeFile(path.join(dir,'classes',project.id,'project.json'),JSON.stringify(saved));
+ await startServer();
+ const interrupted=(await request(route)).tasks[lostKey];
+ assert.equal(interrupted.status,'interrupted');
+ assert.equal(interrupted.endReason,'service_interrupted');
+ assert.equal(interrupted.started,stopped.started);
+ assert.equal(interrupted.waitingSince,undefined);
+ assert.equal(interrupted.progress.completed,0,'startup counts the saved checkpoint for this reference');
 });

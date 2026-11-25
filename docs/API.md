@@ -99,11 +99,14 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | `reference` | 参考文献翻译（2026-11-24 起）：先从这篇文献本身整理术语表（每约 3 万字一次请求，模型给出的词必须在原文中出现才保留，最多 120 条，存于 `Parsed/<id>/reference-terms.json`，原文解析不变时复用；失败时照常翻译并给出提示），再按约 4000 字符 / 12 段一批翻译（可跨页），按"材料解析并发数"同时进行；每批只带上批内出现的术语 `referenceTerminology`，不带课件的本周术语表 | referenceTranslation, referenceTerms（参考文献术语整理；未单独指定时跟随 referenceTranslation） |
 | `reading` | Reading / BB PDF 解析（需 `sourceId`）。先读 PDF 自带文字层，扫描件或文字损坏时交给 MinerU；`engine:"mineru"` 始终用 MinerU。完成后文件带 `parseSource`：`text-layer` 或 `mineru`（旧数据和导入的解析没有此字段） | — |
 
-若所选模型是 ACP 或 ChatGPT 订阅，返回值中带 `acpJobId` 或 `chatgptJobId`，前端随后用第 7 节的 jobs 接口跟踪。
+若所选模型是 ACP 或 ChatGPT 订阅，返回值中带 `acpJobId` 或 `chatgptJobId`，可用第 7 节的 jobs 接口查询和停止。课程生成通过项目任务状态和事件流显示进度，切换或关闭网页不会结束后台生成。单次模型请求仍按连接各自的超时处理。
+
+参考文献翻译的 `tasks["reference:<sourceId>"]` 还可包含 `runId`、`phase`（`starting/glossary/translation/publishing`）、`started`、`finished`、`waitingSince`（当前最早发出、尚在处理的模型请求）、`progress: {total,completed,blocked,reused}`（已保存段数、过滤段数及本次复用段数）、`models`（按 `referenceTerms/referenceTranslation` 分开记录已发请求的 `{model,provider}`）、`endReason`、`previous`（上一轮结果摘要）。`endReason` 区分已完成、内容过滤、手动停止、服务中断、排队取消和超时、限流、登录等失败原因。旧任务可能没有这些字段。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/projects/:id/output?name=&scope=` | 下载生成结果（Markdown）。`scope` 为 session id 或 `week` |
+| POST | `/api/projects/:id/reference-cancel` | 请求停止正在运行的文献翻译。体：`{sourceId,runId}`，只停止对应的这一次运行。返回 202；已保存的译文可继续阅读，下次翻译复用 |
 
 ## 5. 阅读
 
