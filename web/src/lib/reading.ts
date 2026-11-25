@@ -39,6 +39,10 @@ export function referenceStatus(project:Project,file:SourceFile,reader?:Referenc
  }
  if(!reader)return {kind:'idle',text:'读取中…'};
  const {total,completed,blocked}=reader.summary;
+ if(reader.needsReparse){
+  if(file.parseStatus==='running')return {kind:'running',text:'正在解析 PDF'};
+  return {kind:'idle',text:'旧课件解析缺少文献原文'};
+ }
  if(reader.sourceChanged)return {kind:'stale',text:'原件已变更 · 建议更新'};
  if(reader.stale)return {kind:'stale',text:'材料有变化 · 建议更新'};
  if(total&&completed===total)return {kind:'done',text:'已翻译'};

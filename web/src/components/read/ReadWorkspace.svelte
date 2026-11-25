@@ -59,6 +59,7 @@
   return k==='ppt'?coursewareStatus(project,f,readers[key] as CR|null):referenceStatus(project,f,readers[key] as RR|null);
  };
  const current=$derived(file?readers[keyOf(kind,file.id)]:null);
+ const needsReparse=$derived(kind==='ref'&&(current as RR|null)?.needsReparse);
  const translationTask=$derived(kind==='ref'&&file?project.tasks?.['reference:'+file.id]:undefined);
  // Pages of this courseware being generated right now (index → current step), shown on each page.
  const generating=$derived(kind==='ppt'&&file?.aiParse?.status==='running'?((file.aiParse as {tasks?:Record<string,{phase?:string}>}).tasks||{}):null);
@@ -99,6 +100,7 @@
    if(status.kind==='done')return null;
    return {label:status.kind==='idle'?'生成本周课件导读':status.kind==='stale'?'更新本周课件导读':'继续生成导读',disabled:false};
   }
+  if(needsReparse)return (current as RR).pdf?{label:file.parseStatus==='running'?'解析中…':'重新解析 PDF',disabled:file.parseStatus==='running'}:null;
   if(status.kind==='running')return {label:project.tasks?.['reference:'+file.id]?.status==='queued'?'排队中…':'翻译中…',disabled:true};
   if(status.kind==='done'||status.text==='读取中…')return null;
   return {label:status.kind==='idle'?'翻译这份文献':status.kind==='stale'?'重新翻译':'补译剩余',disabled:false};
@@ -107,7 +109,11 @@
  async function start(){
   if(!file)return;
   starting=true;actionError='';
-  try{await api.process(project.id,kind==='ppt'?'preparation':'reference',kind==='ref'?file.id:undefined);await store.refresh();}
+  try{
+   if(needsReparse)await api.parsePdf(project.id,file.id);
+   else await api.process(project.id,kind==='ppt'?'preparation':'reference',kind==='ref'?file.id:undefined);
+   await store.refresh();
+  }
   catch(e){actionError=e instanceof ApiError?e.message:String(e);}
   finally{starting=false;}
  }

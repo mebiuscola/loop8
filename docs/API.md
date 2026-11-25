@@ -137,6 +137,8 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | GET | `/api/projects/:id/reading-reference-data?ref=` | 引用数据 |
 | GET/HEAD | `/api/projects/:id/reading-pdf?ref=` | 引用对应的 PDF |
 
+复用课件解析的参考文献只在正文段落里返回原文，旧译文按原段落匹配。`needsReparse` 为真表示旧课件解析没有可读的文献原文，可重新解析 PDF。原件和解析报告仍保留。
+
 ## 6. Ask 问答
 
 `POST /api/projects/:id/ask`，体：`{question, scope, focus}`

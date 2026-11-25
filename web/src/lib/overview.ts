@@ -50,6 +50,7 @@ export function materialView(p:Project,f:SourceFile,reader?:CoursewareReader|Ref
  if(task?.status==='running'||task?.status==='queued')return {...referenceStatus(p,f,reader as ReferenceReader),step:task.status==='running'&&task.runId?{kind:'cancel-reference',label:'停止翻译'}:null};
  if(!reader)return {kind:'idle',text:'读取中…',step:null};
  const s=referenceStatus(p,f,reader as ReferenceReader);
+ if((reader as ReferenceReader).needsReparse)return {...s,step:isPdf(f)?{kind:'parse-pdf',label:'重新解析 PDF'}:null};
  if(s.kind==='done')return {...s,step:{kind:'read',label:'阅读'}};
  if(s.kind==='running')return {...s,step:null};
  return {...s,step:{kind:'translate',label:s.kind==='idle'?'翻译':s.kind==='stale'?'重新翻译':'补译剩余'}};

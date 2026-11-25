@@ -8,16 +8,16 @@
 ## 当前状态
 
 - **用户在用的版本：** 2.33.0 加之后的修复（未改版本号），`main` 已推送到 GitHub（2026-11-25）。以后推送仍要先问用户。
-- **当前检出的分支：** `fix/background-reference-translation`，基于 `fix/reference-stale-copy`。ChatGPT 后台生成独立于网页查询运行，参考文献的翻译记录可以查看实际模型、已保存进度和停止原因。用户双击 `Start.cmd` 运行的就是当前检出的分支。
-- **全部测试：** 238 项通过、1 项跳过（真实 PowerPoint 测试，需 `CLASSROOM_POWERPOINT=1`），约 35 秒（2026-11-25，`fix/background-reference-translation`）。已用测试副本在 Edge 核对材料详情和后台任务面板。
+- **当前检出的分支：** `fix/reference-original-text`，基于 `fix/background-reference-translation`。旧课件解析可作为参考文献原文使用，阅读和导出过滤内部标签与检查说明，并沿用能匹配的译文。用户双击 `Start.cmd` 运行的是当前检出的分支。
+- **全部测试：** 239 项通过、1 项跳过（真实 PowerPoint 测试，需 `CLASSROOM_POWERPOINT=1`），约 38 秒（2026-11-25，`fix/reference-original-text`）。已用测试副本在 Edge 核对文献阅读，另验证导出和旧引用。
 
 ## 未合并的分支
 
-`fix/reference-stale-copy`（参考文献提示措辞）和在其之上的 `fix/background-reference-translation`（后台任务和翻译记录），均为 2026-11-25。
+`fix/reference-stale-copy`（参考文献提示措辞）、`fix/background-reference-translation`（后台任务和翻译记录）、`fix/reference-original-text`（清理参考文献正文），依次基于前一分支，均为 2026-11-25。
 
 ## 下一步
 
-检查参考文献 PDF 文字层少页的问题（2026-11-24 提出）。
+继续检查尚未排查的参考文献 PDF 文字层漏页（2026-11-24 提出）。
 
 ## 接手提示（2026-11-24）
 
@@ -48,6 +48,7 @@
 
 ## 已完成（最近）
 
+- 2026-11-25：旧课件 PDF 改作参考文献时，只从结构化原文生成阅读和导出，保留匹配的旧译文和引用。旧课件解析没有可用原文时给出重新解析入口。
 - 2026-11-25：ChatGPT 后台生成不再因网页没查任务接口而自动停止，单次请求仍保留 10 分钟上限。参考文献允许手动停止和续译，记录实际请求模型、阶段、进度、等待时间和结束原因，材料详情分开显示翻译与解析记录。
 - 2026-11-25：参考文献在原件确实变更时显示"原件已变更 · 建议更新"，仅解析变化时显示"材料有变化 · 建议更新"。在测试副本中用 Edge 核对了概览和阅读页。
 - 2026-11-24（已并入 `main`）：加入隔离测试副本和换行符规则；课件导读按图片标识检查新旧；讲稿按字幕修订判断是否过时，Deep Dive 按读取过的材料内容判断。细节见 `docs/ARCHITECTURE.md`。
