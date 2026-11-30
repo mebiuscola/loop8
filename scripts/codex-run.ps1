@@ -28,12 +28,21 @@ New-Item -ItemType Directory -Force $Job | Out-Null
 Copy-Item $Prompt (Join-Path $Job 'prompt.md')
 
 $sandbox=if($ReadOnly){'read-only'}else{'workspace-write'}
-$codexArgs=@('/d','/c','codex','exec')
+# The npm launcher by full path: a child process may not have the npm folder on its PATH.
+$codex=(Get-Command 'codex.cmd' -ErrorAction SilentlyContinue).Source
+if(-not $codex){$codex=Join-Path $env:APPDATA 'npm\codex.cmd'}
+if(-not (Test-Path $codex)){throw "Codex CLI not found (npm install -g @openai/codex)."}
+# The launcher runs the system Node.js, which the child process may not find either.
+$node=(Get-Command 'node.exe' -ErrorAction SilentlyContinue).Source
+if(-not $node){$node=Join-Path $env:ProgramFiles 'nodejs\node.exe'}
+if(-not (Test-Path $node)){throw "Node.js not found (needed by the Codex CLI)."}
+$env:Path=(Split-Path $node)+';'+(Split-Path $codex)+';'+$env:Path
+$codexArgs=@('exec')
 if($Resume){$codexArgs+=@('resume',$Resume)}
 $codexArgs+=@('-c',"sandbox_mode=$sandbox",'--json','-o',('"'+(Join-Path $Job 'last-run.md')+'"'),'-')
 
 $started=Get-Date
-$process=Start-Process -FilePath 'cmd.exe' -ArgumentList $codexArgs -WorkingDirectory $Worktree -NoNewWindow -Wait -PassThru `
+$process=Start-Process -FilePath $codex -ArgumentList $codexArgs -WorkingDirectory $Worktree -NoNewWindow -Wait -PassThru `
  -RedirectStandardInput $Prompt -RedirectStandardOutput (Join-Path $Job 'events.jsonl') -RedirectStandardError (Join-Path $Job 'stderr.log')
 $finished=Get-Date
 
@@ -41,7 +50,8 @@ $events=Get-Content -Raw -Encoding UTF8 (Join-Path $Job 'events.jsonl') -ErrorAc
 $session=$Resume
 if($events -and $events -match '"thread_id"\s*:\s*"([^"]+)"'){$session=$Matches[1]}
 $changed=@(& git -C $Worktree status --porcelain | ForEach-Object { $_.Substring(3) })
-$branch=(& git -C $Worktree branch --show-current)
+$branch=[string](& git -C $Worktree branch --show-current)
+if(-not $branch){$branch='(detached)'}
 
 $summary=[ordered]@{
  session=$session; exitCode=$process.ExitCode; sandbox=$sandbox; resumed=[bool]$Resume
@@ -49,5 +59,5 @@ $summary=[ordered]@{
  minutes=[math]::Round(($finished-$started).TotalMinutes,1); changedFiles=$changed
 }
 $summary | ConvertTo-Json -Depth 3 | Set-Content -Encoding UTF8 (Join-Path $Job 'job.json')
-Write-Output ("Codex finished · exit {0} · {1} min · session {2} · {3} files changed · job {4}" -f $process.ExitCode,$summary.minutes,$session,$changed.Count,$Job)
+Write-Output ("Codex finished - exit {0} - {1} min - session {2} - {3} files changed - job {4}" -f $process.ExitCode,$summary.minutes,$session,$changed.Count,$Job)
 exit $process.ExitCode
