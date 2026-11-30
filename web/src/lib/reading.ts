@@ -1,7 +1,7 @@
 // Status of each readable material, in the six status words (docs/IA-PROPOSAL.md §2).
 import type {CoursewareReader,Project,ReferenceReader,SourceFile} from './api';
 import type {StatusKind} from './status';
-import {taskStatus} from './status';
+import {referenceReason,taskStatus} from './status';
 
 export interface MaterialStatus{kind:StatusKind;text:string;}
 
@@ -33,13 +33,22 @@ export function coursewareStatus(project:Project,file:SourceFile,reader?:Coursew
 export function referenceStatus(project:Project,file:SourceFile,reader?:ReferenceReader|null):MaterialStatus{
  const task=project.tasks?.['reference:'+file.id];
  if(task?.status==='queued')return {kind:'running',text:'排队中 · 前面的任务完成后自动开始'};
- if(task?.status==='running')return {kind:'running',text:'翻译中'+(reader?' '+reader.summary.completed+'/'+reader.summary.total:'')};
+ if(task?.status==='running'){
+  const progress=task.progress||reader?.summary;
+  return {kind:'running',text:(task.phase==='glossary'?'术语整理中':task.phase==='publishing'?'发布译文中':'翻译中')+(progress?' '+progress.completed+'/'+progress.total:'')};
+ }
  if(!reader)return {kind:'idle',text:'读取中…'};
  const {total,completed,blocked}=reader.summary;
- if(reader.stale)return {kind:'stale',text:'原件已变更 · 建议更新'};
+ if(reader.needsReparse){
+  if(file.parseStatus==='running')return {kind:'running',text:'正在解析 PDF'};
+  return {kind:'idle',text:'旧课件解析缺少文献原文'};
+ }
+ if(reader.sourceChanged)return {kind:'stale',text:'原件已变更 · 建议更新'};
+ if(reader.stale)return {kind:'stale',text:'材料有变化 · 建议更新'};
  if(total&&completed===total)return {kind:'done',text:'已翻译'};
- if(task&&['error','partial'].includes(task.status)){
-  const k=taskStatus(task);return {kind:k,text:(k==='stopped'?'已停止':'失败')+(k==='failed'?reason(task.error):'')+' · '+completed+'/'+total+' 已保存'+(blocked?' · '+blocked+' 段被过滤':'')};
+ if(task&&['error','partial','interrupted'].includes(task.status)){
+  const k=taskStatus(task),detail=task.endReason?referenceReason(task):k==='stopped'&&task.status==='error'?'停止原因未记录':'';
+  return {kind:k,text:(k==='stopped'?'已停止':'失败')+(detail?' · '+detail:k==='failed'?reason(task.error):'')+' · '+completed+'/'+total+' 已保存'+(blocked&&task.endReason!=='content_filter'?' · '+blocked+' 段被过滤':'')};
  }
  if(completed)return {kind:'stopped',text:'部分完成 · '+completed+'/'+total};
  return {kind:'idle',text:'未翻译'};

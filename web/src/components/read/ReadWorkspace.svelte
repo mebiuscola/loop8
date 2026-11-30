@@ -59,6 +59,8 @@
   return k==='ppt'?coursewareStatus(project,f,readers[key] as CR|null):referenceStatus(project,f,readers[key] as RR|null);
  };
  const current=$derived(file?readers[keyOf(kind,file.id)]:null);
+ const needsReparse=$derived(kind==='ref'&&(current as RR|null)?.needsReparse);
+ const translationTask=$derived(kind==='ref'&&file?project.tasks?.['reference:'+file.id]:undefined);
  // Pages of this courseware being generated right now (index → current step), shown on each page.
  const generating=$derived(kind==='ppt'&&file?.aiParse?.status==='running'?((file.aiParse as {tasks?:Record<string,{phase?:string}>}).tasks||{}):null);
  // Reference paragraphs without a translation yet (e.g. refused by a model); they can be finished with another model.
@@ -98,6 +100,7 @@
    if(status.kind==='done')return null;
    return {label:status.kind==='idle'?'生成本周课件导读':status.kind==='stale'?'更新本周课件导读':'继续生成导读',disabled:false};
   }
+  if(needsReparse)return (current as RR).pdf?{label:file.parseStatus==='running'?'解析中…':'重新解析 PDF',disabled:file.parseStatus==='running'}:null;
   if(status.kind==='running')return {label:project.tasks?.['reference:'+file.id]?.status==='queued'?'排队中…':'翻译中…',disabled:true};
   if(status.kind==='done'||status.text==='读取中…')return null;
   return {label:status.kind==='idle'?'翻译这份文献':status.kind==='stale'?'重新翻译':'补译剩余',disabled:false};
@@ -106,9 +109,19 @@
  async function start(){
   if(!file)return;
   starting=true;actionError='';
-  try{await api.process(project.id,kind==='ppt'?'preparation':'reference',kind==='ref'?file.id:undefined);await store.refresh();}
+  try{
+   if(needsReparse)await api.parsePdf(project.id,file.id);
+   else await api.process(project.id,kind==='ppt'?'preparation':'reference',kind==='ref'?file.id:undefined);
+   await store.refresh();
+  }
   catch(e){actionError=e instanceof ApiError?e.message:String(e);}
   finally{starting=false;}
+ }
+ async function stopTranslation(){
+  if(!file||!translationTask?.runId)return;
+  menuOpen=false;actionError='';
+  try{await api.cancelReference(project.id,file.id,translationTask.runId);await store.refresh();}
+  catch(e){actionError=e instanceof ApiError?e.message:String(e);}
  }
 
  // Redo one page; the job shows in the task panel and on the page while it runs.
@@ -183,6 +196,7 @@
     <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多">⋯</button>
     {#if menuOpen}
      <div class="menu-list" role="menu">
+      {#if translationTask?.status==='running'&&translationTask.runId}<button role="menuitem" onclick={stopTranslation}>停止翻译</button>{/if}
       {#if file&&kind==='ppt'}<a role="menuitem" href={'/api/projects/'+encodeURIComponent(project.id)+'/source?id='+encodeURIComponent(file.id)}>下载原件</a>{/if}
       {#if file&&kind==='ref'}<a role="menuitem" href={api.referenceFileUrl(project.id,file.id)} target="_blank" rel="noopener">打开原始 PDF <Icon name="external" size={12}/></a>{/if}
       {#if file&&kind==='ref'&&untranslated&&status?.kind!=='running'&&status?.kind!=='stale'}

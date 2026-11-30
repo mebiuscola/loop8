@@ -1,5 +1,5 @@
 // The six status words used everywhere (docs/IA-PROPOSAL.md §2).
-import type {Project,ProjectSummary,Task} from './api';
+import type {Project,ProjectSummary,Task,TaskRun} from './api';
 
 export type StatusKind='idle'|'running'|'stopped'|'failed'|'done'|'stale';
 export const statusWord:Record<StatusKind,string>={idle:'未开始',running:'进行中',stopped:'已停止',failed:'失败',done:'已完成',stale:'已过期'};
@@ -9,7 +9,7 @@ const STOPPED=/已停止|已取消|可以继续|可继续/;
 export function taskStatus(task:Task):StatusKind{
  if(task.status==='running'||task.status==='queued')return 'running';   // queued: waits, then starts by itself
  if(task.status==='complete')return 'done';
- if(task.status==='partial')return 'stopped';
+ if(['partial','interrupted','stopped'].includes(task.status)||['user_stopped','service_interrupted','observer_disconnected','queue_cancelled'].includes(task.endReason||''))return 'stopped';
  if(task.status==='error')return STOPPED.test(task.error||'')?'stopped':'failed';
  return 'idle';
 }
@@ -18,9 +18,28 @@ export function taskStatus(task:Task):StatusKind{
 export function courseStatus(p:ProjectSummary,dismissed:(key:string,task:Task)=>boolean=()=>false):'running'|'attention'|'ready'{
  const tasks=Object.entries(p.tasks||{});
  if(p.status==='running'||tasks.some(([,t])=>t.status==='running'))return 'running';
- if(tasks.some(([k,t])=>['error','partial'].includes(t.status)&&!dismissed(k,t)))return 'attention';
+ if(tasks.some(([k,t])=>['error','partial','interrupted'].includes(t.status)&&!dismissed(k,t)))return 'attention';
  return 'ready';
 }
+
+const referenceEndReason:Record<string,string>={
+ complete:'已完成',content_filter:'部分段落被模型过滤',user_stopped:'手动停止',service_interrupted:'服务中断',
+ observer_disconnected:'网页查询中断',queue_cancelled:'已取消排队',start_failed:'排队的翻译未能启动',
+ timeout:'模型请求超时',rate_limit:'模型请求被限流',quota:'模型额度不足',auth:'模型登录或授权失效',
+ configuration:'模型配置有误',transport:'模型连接中断',response:'模型回复未通过检查',failed:'翻译未能完成'
+};
+export function referenceReason(task:TaskRun & {error?:string}){
+ if(task.endReason&&referenceEndReason[task.endReason])return referenceEndReason[task.endReason];
+ if(task.status==='complete')return '已完成';
+ if(task.status==='partial')return '部分完成';
+ if(/content_filter|recitation/i.test(task.error||''))return '模型过滤';
+ if(/超时|timeout/i.test(task.error||''))return '模型请求超时';
+ return taskStatus(task)==='stopped'?'停止原因未记录':'失败原因未记录';
+}
+
+export const referencePhase:Record<NonNullable<TaskRun['phase']>,string>={
+ starting:'准备翻译',glossary:'术语整理',translation:'正文翻译',publishing:'发布译文'
+};
 
 const modeLabel:Record<string,string>={preparation:'课件导读',reading:'文献解析',reference:'文献翻译',script:'讲稿',analysis:'本节 Deep Dive',week:'整周 Deep Dive'};
 

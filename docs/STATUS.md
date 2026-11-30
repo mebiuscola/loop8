@@ -3,31 +3,27 @@
 > 规则见 `AGENTS.md`。每个助手开始时读这里，结束或换手前更新"当前状态"和"下一步"，与改动一起提交。
 > 只写事实和待办，写清日期；过时的条目删掉或移到"已完成"。
 
-最后更新：2026-11-24（Claude Code）
+最后更新：2026-11-30（Claude Code）
 
 ## 当前状态
 
 - **用户在用的版本：** 2.33.0 加之后的修复（未改版本号），`main` 已推送到 GitHub（2026-11-25）。以后推送仍要先问用户。
 - **当前检出的分支：** `main`。用户双击 `Start.cmd` 运行的就是这个分支的代码。
 - **工作流（2026-11-30 起）：** 用户只和 Claude Code 对话；Claude 写任务卡、运行 Codex、审查验收，Codex 在 `D:\classroom-codex`（worktree，无 `data/`）里实现，见 `AGENTS.md`"Claude 规划审查、Codex 实现"和 `docs/tasks/README.md`。`scripts/codex-run.ps1` 已试运行（新会话与续接会话都正常，Codex 沙盒里能跑测试）。
-- **全部测试：** 238 项通过、1 项跳过（真实 PowerPoint 测试，需 `CLASSROOM_POWERPOINT=1`），约 40 秒（2026-11-24，`main` 上）。
+- **全部测试：** 239 项通过、1 项跳过（真实 PowerPoint 测试，需 `CLASSROOM_POWERPOINT=1`）（2026-11-30，合并 Codex 早期三个分支后）。
 
 ## 未合并的分支
 
-没有。`feature/courseware-reader`、`feature/powerpoint-slides` 已于 2026-11-24 并入 `main`（2.33.0）并删除。
+没有。Codex 在新工作流之前做的三个分支（`fix/reference-stale-copy`、`fix/background-reference-translation`、`fix/reference-original-text`）已于 2026-11-30 由 Claude 审查后并入 `main`，审查记录见 `docs/tasks/000-codex-early-branches.md`。
 
 ## 下一步
 
 1. 开发流程整理（2026-11-24，已并入 `main`，2026-11-25 已推送；版本号仍为 2.33.0，未单独发版）：`.gitattributes` 统一换行符为 LF；`scripts/test-server.mjs` 启动测试副本（不自动连 Antigravity、不自动启动 PowerPoint）；接受 `localhost`；ACP 登录测试按时间等待；`AGENTS.md` 写入隐私文件和注意事项。
 2. 导读"按旧图生成"误判修复（2026-11-24，已并入 `main`，2026-11-25 已推送；版本号仍为 2.33.0，未单独发版）：页面缓存分出 `imageKey`，Edge 更新或改绘制代码不再让 PowerPoint / PDF 绘制的课件导读被判为过时，生成导读时也不再丢弃已完成的页（见 `docs/ARCHITECTURE.md` 第 2 节）。讲稿只跟随本节字幕；Deep Dive 按材料内容指纹判断是否过时（`lib/material-inputs.mjs`，`docs/ARCHITECTURE.md` 第 7 节）。2.33.0 改过绘制代码，用户更新到含此修复的版本前，PDF 课件的导读可能显示"按旧图生成"。新增 `docs/ARCHITECTURE.md`（系统结构与关键机制）。
-3. 审查 Codex 在新工作流之前（2026-11-25 至 11-30）做的三个分支，它们层层叠加、未合并：`fix/reference-stale-copy`（区分参考文献原件变化和重新解析）→ `fix/background-reference-translation`（课程生成在后台继续、记录参考文献翻译结果）→ `fix/reference-original-text`（参考文献文字中不混入课件分析标签、复用已保存的译文）。
-4. 参考文献"原件已变更"措辞（可能已由上面第一个分支完成）和 PDF 文字层少页的检查：用户已要求做（2026-11-24），发版前被打断，尚未开始改动。
+3. 参考文献"原件已变更"措辞已完成（2026-11-30 并入）。PDF 文字层少约 18% 页面的检查仍未开始：需要一份已知漏页的样本 PDF。
 
 ## 接手提示（2026-11-24）
 
-**两项被打断的任务从哪里开始：**
-
-- 参考文献"原件已变更"措辞：状态文字来自 `web/src/lib/reading.ts` 的 `referenceStatus`，只看 `reader.stale`；它在 `lib/reference-study.mjs` 的 `referenceProgress` 里算出。课件的同类问题已区分 `sourceChanged`（原件本身变了）和 `stale`（其他材料变了），可照这个做法改。
 - PDF 文字层少约 18% 页面：还没看代码，从 `lib/pdf-text.mjs`（参考文献文字层解析）入手。
 
 **容易被误改回去的设计：**
@@ -42,7 +38,6 @@
 
 ## 待办（用户提过、还没做）
 
-- 参考文献"原件已变更"的提示措辞（课件的同类问题已在 2.29.0 修复）。
 - PDF 文字层解析比预期少约 18% 的页面，需要查原因。
 - 除参考文献翻译外，其他任务（讲稿、Deep Dive 等）在本周忙时也排队，而不是直接拒绝。
 - 多个任务同时写同一课程数据时的保护。
@@ -56,6 +51,10 @@
 
 ## 已完成（最近）
 
+- 2026-11-25：旧课件 PDF 改作参考文献时，只从结构化原文生成阅读和导出，保留匹配的旧译文和引用。旧课件解析没有可用原文时给出重新解析入口。
+- 2026-11-25：ChatGPT 后台生成不再因网页没查任务接口而自动停止，单次请求仍保留 10 分钟上限。参考文献允许手动停止和续译，记录实际请求模型、阶段、进度、等待时间和结束原因，材料详情分开显示翻译与解析记录。
+- 2026-11-25：参考文献在原件确实变更时显示"原件已变更 · 建议更新"，仅解析变化时显示"材料有变化 · 建议更新"。在测试副本中用 Edge 核对了概览和阅读页。
+- 2026-11-24（已并入 `main`）：加入隔离测试副本和换行符规则；课件导读按图片标识检查新旧；讲稿按字幕修订判断是否过时，Deep Dive 按读取过的材料内容判断。细节见 `docs/ARCHITECTURE.md`。
 - 2.33.0（2026-11-24）：课件原页由 PowerPoint 绘制；原页预览简化；课件阅读不再反复加载、可单页重做；近似绘制提示只在近似绘制时显示；去掉放大；Antigravity 思考强度按模型读取；旧"未能识别"计数修正。
 - 2.32.0（2026-11-24）：每项功能单独选择思考强度（Antigravity / API / ChatGPT）。
 - 2.31.0（2026-11-24）：参考文献用自身术语表、批量并发翻译、截断回复只补缺；整课检查单独选模型；模型下拉总在下方展开；Antigravity 计时、工具规则、完整请求日志。

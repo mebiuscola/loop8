@@ -11,8 +11,10 @@ export function readerSignature(project:Project,kind:ReaderKind,f:SourceFile):st
   const a=f.aiParse||{},week=project.tasks?.preparation;
   return JSON.stringify([f.parsed,f.parseStatus,f.externalAnalysis,f.importSummary??null,a.status??null,a.finished??null,project.materialRevision??null,week?.status??null,week?.finished??null]);
  }
- // A reference's translation is saved batch by batch; its task shows each step, so it is followed.
- return JSON.stringify([f.parsed,f.parseStatus,project.materialRevision??null,project.tasks?.['reference:'+f.id]??null]);
+ // Read again when a phase can publish new material or a batch saves new paragraphs.
+ const task=project.tasks?.['reference:'+f.id];
+ const result=task?.runId?[task.runId,task.status,task.phase,task.progress,task.finished]:task??null;
+ return JSON.stringify([f.parsed,f.parseStatus,project.materialRevision??null,result]);
 }
 
 class ReaderCache{

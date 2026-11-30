@@ -59,7 +59,7 @@ test('frontend review fixes: course switching, polling, sidebar, stale scripts, 
   const dot="document.querySelector('nav.sidebar a[title=\"Week A\"] .dot')?.className||''";
   await waitFor(ui,`(${dot}).includes('attention')`,{label:'Week A asks for attention'});
   await click(ui,/1 个任务待处理/);
-  await waitText(ui,'模型未正常结束','[role=dialog]');
+  await waitText(ui,'模型过滤','[role=dialog]');
   await click(ui,'知道了');
   await waitText(ui,'没有正在运行或需要处理的任务。','[role=dialog]');
   await waitFor(ui,`!(${dot}).includes('attention')`,{label:'dot cleared'});

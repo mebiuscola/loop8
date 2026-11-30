@@ -2,7 +2,13 @@
 
 /** queued: a reference translation waiting for another job of the course to finish (docs/API.md). */
 export type TaskStatus='queued'|'running'|'complete'|'partial'|'error'|string;
-export interface Task{status:TaskStatus;stage?:string;error?:string;started?:string;finished?:string;warnings?:unknown[];/** Run acknowledged with "知道了" (server rule taskRun). */dismissed?:string;}
+export interface TaskRun{
+ status:TaskStatus;runId?:string;started?:string;finished?:string;endReason?:string;
+ phase?:'starting'|'glossary'|'translation'|'publishing';
+ progress?:{total:number;completed:number;blocked:number;reused?:number};
+ models?:Partial<Record<'referenceTerms'|'referenceTranslation',{model:string;provider?:string}>>;
+}
+export interface Task extends TaskRun{stage?:string;error?:string;waitingSince?:string;previous?:TaskRun;warnings?:unknown[];/** Run acknowledged with "知道了" (server rule taskRun). */dismissed?:string;}
 /** Per-file AI parsing progress (lib/ai-material.mjs). Fields are optional: older projects lack some. */
 export interface AiParse{status?:string;stage?:string;error?:string;model?:string;started?:number;finished?:number;prepared?:number;completed?:number;total?:number;drafted?:number;
  /** incomplete: pages that could not be recognised; hints: pages with unchecked hints; notes: file-wide notes (docs/API.md). */
@@ -49,7 +55,7 @@ export interface CoursewareReader{sourceId:string;source:string;sourceHash:strin
 export interface ReferenceParagraph{key:string;pageIndex:number|null;printedPage?:string|null;kind:string;english:string;chinese:string;status:'complete'|'pending'|'blocked'|string;}
 /** A reference's own glossary, compiled by AI from its text before translating (docs/API.md). */
 export interface ReferenceTerm{english:string;chinese:string;scope?:string;pages:number[];alternatives?:string[];}
-export interface ReferenceReader{terminology?:{terms:ReferenceTerm[];status:'complete'|'partial'|string;error?:string;current:boolean}|null;sourceId:string;source:string;pdf:boolean;generated:boolean;stale:boolean;needsPublish?:boolean;paragraphs:ReferenceParagraph[];summary:{total:number;completed:number;blocked:number};taskStatus?:string;sourceWarnings?:{missingPages?:number[];uncertaintyCount?:number};}
+export interface ReferenceReader{terminology?:{terms:ReferenceTerm[];status:'complete'|'partial'|string;error?:string;current:boolean}|null;sourceId:string;source:string;pdf:boolean;generated:boolean;stale:boolean;sourceChanged:boolean;needsReparse?:boolean;needsPublish?:boolean;paragraphs:ReferenceParagraph[];summary:{total:number;completed:number;blocked:number};taskStatus?:string;sourceWarnings?:{missingPages?:number[];uncertaintyCount?:number};}
 export type Provider='api'|'antigravity-acp'|'chatgpt-plan';
 /** connectionId groups API models sharing an address and key (absent: the model is its own connection). */
 export interface ModelProfile{id:string;name:string;provider?:Provider;connectionId?:string;baseUrl?:string;model:string;apiKey?:string;hasApiKey?:boolean;clearApiKey?:boolean;contextChars?:number;maxOutputTokens?:number;outputTokenField?:string;visionEnabled?:boolean;acpEntry?:'cli'|'standalone';acpExecutable?:string;acpThinking?:string;}
@@ -103,6 +109,7 @@ export const api={
  /** Weekly Deep Dive over the chosen classes (only classes that have a transcript). */
  /** Translates a reference; with a profile, the remaining paragraphs use that model this time only. */
  processReference:(id:string,sourceId:string,referenceProfileId?:string)=>post<unknown>(project(id)+'/process',{mode:'reference',sourceId,...(referenceProfileId?{referenceProfileId}:{})}),
+ cancelReference:(id:string,sourceId:string,runId:string)=>post<unknown>(project(id)+'/reference-cancel',{sourceId,runId}),
  processWeek:(id:string,sessionIds:string[])=>post<unknown>(project(id)+'/process',{mode:'week',sessionIds}),
  /** A generated Markdown document (Deep Dive, transcript) as text. */
  outputText:async(id:string,name:string,scope:string)=>{
