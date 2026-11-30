@@ -9,6 +9,7 @@
 
 - **用户在用的版本：** 2.33.0 加之后的修复（未改版本号），`main` 已推送到 GitHub（2026-11-25）。以后推送仍要先问用户。
 - **当前检出的分支：** `main`。用户双击 `Start.cmd` 运行的就是这个分支的代码。
+- **工作流（2026-11-30 起）：** 用户只和 Claude Code 对话；Claude 写任务卡、运行 Codex、审查验收，Codex 在 `D:\classroom-codex`（worktree，无 `data/`）里实现，见 `AGENTS.md`"Claude 规划审查、Codex 实现"和 `docs/tasks/README.md`。`scripts/codex-run.ps1` 已试运行（新会话与续接会话都正常，Codex 沙盒里能跑测试）。
 - **全部测试：** 238 项通过、1 项跳过（真实 PowerPoint 测试，需 `CLASSROOM_POWERPOINT=1`），约 40 秒（2026-11-24，`main` 上）。
 
 ## 未合并的分支
@@ -19,7 +20,8 @@
 
 1. 开发流程整理（2026-11-24，已并入 `main`，2026-11-25 已推送；版本号仍为 2.33.0，未单独发版）：`.gitattributes` 统一换行符为 LF；`scripts/test-server.mjs` 启动测试副本（不自动连 Antigravity、不自动启动 PowerPoint）；接受 `localhost`；ACP 登录测试按时间等待；`AGENTS.md` 写入隐私文件和注意事项。
 2. 导读"按旧图生成"误判修复（2026-11-24，已并入 `main`，2026-11-25 已推送；版本号仍为 2.33.0，未单独发版）：页面缓存分出 `imageKey`，Edge 更新或改绘制代码不再让 PowerPoint / PDF 绘制的课件导读被判为过时，生成导读时也不再丢弃已完成的页（见 `docs/ARCHITECTURE.md` 第 2 节）。讲稿只跟随本节字幕；Deep Dive 按材料内容指纹判断是否过时（`lib/material-inputs.mjs`，`docs/ARCHITECTURE.md` 第 7 节）。2.33.0 改过绘制代码，用户更新到含此修复的版本前，PDF 课件的导读可能显示"按旧图生成"。新增 `docs/ARCHITECTURE.md`（系统结构与关键机制）。
-3. 参考文献"原件已变更"措辞和 PDF 文字层少页的检查：用户已要求做（2026-11-24），发版前被打断，尚未开始改动。
+3. 审查 Codex 在新工作流之前（2026-11-25 至 11-30）做的三个分支，它们层层叠加、未合并：`fix/reference-stale-copy`（区分参考文献原件变化和重新解析）→ `fix/background-reference-translation`（课程生成在后台继续、记录参考文献翻译结果）→ `fix/reference-original-text`（参考文献文字中不混入课件分析标签、复用已保存的译文）。
+4. 参考文献"原件已变更"措辞（可能已由上面第一个分支完成）和 PDF 文字层少页的检查：用户已要求做（2026-11-24），发版前被打断，尚未开始改动。
 
 ## 接手提示（2026-11-24）
 
