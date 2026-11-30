@@ -49,6 +49,7 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 - 开发助手可能会自动读取或索引工作区：不要主动打开、搜索或引用这些文件的内容；需要了解真实数据时按下方"查看真实数据"的规定做，只输出数字和结构。
 - 报错、日志、测试输出和提交信息里不写入这些文件中的内容、密钥或令牌。
 - **课程资料测试副本（用户 2026-11-30 同意）：** Claude 用 `scripts/copy-test-data.ps1` 把 `data/classes`（各周的原件、解析结果、输出和缓存）复制到 `D:\classroom-testdata`；**不复制** `settings.json`、`.chatgpt-*`、`diagnostics/`、`.env`。Codex 可以读取和改动这份副本来测试（例如 `runtime\node.exe scripts/test-server.mjs --data D:\classroom-testdata`；运行时 `scripts/codex-run.ps1 -TestData D:\classroom-testdata` 让沙盒能写入它），用户知道这会让 Codex 读到课程内容。仍然：只用副本、绝不碰 `data/`；副本里没有模型设置，不调用任何模型；不把课程正文写进代码、测试、提交信息、任务卡或报告（只写页数、数量、结构）；副本坏了由 Claude 重新复制。
+- **Codex 沙盒能读不能写（2026-11-30 实测）：** Codex 的沙盒只限制写入，不限制读取，它能读到本文件夹（包括 `data/`）；用户同意读取。**写入**本文件夹（包括 `data/` 和其中的原件）会被沙盒拒绝，Codex 只能写自己的工作文件夹 `D:\classroom-codex`、测试副本 `D:\classroom-testdata` 和系统临时文件夹。所以：Codex 运行时只用 `workspace-write` 或 `read-only` 沙盒，**绝不**用关闭沙盒的方式（`danger-full-access` / `--dangerously-bypass-approvals-and-sandbox`），也不把本文件夹加进可写目录。
 
 ## 工作方式
 
