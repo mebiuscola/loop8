@@ -79,13 +79,28 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 本项目由 Claude Code 和 Codex 等助手在**同一个文件夹**里轮流开发。进度靠 git 和 `docs/STATUS.md` 传递，不靠对话记录。
 
 - **开始时：** 读本文件 → `docs/STATUS.md` → `docs/ARCHITECTURE.md`（改到相关部分时）→ `git status`、`git log --oneline -15`、`git branch`，弄清当前分支和未完成的事。
-- **结束或换手前：** 提交全部改动（不留未提交的半成品）；更新 `docs/STATUS.md` 的"当前状态"和"下一步"，与改动一起提交。
+- **结束或换手前：** 提交全部改动（不留未提交的半成品；在下一节的工作流里由 Claude 审查后提交，Codex 不提交）；更新 `docs/STATUS.md` 的"当前状态"和"下一步"，与改动一起提交。
 - **不要同时运行两个助手改这个文件夹。** 需要同时进行时，给另一个助手单独的分支和单独的文件夹（`git worktree`），完成后再合并。
-- **先问用户，再做：** 调用任何模型或外部服务（包括用用户的账号测试）、推送（`git push`）、删除分支或数据、修改 `skills/`。用户的一次同意只对那一次操作有效。
+- **先问用户，再做：** 调用任何模型或外部服务（包括用用户的账号测试）、推送（`git push`）、删除分支或数据、修改 `skills/`。用户的一次同意只对那一次操作有效。例外：下一节的工作流里，用户批准一个任务后，Claude 为这个任务运行 Codex 的各轮（实现、按审查意见修改）不再逐次询问。
 - **查看真实数据：** 只能通过正在运行的应用接口（默认 `http://127.0.0.1:4317`），或复制到临时目录（不复制 `settings.json`）用完删除；只输出数字和结构（页数、耗时、字段名），不输出课程正文、提示词、模型回复、密钥或令牌。
 - **换行符：** 由 `.gitattributes` 统一（2026-11-24）：文本文件一律 LF，只有 `.cmd`、`.bat`、`.ps1` 用 CRLF；`vendor/`、`public/vendor/` 原样保存。不要手动改换行符；工具写出 CRLF 时 git 会在提交时改回 LF。
 - **发版：** 每个功能分支用一个合并提交并入 `main`（`git merge --no-ff`）；然后一个"Release x.y.z"提交：改 `package.json` 版本、在 `CHANGELOG.md` 的"新版本记录"最上面加一条（中文，写用户能感到的变化）、重新构建前端（用 `git add -A public/next` 提交，旧的构建文件才会一起删除），并跑全部测试。推送前先问用户。
 - **Antigravity 请求日志：** 设置 → 高级可打开"保存 Antigravity 完整请求日志"，文件在 `data/diagnostics/acp/`；分析时只统计时间、数量、结构，不输出内容。
+
+## Claude 规划审查、Codex 实现（2026-11-30 起）
+
+用户只和 Claude Code 对话。Claude 写任务卡、运行 Codex、审查和验收；Codex 只在自己的工作文件夹里实现。任务卡模板和给 Codex 的固定开头见 `docs/tasks/README.md`。
+
+- **两个文件夹：** 用户的文件夹（本文件夹，双击 `Start.cmd` 运行）始终停在 `main`，只合并审查通过的代码。Codex 在 `D:\classroom-codex`（同一仓库的 `git worktree`，没有 `data/`；`runtime/`、`node_modules/`、`agy-acp-server/`、`web/node_modules/` 是指向本文件夹的链接）里工作。
+- **一个任务的流程：**
+  1. 用户提出要求；Claude 写任务卡（目标、范围、固定验收测试、验收标准），向用户说明，用户批准后提交卡片和固定验收测试。
+  2. Claude 在 Codex 的工作文件夹里从 `main` 新建 `fix/…` 或 `feature/…` 分支，用 `scripts/codex-run.ps1` 运行 Codex（沙盒 `workspace-write`；只出方案时 `-ReadOnly`）。每次运行的日志、Codex 的最后报告和会话编号保存在系统临时文件夹的 `codex-jobs` 里。
+  3. Codex 改代码、补测试、跑测试，在任务卡末尾写"实现记录"。**Codex 不提交、不合并、不推送、不切换分支**，不改"固定验收测试"，不改范围以外的文件。
+  4. Claude 审查：先核对改动的文件都在范围内，再读全部改动、对照验收标准和本文件的规则，跑全部测试，用测试副本在浏览器里检查。意见写进任务卡"审查意见"。
+  5. 需要修改时，Claude 用同一个会话（`-Resume <会话编号>`）把审查意见交给 Codex，**最多 3 轮**；仍不通过就停下来告诉用户。
+  6. 通过后由 Claude 提交（提交信息说明改了什么、为什么）、用 `git merge --no-ff` 并入 `main`、更新 `docs/STATUS.md`，再告诉用户改了什么、在自己的应用里查什么。发版和推送仍要用户同意。
+- **小改动**（一句措辞、文档、一两行）由 Claude 直接改，不交给 Codex；**大或有风险的任务**先让 Codex 以只读方式出方案，Claude 审查、用户决定后再实现。
+- **同一时间只跑一个 Codex 任务**；Codex 运行时 Claude 不改它的工作文件夹。
 
 ## 注意事项（之前踩过的坑）
 
