@@ -1,0 +1,53 @@
+<#
+ Runs Codex once for a task of the "Claude plans and reviews, Codex builds" workflow (docs/tasks/README.md).
+
+ Usage (from the project root):
+   powershell -ExecutionPolicy Bypass -File scripts/codex-run.ps1 -Prompt <prompt file> [-Resume <session id>] [-ReadOnly] [-Worktree D:\classroom-codex] [-Job <folder>]
+
+ - The prompt is passed through standard input (resume has a command-line parsing bug otherwise).
+ - Codex works only inside its own working folder (a git worktree without data/), with its sandbox on:
+   workspace-write, or read-only with -ReadOnly (for plans and reviews).
+ - Each run keeps, in the job folder (default: the system temp folder, codex-jobs\<time>):
+   prompt.md, events.jsonl (Codex's event log), stderr.log, last-run.md (Codex's final report) and
+   job.json (session id for -Resume, exit code, times, files changed in the working folder).
+#>
+param(
+ [Parameter(Mandatory=$true)][string]$Prompt,
+ [string]$Resume='',
+ [switch]$ReadOnly,
+ [string]$Worktree='D:\classroom-codex',
+ [string]$Job=''
+)
+$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
+
+$Prompt=(Resolve-Path $Prompt).Path
+if(-not (Test-Path (Join-Path $Worktree '.git'))){throw "Codex working folder not found: $Worktree"}
+if(-not $Job){$Job=Join-Path ([IO.Path]::GetTempPath()) ('codex-jobs\'+(Get-Date -Format 'yyyyMMdd-HHmmss'))}
+New-Item -ItemType Directory -Force $Job | Out-Null
+Copy-Item $Prompt (Join-Path $Job 'prompt.md')
+
+$sandbox=if($ReadOnly){'read-only'}else{'workspace-write'}
+$codexArgs=@('/d','/c','codex','exec')
+if($Resume){$codexArgs+=@('resume',$Resume)}
+$codexArgs+=@('-c',"sandbox_mode=$sandbox",'--json','-o',('"'+(Join-Path $Job 'last-run.md')+'"'),'-')
+
+$started=Get-Date
+$process=Start-Process -FilePath 'cmd.exe' -ArgumentList $codexArgs -WorkingDirectory $Worktree -NoNewWindow -Wait -PassThru `
+ -RedirectStandardInput $Prompt -RedirectStandardOutput (Join-Path $Job 'events.jsonl') -RedirectStandardError (Join-Path $Job 'stderr.log')
+$finished=Get-Date
+
+$events=Get-Content -Raw -Encoding UTF8 (Join-Path $Job 'events.jsonl') -ErrorAction SilentlyContinue
+$session=$Resume
+if($events -and $events -match '"thread_id"\s*:\s*"([^"]+)"'){$session=$Matches[1]}
+$changed=@(& git -C $Worktree status --porcelain | ForEach-Object { $_.Substring(3) })
+$branch=(& git -C $Worktree branch --show-current)
+
+$summary=[ordered]@{
+ session=$session; exitCode=$process.ExitCode; sandbox=$sandbox; resumed=[bool]$Resume
+ worktree=$Worktree; branch=$branch; started=$started.ToString('o'); finished=$finished.ToString('o')
+ minutes=[math]::Round(($finished-$started).TotalMinutes,1); changedFiles=$changed
+}
+$summary | ConvertTo-Json -Depth 3 | Set-Content -Encoding UTF8 (Join-Path $Job 'job.json')
+Write-Output ("Codex finished · exit {0} · {1} min · session {2} · {3} files changed · job {4}" -f $process.ExitCode,$summary.minutes,$session,$changed.Count,$Job)
+exit $process.ExitCode
