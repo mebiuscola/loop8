@@ -1,6 +1,6 @@
 # 001 · 同一周的多个任务同时写入时互不覆盖
 
-- 状态：实现中
+- 状态：已验收
 - 分支：`fix/project-concurrent-writes`
 - 用户批准：2026-11-30（用户在对话中要求解决；指定用 gpt-6.2-sol）
 
@@ -63,4 +63,24 @@
 
 ## 实现记录（Codex 填写）
 
+> Codex 在沙盒中遇到 Windows 错误 1909，没能写入本节和 `docs/ARCHITECTURE.md`；以下由 Claude 根据 Codex 的最终报告和改动整理（2026-11-30）。
+
+- 新增 `lib/project-merge.mjs`：`mergeProject`（按卡片规则）、`rememberProject` / `projectBase`（用 `WeakMap` 登记每个项目对象读到或上次写入时的副本）。
+- `server.mjs`：`getClass` 和启动时的 `classes()` 登记副本；`putClass(p,{replaceChat,base,alreadyApplied})` 在 `writeProject` 队列里取副本并合并，写完把提交的内容记为新的副本；`base` 为 `null` 只用于旧格式的结果提交日志；去掉参考文献专用的 `referenceKey`；运行中途需要换成最新项目时用 `adoptProject`（替换内容并重新登记）。
+- `lib/outputs.mjs`：提交日志存 `base` 和本次发布的标记（`published` 或 `migration`）；`finish` 合并写入，启动恢复时如果发布标记已经在项目里，就只做清理、不重复应用。
+- `lib/storage.mjs`：`migrateSourceNames` 的克隆副本显式带上原对象的 `base`。
+- 其他 `lib/` 模块通过参数拿到同一个 `putClass`，不需要改。
+- 超出卡片的改动（请 Claude 决定）：`editable(id,p)` 在只有参考文献翻译运行时，允许上传字幕以外的材料和修改课程介绍（集成测试要在翻译期间做这些操作）。
+- 测试：固定验收 10 项、新增集成测试 2 项（`test/project-concurrent-writes.test.mjs`：翻译发布时保留期间的修改、任务确认和同一材料的其他字段；启动恢复合并、不重复应用、兼容旧日志）、相关回归 9 项通过。全量测试在沙盒里长时间无进展后中止。
+
 ## 审查意见（Claude 填写）
+
+### 第 1 轮（2026-11-30）
+
+- 范围：改动的文件都在范围内；固定验收测试未被修改。
+- 代码：合并规则与规格一致；`putClass` 在写入队列内取副本，同一任务的连续保存不会互相干扰；提交日志的重复应用保护和旧日志兼容都有测试。
+- 测试（Claude 在 Codex 的工作文件夹运行）：全部 252 项中 251 项通过、1 项跳过（真实 PowerPoint），约 34 秒。测试环境里没有"缺少基准快照"的写入，说明写入路径都已覆盖。
+- 浏览器：测试副本中概览正常；保存课程介绍后 `revision`、`materialRevision` 各加 1，恢复原文后也正确。
+- 超出范围的 `editable` 放宽：接受。只在参考文献翻译运行时放开，只允许上传非字幕材料和修改课程介绍（删除材料、改材料用途、上传字幕仍被拦住）；上传的同名文件另存编号文件名，不影响正在翻译的文献；合并写入保证两边的改动都保留。符合"后台任务不阻塞阅读"。
+- Claude 补写：本卡实现记录、`docs/ARCHITECTURE.md` 第 1 节"写入"。
+- 结论：通过。

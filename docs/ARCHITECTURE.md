@@ -17,7 +17,7 @@
 | `.Cache/Pages/<材料 id>/` | 每页图片与文字：`page-N.png`、`page-N.json`、`manifest.json` | 能 |
 
 - **兼容旧数据：** 启动时会自动迁移（文件名、输出、解析计数等，见 `server.mjs` 启动段和 `lib/doubts.mjs` 的 `migrateDoubtCounts`）。新格式必须能读旧数据；需要迁移就在启动时迁移并写测试，不能要求用户重新上传或重新生成。
-- **写入：** 同一周的项目记录通过 `writeProject` / `serialWriter` 串行读写，避免 Windows 替换文件时读不到项目。多个任务同时写同一周仍是待办（`docs/STATUS.md`）。
+- **写入（2026-11-30 起合并写入）：** 同一周的 `project.json` 通过 `writeProject` 串行"读最新 → 修改 → 写回"，读取也排进同一队列，避开 Windows 替换文件的瞬间。`putClass(p)` 不再整体覆盖：`getClass` 登记读到时的副本（`lib/project-merge.mjs` 的 `rememberProject`），保存时 `mergeProject(读到时, 现在的 p, 磁盘上最新)` 只应用这个写入者改过的字段——有 `id` 的数组（材料、课堂）按 `id` 逐字段合并，别人删掉的元素不会被带回来；`revision`、`materialRevision`、课堂 `revision` 两边的增量相加；聊天记录保留最新的。克隆出来的副本要显式传 `base`（例如 `lib/outputs.mjs`、`lib/storage.mjs`）。结果提交日志同时保存 `base`，启动恢复时合并写入且不重复应用；旧日志没有 `base` 时整体写入。测试环境里找不到 `base` 的写入会直接报错，正式运行时退回整体写入并在控制台提示。
 
 ## 2. 课件（PPT/PPTX/PDF 课件）
 
