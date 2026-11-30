@@ -48,6 +48,7 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 - 提交前看 `git status` 和 `git diff --cached --stat`，确认没有这些文件；发现已暂存时取消暂存并告诉用户。
 - 开发助手可能会自动读取或索引工作区：不要主动打开、搜索或引用这些文件的内容；需要了解真实数据时按下方"查看真实数据"的规定做，只输出数字和结构。
 - 报错、日志、测试输出和提交信息里不写入这些文件中的内容、密钥或令牌。
+- **课程资料测试副本（用户 2026-11-30 同意）：** Claude 用 `scripts/copy-test-data.ps1` 把 `data/classes`（各周的原件、解析结果、输出和缓存）复制到 `D:\classroom-testdata`；**不复制** `settings.json`、`.chatgpt-*`、`diagnostics/`、`.env`。Codex 可以读取和改动这份副本来测试（例如 `runtime\node.exe scripts/test-server.mjs --data D:\classroom-testdata`；运行时 `scripts/codex-run.ps1 -TestData D:\classroom-testdata` 让沙盒能写入它），用户知道这会让 Codex 读到课程内容。仍然：只用副本、绝不碰 `data/`；副本里没有模型设置，不调用任何模型；不把课程正文写进代码、测试、提交信息、任务卡或报告（只写页数、数量、结构）；副本坏了由 Claude 重新复制。
 
 ## 工作方式
 
@@ -91,7 +92,7 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 
 用户只和 Claude Code 对话。Claude 写任务卡、运行 Codex、审查和验收；Codex 只在自己的工作文件夹里实现。任务卡模板和给 Codex 的固定开头见 `docs/tasks/README.md`。
 
-- **两个文件夹：** 用户的文件夹（本文件夹，双击 `Start.cmd` 运行）始终停在 `main`，只合并审查通过的代码。Codex 在 `D:\classroom-codex`（同一仓库的 `git worktree`，没有 `data/`；`runtime/`、`node_modules/`、`agy-acp-server/`、`web/node_modules/` 是指向本文件夹的链接）里工作。
+- **两个文件夹：** 用户的文件夹（本文件夹，双击 `Start.cmd` 运行）始终停在 `main`，只合并审查通过的代码。Codex 在 `D:\classroom-codex`（同一仓库的 `git worktree`，没有 `data/`；需要用真实课程资料测试时用 `D:\classroom-testdata` 的副本，见"隐私文件"；`runtime/`、`node_modules/`、`agy-acp-server/`、`web/node_modules/` 是指向本文件夹的链接）里工作。
 - **一个任务的流程：**
   1. 用户提出要求；Claude 写任务卡（目标、范围、固定验收测试、验收标准），向用户说明，用户批准后提交卡片和固定验收测试。
   2. Claude 在 Codex 的工作文件夹里从 `main` 新建 `fix/…` 或 `feature/…` 分支，用 `scripts/codex-run.ps1` 运行 Codex（沙盒 `workspace-write`；只出方案时 `-ReadOnly`）。每次运行的日志、Codex 的最后报告和会话编号保存在系统临时文件夹的 `codex-jobs` 里。

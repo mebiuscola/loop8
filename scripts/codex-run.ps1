@@ -2,7 +2,7 @@
  Runs Codex once for a task of the "Claude plans and reviews, Codex builds" workflow (docs/tasks/README.md).
 
  Usage (from the project root):
-   powershell -ExecutionPolicy Bypass -File scripts/codex-run.ps1 -Prompt <prompt file> [-Resume <session id>] [-ReadOnly] [-Worktree D:\classroom-codex] [-Job <folder>] [-Model gpt-6.2-sol] [-Effort high]
+   powershell -ExecutionPolicy Bypass -File scripts/codex-run.ps1 -Prompt <prompt file> [-Resume <session id>] [-ReadOnly] [-Worktree D:\classroom-codex] [-Job <folder>] [-Model gpt-6.2-sol] [-Effort high] [-TestData D:\classroom-testdata]
 
  - The prompt is passed through standard input (resume has a command-line parsing bug otherwise).
  - Codex works only inside its own working folder (a git worktree without data/), with its sandbox on:
@@ -18,7 +18,8 @@ param(
  [string]$Worktree='D:\classroom-codex',
  [string]$Job='',
  [string]$Model='',
- [string]$Effort=''
+ [string]$Effort='',
+ [string]$TestData=''
 )
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
@@ -44,6 +45,13 @@ if($Resume){$codexArgs+=@('resume',$Resume)}
 # Model and reasoning level go through -c, which both a new run and resume accept.
 if($Model){$codexArgs+=@('-c',"model=$Model")}
 if($Effort){$codexArgs+=@('-c',"model_reasoning_effort=$Effort")}
+# The copy of the course materials (scripts/copy-test-data.ps1): writable for the test server, outside the worktree.
+if($TestData){
+ $TestData=[IO.Path]::GetFullPath($TestData)
+ if(-not (Test-Path (Join-Path $TestData 'classes'))){throw "Test data not found: $TestData (run scripts/copy-test-data.ps1 first)."}
+ if($TestData -ieq [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $PSScriptRoot) 'data'))){throw 'Codex may use the copy, never data\ itself.'}
+ $codexArgs+=@('-c',("sandbox_workspace_write.writable_roots=['"+($TestData -replace '\\','/')+"']"))
+}
 $codexArgs+=@('-c',"sandbox_mode=$sandbox",'--json','-o',('"'+(Join-Path $Job 'last-run.md')+'"'),'-')
 
 $started=Get-Date
