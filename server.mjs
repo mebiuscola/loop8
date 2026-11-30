@@ -20,6 +20,7 @@ import {recoverMineruArchives} from './lib/mineru-recovery.mjs';
 import {aiMaterialService,materialSettings} from './lib/ai-material.mjs';
 import {localFontService,presentationFonts} from './lib/fonts.mjs';
 import {migrateOutputs,outputPath} from './lib/outputs.mjs';
+import {mergeProject,projectBase,rememberProject} from './lib/project-merge.mjs';
 import {weekSummary,weekJournal,pendingWeeks,pendingProject,deleteWeek,renameWeek} from './lib/week-actions.mjs';
 import {deletionPlan,deleteSession,renameSession,titledOutput} from './lib/session-actions.mjs';
 import {materialDeleteJournal,materialDeletionPlan,deleteMaterial} from './lib/material-delete.mjs';
@@ -73,7 +74,12 @@ function readProject(id,dir=classDir(id)){
  // Keep reads out of the file replacement window on Windows.
  return projectWrites.get(id)?.(read)??read();
 }
-const getClass=async id=>{const dir=classDir(id),pending=await weekJournal(DATA,id);if(pending)return pendingProject(pending);const p=await readProject(id,dir);if(!p)throw Error('课程不存在。');return migrateWeek(p);};
+const getClass=async id=>{const dir=classDir(id),pending=await weekJournal(DATA,id);if(pending)return rememberProject(pendingProject(pending));const p=await readProject(id,dir);if(!p)throw Error('课程不存在。');return rememberProject(migrateWeek(p));};
+function adoptProject(p,loaded){
+ for(const key of Object.keys(p))delete p[key];
+ Object.assign(p,loaded);
+ rememberProject(p);
+}
 // Server push (GET /api/events, docs/API.md): every open page keeps one event stream and is told
 // when a course changed, so it reloads only that course instead of polling. Every course write goes
 // through writeProject; requests that may add, rename or remove courses also announce the list.
@@ -90,11 +96,26 @@ function writeProject(id,change){
  const file=path.join(classDir(id),'project.json');
  return projectWrites.get(id)(async()=>{const value=change(await json(file,null)),saved=await save(file,value);broadcast({type:'course',id,revision:value?.revision??null});return saved;});
 }
-const putClass=(p,{replaceChat=false,referenceKey}={})=>{
+async function putClass(p,{replaceChat=false,base,alreadyApplied}={}){
  const snapshot=JSON.parse(JSON.stringify(p));
- return writeProject(p.id,latest=>({...snapshot,chat:replaceChat?snapshot.chat:latest?.chat??snapshot.chat,
-  ...(referenceKey?{tasks:{...latest?.tasks,[referenceKey]:snapshot.tasks[referenceKey]},revision:Math.max(snapshot.revision||0,latest?.revision||0)}:{})}));
-};
+ let merged;
+ await writeProject(p.id,latest=>{
+  // Look up the base inside the queue in case this writer has another pending save.
+  const baseline=base===undefined?projectBase(p):base;
+  if(!latest)return merged=snapshot;
+  if(baseline===undefined){
+   if(process.env.NODE_TEST_CONTEXT)throw Error('课程写入缺少基准快照。');
+   console.warn('课程写入缺少基准快照，使用完整副本保存。');
+  }
+  // A null base is reserved for recovery of a legacy output journal.
+  if(!baseline)return merged={...snapshot,chat:replaceChat?snapshot.chat:latest.chat??snapshot.chat};
+  migrateWeek(latest);
+  return merged=alreadyApplied?.(latest)?latest:mergeProject(baseline,snapshot,latest,{replaceChat});
+ });
+ // Track what this writer submitted. Independent changes on disk are not part of its next edit.
+ rememberProject(p,snapshot);
+ return merged;
+}
 const skill=async name=>await readFile(path.join(ROOT,'skills',name+'.md'),'utf8');
 const active=new Set(),asking=new Map(),requestLocks=new Set(),mineruJobs=new Map(),deletingMaterials=new Set();
 const acpJobs=interactiveJobs({autoApprove:true,abandonMs:0});
@@ -229,13 +250,13 @@ const pageCache=pageCacheService({root:ROOT,previews,fonts:localFonts});
 const materialWrites=new Map();
 const materialParser=aiMaterialService({root:ROOT,getClass,dirFor:classDir,previews,pageCache,prepareSlides:(dir,f,s)=>slideDeck(f)&&autoPowerPoint(s)?previews.settle(dir,f,s):null,mutate(id,change){if(!materialWrites.has(id))materialWrites.set(id,serialWriter());return materialWrites.get(id)(async()=>{const p=await getClass(id);change(p);await putClass(p);});}});
 function mergeSettings(saved,input){const s={...saved};for(const key of Object.keys(defaults))if(key in input){if(['apiKey','parseApiKey','fallbackApiKey','mineruKey','mineruToken'].includes(key)&&input[key]==='')continue;s[key]=input[key];}s.modelProfiles=mergeModelProfiles(saved,input);if(input.clearApiKey)s.apiKey='';if(input.clearParseApiKey)s.parseApiKey='';if(input.clearFallbackApiKey)s.fallbackApiKey='';if(input.clearMineruKey)s.mineruKey='';if(input.clearMineruToken)s.mineruToken='';return s;}
-async function classes(){const results=[];for(const d of await readdir(path.join(DATA,'classes'),{withFileTypes:true})){if(d.isDirectory()){const p=await readProject(d.name,path.join(DATA,'classes',d.name));if(p)results.push(migrateWeek(p));}}for(const pending of await pendingWeeks(DATA)){const index=results.findIndex(p=>p.id===pending.id),value=pendingProject(pending);if(index<0)results.push(value);else results[index]=value;}return results.sort((a,b)=>b.created.localeCompare(a.created));}
+async function classes(){const results=[];for(const d of await readdir(path.join(DATA,'classes'),{withFileTypes:true})){if(d.isDirectory()){const p=await readProject(d.name,path.join(DATA,'classes',d.name));if(p)results.push(rememberProject(migrateWeek(p)));}}for(const pending of await pendingWeeks(DATA)){const index=results.findIndex(p=>p.id===pending.id),value=pendingProject(pending);if(index<0)results.push(value);else results[index]=value;}return results.sort((a,b)=>b.created.localeCompare(a.created));}
 for(const p of await classes()){
  const dir=classDir(p.id);
- await recoverMaterialCommits(dir,async change=>{const current=await getClass(p.id);change(current);await putClass(current);Object.assign(p,current);});
+ await recoverMaterialCommits(dir,async change=>{const current=await getClass(p.id);change(current);adoptProject(p,await putClass(current));});
  if(p.weekDeletionPending||await materialDeleteJournal(dir))continue;
- for(const f of p.files)if(f.aiParse?.status==='running'){f.aiParse.status='interrupted';f.aiParse.stage='上次解析被中断，可继续';f.aiParse.tasks={};f.progress='解析中断，可继续';}
  await migrateSourceNames(p,dir,putClass);await migrateOutputs(p,dir,putClass);
+ for(const f of p.files)if(f.aiParse?.status==='running'){f.aiParse.status='interrupted';f.aiParse.stage='上次解析被中断，可继续';f.aiParse.tasks={};f.progress='解析中断，可继续';}
  if(await refreshMaterialInputs(p,dir))await putClass(p);
  const pending=await json(path.join(dir,'.session-delete.json'),null);
  if(pending){p.deletionPending={sessionId:pending.sessionId,summary:pending.summary};p.status='error';p.stage='课堂删除未完成';}
@@ -255,14 +276,13 @@ for(const p of await classes()){
  for(const [key,task] of Object.entries(p.tasks||{}))if(task.status==='queued'&&task.request?.sourceId){const list=translationQueue.get(p.id)||[];list.push({key,options:task.request});translationQueue.set(p.id,list);}
  await putClass(p);await migrateReadingCitations(p,dir);
 }
-async function updateStage(p,text,saveProject=putClass){p.stage=text;p.updated=new Date().toISOString();await saveProject(p);}
+async function updateStage(p,text){p.stage=text;p.updated=new Date().toISOString();await putClass(p);}
 async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,sessionIds,sourceId,referenceProvider,signal,onProgress}={}){
  const dir=classDir(p.id);let model;const warnings=[],usedModels={};
  const reference=mode==='reference',key=taskKey(mode,reference?sourceId:sessionId);
- const saveProject=reference?project=>putClass(project,{referenceKey:key}):putClass;
  const waiting=new Map();
  const updateWaiting=()=>{const task=p.tasks[key];task.waitingSince=waiting.values().next().value;};
- const stage=async(project,text)=>{signal?.throwIfAborted();if(reference)p.tasks[key].stage=text;onProgress?.(text);await updateStage(project,text,saveProject);};
+ const stage=async(project,text)=>{signal?.throwIfAborted();if(reference)p.tasks[key].stage=text;onProgress?.(text);await updateStage(project,text);};
  try{
   signal?.throwIfAborted();
   if(mode==='session'){const entry=p.sessions.find(s=>s.id===sessionId),file=p.files.find(f=>f.id===entry?.srtId);parseSrt(await readFile(sourcePath(dir,file.stored),'utf8'));}
@@ -282,14 +302,14 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
     }catch(e){f.parseStatus='failed';f.error=e.message;await putClass(p);throw e;}
    });const failed=parsed.find(r=>r.status==='rejected');if(failed&&settings.visionEnabled===false)throw failed.reason;
   }
-  if(pending.length){await stage(p,'解析材料 · AI 解析 PPT');const jobs=await Promise.all(pending.map(f=>materialParser.start(p.id,f.id,settings,{origin,signal})));const results=await Promise.allSettled(jobs.map(j=>j.done));Object.assign(p,await getClass(p.id));signal?.throwIfAborted();if(results.some(r=>r.status==='rejected'))throw Error('PPT 解析未全部完成，请查看材料行的问题说明并继续解析。PPT 不会上传 MinerU。');}
+  if(pending.length){await stage(p,'解析材料 · AI 解析 PPT');const jobs=await Promise.all(pending.map(f=>materialParser.start(p.id,f.id,settings,{origin,signal})));const results=await Promise.allSettled(jobs.map(j=>j.done));adoptProject(p,await getClass(p.id));signal?.throwIfAborted();if(results.some(r=>r.status==='rejected'))throw Error('PPT 解析未全部完成，请查看材料行的问题说明并继续解析。PPT 不会上传 MinerU。');}
   if(pending.length>1){
    // All parallel decks see the same frozen terminology snapshot. Reconciliation
    // only opens review batches containing changed relevant terms, never OCR.
    const weeklyTermsSnapshot=await weeklyTerminology(p,dir,{forReview:true});await stage(p,'合并本周术语');
    const jobs=await Promise.all(pending.map(f=>materialParser.start(p.id,f.id,settings,{origin,weeklyTermsSnapshot,signal})));
    const outcomes=await Promise.allSettled(jobs.map(j=>j.done));
-   Object.assign(p,await getClass(p.id));
+   adoptProject(p,await getClass(p.id));
    const failed=outcomes.find(result=>result.status==='rejected');
    if(failed)throw failed.reason;
   }
@@ -303,17 +323,17 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
     if(!waiting.has(request)){
      waiting.set(request,new Date().toISOString());
      p.tasks[key].models[taskName]={model:provider.model,provider:provider.provider};
-     updateWaiting();await saveProject(p);
+     updateWaiting();await putClass(p);
     }
     await options?.onRequest?.();
    }});}finally{
-    if(waiting.delete(request)){updateWaiting();await saveProject(p);}
+    if(waiting.delete(request)){updateWaiting();await putClass(p);}
    }
   }
   const routed={text:(n,sys,u,o)=>routedRequest(n,o,opts=>rawModel.text(n,sys,u,opts)),object:(n,sys,u,v,o)=>routedRequest(n,o,opts=>rawModel.object(n,sys,u,v,opts)),cachedObject:(n,sys,u,v,o)=>rawModel.cachedObject(n,sys,u,v,o),remaining:rawModel.remaining,finish:rawModel.finish};
   // A reference is translated with its own glossary (lib/reference-terms.mjs), not the week's courseware glossary.
   model=mode==='reference'?routed:withTerminology(routed,await weeklyTerminology(p,dir),await skill('terminology'));
-  const common={dir,model,prompts,stage,putClass:saveProject,sessionIds,signal,existingOnly:mode!=='preparation',allowIncompleteMaterials:mode==='preparation'&&p.files.some(f=>f.role==='ppt'&&f.parsed)};
+  const common={dir,model,prompts,stage,putClass,sessionIds,signal,existingOnly:mode!=='preparation',allowIncompleteMaterials:mode==='preparation'&&p.files.some(f=>f.role==='ppt'&&f.parsed)};
   const {context,missingMaterials}=mode==='reference'?{context:'',missingMaterials:[]}:await buildContext(p,settings,common);common.context=context;if(missingMaterials.length)warnings.push('部分材料未解析：'+missingMaterials.map(f=>f.name).join('、'));
   let referencePartial=false;
   if(reference){
@@ -341,12 +361,12 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
   await model.finish?.();
   p.status=warnings.length?'partial':'done';p.stage=mode==='preparation'?'PPT 导读已完成':mode==='session'?'本节讲稿已完成':mode==='analysis'?'本节 Deep Dive 已完成':reference?(referencePartial?'参考文献部分已翻译，待补译':'参考文献翻译已完成'):'整周 Deep Dive 已完成';p.warnings=warnings;p.error='';delete p.parallel;delete p.parallelTasks;
   p.tasks[key]=reference?finishReferenceTask({...p.tasks[key],warnings},referencePartial?'content_filter':'complete'):{status:'complete',finished:new Date().toISOString(),warnings,models:usedModels};
-  await saveProject(p);
+  await putClass(p);
  }catch(e){
   const failure=reference?referenceFailure(e,signal):null;
   p.status='error';p.error=failure?.error||(signal?.aborted?'任务已停止，可以继续；已保存完成的步骤。':e.message);p.failedStage=p.stage;
   p.tasks[key]=failure?finishReferenceTask(p.tasks[key],failure.endReason,failure.error):{status:'error',error:p.error,stage:p.stage,finished:new Date().toISOString()};
-  p.stage='本次任务未完成；已有结果保留';await saveProject(p);
+  p.stage='本次任务未完成；已有结果保留';await putClass(p);
  }
  finally{if(!reference)active.delete(p.id);}
 }
@@ -397,7 +417,10 @@ async function ask(p,question,settings,{scope='week',focus=null,...interaction}=
 const respond=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
 async function body(req,limit=2*1024*1024){let size=0,parts=[];for await(const part of req){size+=part.length;if(size>limit)throw Error('文件过大。单文件上限 150 MB；文本请求上限 2 MB。');parts.push(part);}return Buffer.concat(parts);}
 const payload=async req=>JSON.parse((await body(req)).toString('utf8')||'{}');
-function editable(id){if(active.has(id)||materialParser.busy(id)||pageCache.busy(classDir(id)))throw Error('此课程正在处理请求，请稍后再修改。');}
+function editable(id,referenceEdit){
+ const translating=referenceEdit?.status==='running'&&referenceEdit.job?.mode==='reference';
+ if(active.has(id)&&!translating||materialParser.busy(id)||pageCache.busy(classDir(id)))throw Error('此课程正在处理请求，请稍后再修改。');
+}
 function deletable(id){
  editable(id);
  if(asking.has(id)||readingJobs(id).length)throw Error('此课程还有后台任务，请等待完成后再删除。');
@@ -699,9 +722,10 @@ const server=http.createServer(async(req,res)=>{
     if(!generation||generation!==session.generation)throw Error('没有这个讲稿版本。');
     try{const timeline=await loadTranscript(dir,session,p.files,generation),file=p.files.find(f=>f.id===session.audio?.fileId&&f.sessionId===session.id&&f.role==='audio');return respond(res,200,{available:true,...timeline,audio:file?{...session.audio,name:file.name,url:`/api/projects/${encodeURIComponent(id)}/audio?id=${encodeURIComponent(file.id)}`,matched:session.audio.srtId===timeline.srtId&&session.audio.srtHash===timeline.srtHash}:null});}catch(e){return respond(res,200,{available:false,message:e.message});}
    }
-   if(action==='bb'&&method==='POST'){editable(id);const b=await payload(req);if(typeof b.text!=='string')throw Error('课程介绍应为文字。');if(b.text===(p.bbText??''))return respond(res,200,p);p.bbText=b.text;p.revision++;p.materialRevision++;await atomic(path.join(dir,'Source','BB_Info.md'),b.text);await putClass(p);return respond(res,200,p);}
+   if(action==='bb'&&method==='POST'){editable(id,p);const b=await payload(req);if(typeof b.text!=='string')throw Error('课程介绍应为文字。');if(b.text===(p.bbText??''))return respond(res,200,p);p.bbText=b.text;p.revision++;p.materialRevision++;await atomic(path.join(dir,'Source','BB_Info.md'),b.text);await putClass(p);return respond(res,200,p);}
    if(action==='upload'&&method==='POST'){
-    editable(id);const name=originalName(decodeURIComponent(req.headers['x-file-name']||'')),role=req.headers['x-file-role'];
+    const name=originalName(decodeURIComponent(req.headers['x-file-name']||'')),role=req.headers['x-file-role'];
+    editable(id,role==='srt'?undefined:p);
     const allowed={bb:['.md','.txt','.pdf'],ppt:['.ppt','.pptx','.pdf'],reading:['.pdf'],srt:['.srt']};if(!allowed[role]?.includes(path.extname(name).toLowerCase()))throw Error('材料类型与扩展名不匹配。');
     let session;if(role==='srt'){const sid=req.headers['x-session-id'];session=sid?p.sessions.find(s=>s.id===sid):addSession(p,{});if(!session)throw Error('请先添加或选择课堂记录。');}
     const bytes=await body(req,150*1024*1024);if(!bytes.length)throw Error('不能上传空文件。');if(role==='srt')parseSrt(bytes.toString('utf8'));
@@ -826,7 +850,7 @@ const server=http.createServer(async(req,res)=>{
      const batch=mode==='preparation'?{limit:s.parseConcurrency}:mode==='reference'?{limit:s.parseConcurrency,sessionGroup:randomUUID()}:undefined;
      const job=start(async job=>{
       if(reference){
-       try{await putClass(p,{referenceKey:key});await work(job);}finally{active.delete(id);}
+       try{await putClass(p);await work(job);}finally{active.delete(id);}
        return;
       }
       editable(id);
