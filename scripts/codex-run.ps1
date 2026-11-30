@@ -2,7 +2,7 @@
  Runs Codex once for a task of the "Claude plans and reviews, Codex builds" workflow (docs/tasks/README.md).
 
  Usage (from the project root):
-   powershell -ExecutionPolicy Bypass -File scripts/codex-run.ps1 -Prompt <prompt file> [-Resume <session id>] [-ReadOnly] [-Worktree D:\classroom-codex] [-Job <folder>]
+   powershell -ExecutionPolicy Bypass -File scripts/codex-run.ps1 -Prompt <prompt file> [-Resume <session id>] [-ReadOnly] [-Worktree D:\classroom-codex] [-Job <folder>] [-Model gpt-6.2-sol] [-Effort high]
 
  - The prompt is passed through standard input (resume has a command-line parsing bug otherwise).
  - Codex works only inside its own working folder (a git worktree without data/), with its sandbox on:
@@ -16,7 +16,9 @@ param(
  [string]$Resume='',
  [switch]$ReadOnly,
  [string]$Worktree='D:\classroom-codex',
- [string]$Job=''
+ [string]$Job='',
+ [string]$Model='',
+ [string]$Effort=''
 )
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
@@ -39,6 +41,9 @@ if(-not (Test-Path $node)){throw "Node.js not found (needed by the Codex CLI)."}
 $env:Path=(Split-Path $node)+';'+(Split-Path $codex)+';'+$env:Path
 $codexArgs=@('exec')
 if($Resume){$codexArgs+=@('resume',$Resume)}
+# Model and reasoning level go through -c, which both a new run and resume accept.
+if($Model){$codexArgs+=@('-c',"model=$Model")}
+if($Effort){$codexArgs+=@('-c',"model_reasoning_effort=$Effort")}
 $codexArgs+=@('-c',"sandbox_mode=$sandbox",'--json','-o',('"'+(Join-Path $Job 'last-run.md')+'"'),'-')
 
 $started=Get-Date
