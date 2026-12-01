@@ -21,6 +21,9 @@
 
 - **周级状态由任务推出（任务 002）：** 生成和独立 PDF 解析各自写入 `tasks[key]`。PDF 使用 `reading:<材料 id>`，旧 `reading` 键仍可读。`writeProject` 合并最新内容后调用 `lib/task-state.mjs` 的 `syncWeekState`，保存周级 `status/stage/error/warnings/job`。有任务在运行时，以最近开始的运行中任务为准，并清空周级错误。否则显示最后结束的任务（按 `finished || paused || started`）。只有排队任务或无任务时保留周级字段，待完成的课堂或整周删除也保留自己的状态。
 - **重启恢复：** 逐项检查 `tasks`，将 `running` 标为 `paused`，记录 `service_interrupted`，保留进度和运行编号。独立 PDF 解析的材料恢复到已解析或待解析，参考文献翻译从已保存的译文核对进度。暂停的任务等用户继续，原有文献队列仍恢复排队。课件逐页 AI 解析仍通过材料的 `aiParse` 恢复。
+- **结果发布（任务 003）：** 同一周依次发布、迁移和恢复。每次发布只替换本次导读、课堂或文献目录中的文件。整周 Deep Dive 只写 `Output/Weekly_Deep_Dive.md`。`.output-transaction.json` 保存提交进度。新日志标明范围，旧日志仍按原格式恢复。
+- **模型回复缓存（任务 003）：** 同一周的任务共用内存缓存和写入队列，仍保存到 `Parsed/.pipeline.json`。任务完成时只清理本次用到的范围里无人使用的旧条目。重新解析、导入或改用途时，按材料清除相关条目和草稿、失败记录。清除前已经发出的请求不能再补写该材料的旧回复。
+- **材料处理登记（任务 003）：** 同一周、同一材料由一个解析、导入或缓存清理操作处理。登记持续到相关文件写入结束，成功、失败或停止后释放。生成任务遇到正在处理的材料时按未解析处理，并在任务里列出材料。
 
 ## 2. 课件（PPT/PPTX/PDF 课件）
 
@@ -81,7 +84,7 @@
 - 规则在 `lib/workflow.mjs`，前端 `web/src/lib/classroom.ts`、`deepdive.ts` 必须一致。
 - 课件区分"原件已变更"（`sourceChanged`）和"材料有变化"（`stale`）。
 - **讲稿只跟随自己的字幕**（2026-11-24）：字幕是讲课内容的唯一来源，课件和文献只用来校对术语（`skills/class_script.md`）。只有本节字幕被更换（`outputRevision!==revision`）才算过时；材料变化不算。
-- **Deep Dive 跟随它读过的材料内容**：本周材料的"课程上下文"读什么（课件每页原文、画面描述、讲者备注、疑点和课程大纲；文献的识别文字；课程介绍）由 `lib/material-inputs.mjs` 算成每份材料的指纹，存在 `project.json` 的 `materialInputs`（材料计数 `materialRevision` 变化后，打开本周或发布结果时重算，不调用模型）。讲稿、本节 Deep Dive、整周 Deep Dive 生成时记下当时的指纹；之后只有指纹真的变了才算过时，界面说出是哪份材料（`materialChanges`）。只重新翻译或解读课件不改变指纹。
+- **Deep Dive 跟随它读过的材料内容**：课件原文、画面描述、讲者备注、疑点、课程大纲、文献识别文字和课程介绍由 `lib/material-inputs.mjs` 算成指纹。打开本周时，如果 `materialRevision` 变过，就更新 `project.json` 的当前指纹。生成讲稿、本节 Deep Dive 或整周 Deep Dive 时，`buildContext` 根据实际读到的文字计算指纹，发布时保存该快照。界面用 `materialChanges` 比较指纹并标出变化的材料。只重新翻译或解读课件不改变指纹。共享的 `Parsed/context.json` 按周依次写入，保留较高的 `materialRevision`。
 - 没有记下指纹的旧结果仍按材料计数判断；课件导读的上下文文字由 `learningNote` 生成，`lib/study.mjs` 与指纹共用，改上下文内容时两边自然一致。
 - 导读是否"按旧图生成"见第 2 节的 `sameImages`。
 

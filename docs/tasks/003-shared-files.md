@@ -1,6 +1,6 @@
 # 003 · 同时运行的任务不会弄坏共享文件（多任务并行的第二步）
 
-- 状态：待实现
+- 状态：已验收
 - 分支：`feature/shared-files`
 - 用户批准：2026-12-01（"多任务并行"成组批准的第二张卡；总方案见 `docs/tasks/002-task-state.md`）
 
@@ -71,4 +71,22 @@
 
 ## 实现记录（Codex 填写）
 
+- `lib/outputs.mjs`、`lib/concurrency.mjs`：发布、恢复、迁移共用按周队列。普通发布只暂存本范围的文件，课堂合并发布保留现有文件，整周发布只写 `Weekly_Deep_Dive.md`。提交日志保留旧格式的恢复路径。
+- `lib/pipeline-v2.mjs`、`lib/pipeline.mjs`、`lib/reference-study.mjs`：共用周缓存和写入队列。清理时保护其他运行用过的条目，参考文献进度读取同一缓存。按范围和位置清理失效的回复、草稿和失败记录，失效前已发出的请求不能补写旧缓存。
+- `lib/study.mjs`、`lib/material-inputs.mjs`、`server.mjs`：`buildContext` 从用于上下文的同一份文字生成 `materialSnapshot`，生成工作流把快照传到发布入口。课程上下文按周排队写入，写入前比较材料修订号。
+- `lib/material-processing.mjs`、`server.mjs`、`lib/study.mjs`：按周与材料登记独立 PDF 解析、生成导读前的 PDF 解析、构建上下文时的自动解析和旧格式转换。独立 PDF 任务在后台结果保存结束后释放，生成遇到冲突时把材料列入未解析说明。
+- `lib/ai-material.mjs`、`lib/material-commit.mjs`、`lib/mineru-recovery.mjs`、`server.mjs`：AI 解析及部分结果导入在服务入口登记。普通解析导入、完整 PPT JSON 导入、AI 缓存与页图缓存清理、改用途、解析提示核对在对应路由登记。启动时的 AI 提交和 MinerU 归档恢复也登记，AI 解析启动时只恢复自己已登记的材料。成功写入解析或更改用途时清除该材料的模型回复缓存。
+- `docs/API.md`、`docs/ARCHITECTURE.md`：更新冲突错误、提交日志、缓存和指纹说明。按本卡范围保留 `docs/STATUS.md`，其中要求改进度或提交的通用说明留给 Claude。
+- `test/shared-files-integration.test.mjs`：验证上下文版本、读时指纹、处理冲突、成功和失败后释放、选择性清缓存、重叠范围缓存和在途回复失效，以及新格式提交日志恢复。已有测试保持原样。
+- 请 Claude 核对卡上列的 `ppt-import`。当前分支没有独立路由，完整 PPT JSON 从 `POST /parsed` 进入，已覆盖这个入口。历史上无材料 ID 的“PPT 本页细读”缓存无法可靠定位，新写入的条目会带材料 ID。
+- 验证：47 项相关测试通过，含 4 项固定验收和 8 项新增测试。原目录的 `npm run check` 遇到 Vite 临时文件写入权限限制，同一份前端源码和本机依赖的临时副本检查通过（137 个文件，0 错误，0 警告）。
+- 全量：默认命令未退出。限制为一个测试文件并发并启用测试退出保护后，串行复跑完成，252 项通过、30 项失败、1 项跳过。失败包括 Edge 渲染连接断开、`taskkill` 权限错误及两次 Node/libuv 退出断言。将修改前的 `HEAD` 导出到临时测试目录，ACP 浏览器用例也报同样的连接断开。有退出断言的两个测试文件去掉退出保护单独复跑，8 项全通过。全量通过需由 Claude 在可正常运行浏览器的环境复核。
+
 ## 审查意见（Claude 填写）
+### 第 1 轮（2026-12-01）
+- 范围：改动文件都在卡片范围内（新增 `lib/material-processing.mjs`、`test/shared-files-integration.test.mjs`）。
+- 全部测试 281 项：280 通过、1 跳过（真实 PowerPoint）。Codex 沙盒里全量测试没跑完（浏览器断连、进程退出断言），在 Claude 这边一次通过。
+- 逐项核对：结果发布按周依次、只替换本 scope 的文件夹（周 scope 只动 `Weekly_Deep_Dive.md`），旧日志仍按整棵 `Output` 恢复；模型缓存按文件共享一份内存对象和写入队列，`run()` 结束时 `close()` 释放（唯一调用方），`finish()` 不清理其他运行中实例刚用过的条目；`forgetMaterialCache` 在材料重新解析、导入、AI 提交、改用途、MinerU 恢复后调用；`context.json` 按周依次写且不被较低 `materialRevision` 覆盖；材料指纹在 `buildContext` 读取时记下，经 `materialSnapshot` 传到发布；材料处理登记覆盖显式 PDF、生成内自动解析、上下文解析、AI 解析、部分导入、手工导入、清缓存、改用途、提示核对和两种恢复。
+- `ppt-import`：确认没有独立路由，`POST /parsed` 已覆盖，不需要兼容入口。
+- 行为变化（接受）：生成任务内首次把已有解析包转成正文时，现在会把 `materialRevision` 加一，与显式 PDF 解析完成时一致。
+- 结论：通过

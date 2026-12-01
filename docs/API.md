@@ -9,6 +9,7 @@
 - 请求体为 JSON（`Content-Type: application/json`），上传类接口例外（见下文）。
 - 错误统一返回 `{ "error": "中文说明" }`，HTTP 状态非 2xx。前端直接把 `error` 显示给用户。
 - `409`：材料或结果正在提交（存在 `.output-transaction.json` 或材料提交日志）。提示用户稍后重试或重启。
+- 同一份材料正在解析、导入或清理时，冲突的操作会返回 `400`，错误会说明“这份材料正在由「…」处理”。
 - 长任务返回 `202` 和一个任务对象，之后用对应的 `jobs` 接口轮询或取消。
 - 进度与变化通知：`GET /api/events` 是服务器推送的事件流（SSE，`text/event-stream`）。每次课程数据保存后推送 `{type:"course", id, revision}`；任何修改 `/api/projects…` 的请求结束后推送 `{type:"list"}`（新建、改名、删除课程）。前端收到后重新读取 `GET /api/projects` 与当前课程，读取 `status`、`stage`、`files[].progress`、`tasks`。连接断开时浏览器自动重连（`retry: 3000`），前端在重连后补读一次，并在断开期间改回轮询。每 25 秒有一行注释保持连接。将来部署到服务器时，这个接口和其他接口一样需要登录保护；经过反向代理时要关闭缓冲（已发送 `X-Accel-Buffering: no`）。
 - 凭据永不返回：设置接口会去掉 `apiKey`、`mineruToken` 等，只返回 `hasXxx` 布尔值。

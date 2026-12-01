@@ -12,6 +12,7 @@ import {inspectRecognition,learningFreshness} from './lib/ppt-quality.mjs';
 import {PPT_CONTENT_SCHEMA,draftToPage,normalizePptDraft} from './lib/ppt-response.mjs';
 import {weeklyTerminology,withTerminology} from './lib/terminology.mjs';
 import {recoverMaterialCommits,materialCommitPending} from './lib/material-commit.mjs';
+import {assertMaterialAvailable,claimMaterial,processMaterial} from './lib/material-processing.mjs';
 import {budgetObject} from './lib/context-budget.mjs';
 import {readerPage,LEARNING_SCHEMA} from './lib/ppt-learning.mjs';
 import {compactCoursewareCitations,compactCoursewareGuide} from './lib/courseware-citations.mjs';
@@ -40,7 +41,7 @@ import {complete,normalize,setChatGPTPlan} from './lib/adapters.mjs';
 import {createChatGPTPlan} from './lib/chatgpt-plan.mjs';
 import {materialRouteConfigured} from './lib/page-rounds.mjs';
 import {testConnection,diagnosticError,MODEL_TEST_SECONDS} from './lib/diagnostics.mjs';
-import {pipeline} from './lib/pipeline.mjs';
+import {pipeline,forgetMaterialCache} from './lib/pipeline.mjs';
 import {mapPool,semaphore,serialWriter} from './lib/concurrency.mjs';
 import {parseReadingPdf,parseSourceOf} from './lib/reading-parse.mjs';
 import {contentListDocument,manualDocument,materialParts,contentHash} from './lib/materials.mjs';
@@ -184,9 +185,6 @@ async function startQueuedTranslations(){
 }
 setInterval(()=>{void startQueuedTranslations();},2000).unref();
 const readingKey=(id,sourceId)=>JSON.stringify([id,sourceId]);
-function editableSource(id,sourceId){
- if(mineruJobs.has(readingKey(id,sourceId)))throw Error('此文件正在由 MinerU 处理，请稍后修改。');
-}
 async function updateReadingProject(job,change){
  while(requestLocks.has(job.id))await new Promise(resolve=>setTimeout(resolve,50));
  requestLocks.add(job.id);
@@ -201,7 +199,8 @@ async function runReading(job,file,settings,force){
  let error='',parseSource='';
  try{
   const doc=await parseReadingPdf(settings,sourcePath(dir,file.stored),{id:file.id,name:file.name,role:file.role},detail=>{job.progress=detail;},{archivePath,force});
-  await save(path.join(dir,'Parsed',file.id,'blocks.json'),doc);parseSource=parseSourceOf(doc);
+  await save(path.join(dir,'Parsed',file.id,'blocks.json'),doc);
+  await forgetMaterialCache(dir,file.id);parseSource=parseSourceOf(doc);
  }catch(e){error=e.message;}
  await updateReadingProject(job,(project,current)=>{
   current.parseStatus=error?(current.parsed?'ready':'failed'):'ready';
@@ -284,11 +283,22 @@ for(const p of await classes()){
 }
 async function updateStage(p,key,text){p.tasks[key].stage=text;p.updated=new Date().toISOString();await putClass(p);}
 async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,sessionIds,sourceId,referenceProvider,signal,onProgress}={}){
- const dir=classDir(p.id);let model;const warnings=[],usedModels={};
+ const dir=classDir(p.id);let model,rawModel;const warnings=[],usedModels={},busyMaterials=new Set();
  const reference=mode==='reference',key=taskKey(mode,reference?sourceId:sessionId);
  const waiting=new Map();
  const updateWaiting=()=>{const task=p.tasks[key];task.waitingSince=waiting.values().next().value;};
  const stage=async(project,text)=>{signal?.throwIfAborted();onProgress?.(text);await updateStage(project,key,text);};
+ const skipBusy=async(f,work)=>{
+  try{return await work();}
+  catch(e){if(e.code!=='material_busy')throw e;busyMaterials.add(f.id);}
+ };
+ const parseDecks=async(files,options)=>{
+  const jobs=await Promise.allSettled(files.map(f=>skipBusy(f,async()=>{
+   const entry=await materialParser.start(p.id,f.id,settings,{origin,signal,...options});await entry.done;
+  })));
+  adoptProject(p,await getClass(p.id));signal?.throwIfAborted();
+  return jobs.find(result=>result.status==='rejected');
+ };
  try{
   signal?.throwIfAborted();
   if(mode==='session'){const entry=p.sessions.find(s=>s.id===sessionId),file=p.files.find(f=>f.id===entry?.srtId);parseSrt(await readFile(sourcePath(dir,file.stored),'utf8'));}
@@ -296,31 +306,32 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
   // On preparation, upgrade old visual reports to the integrated learning
   // contract. Explicit partial imports remain partial until the user resumes.
   const pending=mode==='preparation'?p.files.filter(f=>f.role==='ppt'&&(!f.parsed||settings.visionEnabled!==false&&f.externalAnalysis)):[];
-  if(settings.visionEnabled===false&&pending.some(f=>!f.parsed))throw Error('PPT 尚未解析；关闭视觉解析时，请先导入对应的解析 JSON。');
-  if(pending.length){
+  for(const f of pending)await skipBusy(f,()=>assertMaterialAvailable(dir,f.id));
+  const availableDecks=pending.filter(f=>!busyMaterials.has(f.id));
+  if(settings.visionEnabled===false&&availableDecks.some(f=>!f.parsed))throw Error('PPT 尚未解析；关闭视觉解析时，请先导入对应的解析 JSON。');
+  if(availableDecks.length){
    const readings=p.files.filter(f=>f.role!=='ppt'&&f.role!=='srt'&&f.role!=='audio'&&!f.parsed&&/\.pdf$/i.test(f.name));
-   const gate=semaphore(settings.uploadConcurrency);const parsed=await mapPool(readings,settings.uploadConcurrency,async f=>{
+   const gate=semaphore(settings.uploadConcurrency);const parsed=await mapPool(readings,settings.uploadConcurrency,f=>skipBusy(f,()=>processMaterial(dir,f.id,'生成任务的 PDF 解析',async()=>{
     try{
     await stage(p,'解析 Reading · '+f.name);const archivePath=path.join(dir,'Parsed',f.id,'mineru_result.zip');let doc;
     let archive;try{archive=await readFile(archivePath);}catch(e){if(e.code!=='ENOENT')throw e;}
     const source={id:f.id,name:f.name,role:f.role};doc=archive?(await import('./lib/materials.mjs')).archiveDocument(archive,source):await parseReadingPdf(settings,sourcePath(dir,f.stored),source,async detail=>{f.progress=detail;await stage(p,'解析 Reading · '+f.name+' · '+detail);},{archivePath,uploadGate:gate,signal});
-    f.parsed=f.id+'/blocks.json';f.parseSource=parseSourceOf(doc);await save(path.join(dir,'Parsed',f.parsed),doc);f.parseStatus='ready';await putClass(p);
+    await save(path.join(dir,'Parsed',f.id,'blocks.json'),doc);await forgetMaterialCache(dir,f.id);
+    f.parsed=f.id+'/blocks.json';f.parseSource=parseSourceOf(doc);f.parseStatus='ready';p.materialRevision++;await putClass(p);
     }catch(e){f.parseStatus='failed';f.error=e.message;await putClass(p);throw e;}
-   });const failed=parsed.find(r=>r.status==='rejected');if(failed&&settings.visionEnabled===false)throw failed.reason;
+   })));const failed=parsed.find(r=>r.status==='rejected');if(failed&&settings.visionEnabled===false)throw failed.reason;
   }
-  if(pending.length){await stage(p,'解析材料 · AI 解析 PPT');const jobs=await Promise.all(pending.map(f=>materialParser.start(p.id,f.id,settings,{origin,signal})));const results=await Promise.allSettled(jobs.map(j=>j.done));adoptProject(p,await getClass(p.id));signal?.throwIfAborted();if(results.some(r=>r.status==='rejected'))throw Error('PPT 解析未全部完成，请查看材料行的问题说明并继续解析。PPT 不会上传 MinerU。');}
-  if(pending.length>1){
+  if(availableDecks.length){await stage(p,'解析材料 · AI 解析 PPT');if(await parseDecks(availableDecks))throw Error('PPT 解析未全部完成，请查看材料行的问题说明并继续解析。PPT 不会上传 MinerU。');}
+  if(availableDecks.filter(f=>!busyMaterials.has(f.id)).length>1){
    // All parallel decks see the same frozen terminology snapshot. Reconciliation
    // only opens review batches containing changed relevant terms, never OCR.
    const weeklyTermsSnapshot=await weeklyTerminology(p,dir,{forReview:true});await stage(p,'合并本周术语');
-   const jobs=await Promise.all(pending.map(f=>materialParser.start(p.id,f.id,settings,{origin,weeklyTermsSnapshot,signal})));
-   const outcomes=await Promise.allSettled(jobs.map(j=>j.done));
-   adoptProject(p,await getClass(p.id));
-   const failed=outcomes.find(result=>result.status==='rejected');
+   const failed=await parseDecks(availableDecks.filter(f=>!busyMaterials.has(f.id)),{weeklyTermsSnapshot});
    if(failed)throw failed.reason;
   }
   const prompts={};for(const name of ['source_normalization','class_script','translation','deep_dive','deep_dive_plan','ppt_translation','ppt_close_reading','weekly_synthesis','class_script_repair','class_script_restore','reference_translation','reference_terminology'])prompts[name]=await skill(name);
-  const rootTask=mode==='session'?'classroom':mode==='analysis'?'deepDive':mode==='week'?'weeklyDeepDive':mode==='reference'?'referenceTranslation':'pptExplanation',resolved=resolveModel(settings,rootTask),rawModel=await pipeline(dir,{...resolved,modelProfiles:settings.modelProfiles,redactionKeys:[settings.apiKey,settings.parseApiKey,settings.fallbackApiKey]},{fresh,scope:['session','analysis'].includes(mode)?mode+':'+sessionId:mode==='reference'?'reference:'+sourceId:mode,onStatus:text=>stage(p,text),signal});
+  const rootTask=mode==='session'?'classroom':mode==='analysis'?'deepDive':mode==='week'?'weeklyDeepDive':mode==='reference'?'referenceTranslation':'pptExplanation',resolved=resolveModel(settings,rootTask);
+  rawModel=await pipeline(dir,{...resolved,modelProfiles:settings.modelProfiles,redactionKeys:[settings.apiKey,settings.parseApiKey,settings.fallbackApiKey]},{fresh,scope:['session','analysis'].includes(mode)?mode+':'+sessionId:mode==='reference'?'reference:'+sourceId:mode,onStatus:text=>stage(p,text),signal});
   async function routedRequest(name,options,send){
    const taskName=taskForStage(mode,name),provider=reference&&options?.provider||resolveModel(settings,taskName);
    if(!reference){usedModels[taskName]={model:provider.model,baseUrl:provider.baseUrl,profileId:provider.profileId||null};return send({...options,provider});}
@@ -339,8 +350,9 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
   const routed={text:(n,sys,u,o)=>routedRequest(n,o,opts=>rawModel.text(n,sys,u,opts)),object:(n,sys,u,v,o)=>routedRequest(n,o,opts=>rawModel.object(n,sys,u,v,opts)),cachedObject:(n,sys,u,v,o)=>rawModel.cachedObject(n,sys,u,v,o),remaining:rawModel.remaining,finish:rawModel.finish};
   // A reference is translated with its own glossary (lib/reference-terms.mjs), not the week's courseware glossary.
   model=mode==='reference'?routed:withTerminology(routed,await weeklyTerminology(p,dir),await skill('terminology'));
-  const common={dir,model,prompts,stage,putClass,sessionIds,signal,taskState:p.tasks[key],existingOnly:mode!=='preparation',allowIncompleteMaterials:mode==='preparation'&&p.files.some(f=>f.role==='ppt'&&f.parsed)};
-  const {context,missingMaterials}=mode==='reference'?{context:'',missingMaterials:[]}:await buildContext(p,settings,common);common.context=context;if(missingMaterials.length)warnings.push('部分材料未解析：'+missingMaterials.map(f=>f.name).join('、'));
+  const common={dir,model,prompts,stage,putClass,getClass,sessionIds,signal,busyMaterials,taskState:p.tasks[key],existingOnly:mode!=='preparation',allowIncompleteMaterials:mode==='preparation'&&p.files.some(f=>f.role==='ppt'&&f.parsed)};
+  const {context,missingMaterials,materialSnapshot}=mode==='reference'?{context:'',missingMaterials:[]}:await buildContext(p,settings,common);
+  Object.assign(common,{context,materialSnapshot});if(missingMaterials.length)warnings.push('部分材料未解析：'+missingMaterials.map(f=>f.name).join('、'));
   let referencePartial=false;
   if(reference){
    const file=p.files.find(f=>f.id===sourceId&&f.role==='reading');if(!file)throw Error('请选择参考文献。');
@@ -388,7 +400,7 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
    }else Object.assign(task,{status:'error',error:signal?.aborted?'任务已停止，可以继续；已保存完成的步骤。':e.message,finished:now});
   }
   await putClass(p);
- }
+ }finally{rawModel?.close();}
 }
 async function ask(p,question,settings,{scope='week',focus=null,...interaction}={}){
  settings=resolveModel(settings,'qa');
@@ -657,13 +669,16 @@ const server=http.createServer(async(req,res)=>{
     }catch(error){active.delete(id);throw error;}
    }
    if(action==='ai-parse'&&method==='POST'){
-    if(active.has(id)||readingJobs(id).length)throw Error('本周正在处理材料，请稍后启动 AI 解析。');
     const b=await payload(req),f=p.files.find(f=>f.id===b.sourceId);if(!f||!(['ppt','reading'].includes(f.role)||f.role==='bb'&&/\.pdf$/i.test(f.name)))throw Error('请选择可解析的材料。');
+    assertMaterialAvailable(dir,f.id);
+    if(active.has(id)||readingJobs(id).length)throw Error('本周正在处理材料，请稍后启动 AI 解析。');
     const settings=await config();validateSettings(settings);
     const tasks=f.role==='ppt'?['pptRecognition','pptTranslation','pptExplanation']:['pdfRecognition'];
     const models=tasks.map(task=>materialSettings(settings,task));
     await checkModelConnections(models);
     if(await materialDeleteJournal(dir)||requestLocks.has(id))throw Error('此课程正在保存或清理，请稍后再试。');
+    assertMaterialAvailable(dir,f.id);
+    if(active.has(id)||readingJobs(id).length)throw Error('本周正在处理材料，请稍后启动 AI 解析。');
     // pages + part: redo chosen courseware pages only (the rest of the deck is kept).
     if(b.pages!==undefined&&(f.role!=='ppt'||!Array.isArray(b.pages)||!b.pages.length||b.pages.length>200||b.pages.some(n=>!Number.isInteger(n)||n<1)||b.fresh||b.retryIssues||b.retryFailed||b.teachingPart))throw Error('无效的重做页面。');
     if(b.part!==undefined&&!['all','translation','explanation'].includes(b.part))throw Error('无效的重做内容。');
@@ -673,6 +688,7 @@ const server=http.createServer(async(req,res)=>{
     if(hasAcp(settings,tasks)||acpFallback){
      const batch=f.role==='ppt'?{limit:settings.parseConcurrency}:undefined;
      const job=startAcpWorkflow(async ({signal})=>{
+      assertMaterialAvailable(dir,f.id);
       if(active.has(id)||readingJobs(id).length)throw Error('本周已有任务正在运行，请稍后再试。');
       const entry=await materialParser.start(id,f.id,settings,{...options,signal});await entry.done;
      },batch);
@@ -705,6 +721,7 @@ const server=http.createServer(async(req,res)=>{
    }
    if(action==='hint-check'&&method==='POST'){
     if(p.weekDeletionPending)throw Error('本周正在删除。');const b=await payload(req),f=p.files.find(f=>f.id===b.sourceId&&f.aiParse);if(!f)throw Error('材料没有 AI 解析结果。');
+    return await processMaterial(dir,f.id,'核对解析提示',async()=>{
     if(f.aiParse.status==='running')throw Error('这份材料正在解析，完成后再核对。');
     const checkpoint=await json(checkpointFile(dir,f),null),page=checkpoint?.pages?.find(x=>x?.page===Number(b.page)),exact=f.role==='ppt'&&exactPages(await previews.status(dir,f).catch(()=>null));
     if(!page||typeof b.hint!=='string'||!pageHints(page,{exact}).includes(b.hint))throw Error('这一页没有这条提示。');
@@ -712,9 +729,10 @@ const server=http.createServer(async(req,res)=>{
     const summary=doubtSummary(checkpoint,f.role==='ppt',checks,{exact});
     await writeProject(id,latest=>{const g=latest.files?.find(x=>x.id===f.id);if(g?.aiParse)Object.assign(g.aiParse,summary);latest.revision=(latest.revision||0)+1;return latest;});
     return respond(res,200,{sourceId:f.id,page:page.page,checked:checks[String(page.page)]||[],hints:summary.hints});
+    });
    }
    if(action==='ai-partial'&&method==='GET')return respond(res,200,await materialParser.partial(id,url.searchParams.get('source')));
-   if(action==='ai-partial-import'&&method==='POST'){editable(id);const b=await payload(req);if(b.confirm!==true)throw Error('请明确确认使用部分结果。');await materialParser.acceptPartial(id,b.sourceId);return respond(res,200,await getClass(id));}
+   if(action==='ai-partial-import'&&method==='POST'){const b=await payload(req);if(b.confirm!==true)throw Error('请明确确认使用部分结果。');assertMaterialAvailable(dir,b.sourceId);editable(id);await materialParser.acceptPartial(id,b.sourceId);return respond(res,200,await getClass(id));}
    if(action==='page-image'&&method==='GET'){
     const f=p.files.find(f=>f.id===url.searchParams.get('source')&&f.role==='ppt');if(!f)throw Error('请选择本周 PPT。');const value=url.searchParams.get('page');if(!/^\d+$/.test(value||''))throw Error('无效页码。');const index=Number(value)-1;
     const image=await pageCache.page(dir,f,await config(),{origin:url.origin,index});if(url.searchParams.has('hash')&&url.searchParams.get('hash')!==image.sourceHash)throw Error('原件已变化，请刷新后重新核对页面。');const outdated=await learningStaleFor(dir,f,image),etag='"'+image.renderKey+'-'+index+'"';const headers={'X-Render-Key':image.renderKey,'X-Learning-Stale':outdated?'1':'0','Cache-Control':'no-cache','ETag':etag,'X-Content-Type-Options':'nosniff','X-Preview-Warnings':encodeURIComponent((image.seed.warnings||[]).join('；'))};
@@ -722,8 +740,14 @@ const server=http.createServer(async(req,res)=>{
     if(req.headers['if-none-match']===etag){res.writeHead(304,headers);return res.end();}
     res.writeHead(200,{...headers,'Content-Type':'image/png'});return res.end(image.bytes);
    }
-   if(action==='page-cache-clear'&&method==='POST'){editable(id);const b=await payload(req),f=p.files.find(f=>f.id===b.sourceId&&f.role==='ppt');if(!f)throw Error('材料不存在。');await rm(path.join(dir,'.Cache','Pages',f.id),{recursive:true,force:true});return respond(res,200,{ok:true});}
-   if(action==='ai-cache-clear'&&method==='POST'){editable(id);const b=await payload(req),f=p.files.find(f=>f.id===b.sourceId);if(!f)throw Error('材料不存在。');await rm(path.join(dir,'.Cache',f.role==='ppt'?'Pages':'AI',f.id),{recursive:true,force:true});return respond(res,200,{ok:true});}
+   if(['page-cache-clear','ai-cache-clear'].includes(action)&&method==='POST'){
+    const b=await payload(req);
+    return await processMaterial(dir,b.sourceId,action==='page-cache-clear'?'清理页图缓存':'清理 AI 缓存',async()=>{
+     editable(id);const f=p.files.find(f=>f.id===b.sourceId&&(action==='ai-cache-clear'||f.role==='ppt'));if(!f)throw Error('材料不存在。');
+     await rm(path.join(dir,'.Cache',f.role==='ppt'?'Pages':'AI',f.id),{recursive:true,force:true});
+     return respond(res,200,{ok:true});
+    });
+   }
    if(action==='audio-upload'&&method==='POST'){
     editable(id);const session=p.sessions.find(s=>s.id===req.headers['x-session-id']);if(!session)throw Error('请选择录音所属课堂。');
     const result=await receiveAudio(req,p,session,dir,decodeURIComponent(req.headers['x-file-name']||''));if(!p.files.some(f=>f.id===result.file.id))p.files.push(result.file);
@@ -755,7 +779,9 @@ const server=http.createServer(async(req,res)=>{
     if(role==='ppt')startSlides(dir,f,await config());return respond(res,201,p);
    }
    if(action==='parsed'&&method==='POST'){
-    editable(id);const f=p.files.find(f=>f.id===url.searchParams.get('source'));if(!f||!(['ppt','reading'].includes(f.role)||f.role==='bb'&&/\.pdf$/i.test(f.name)))throw Error('请选择原始 PPT、Reading 或 BB PDF。');editableSource(id,f.id);
+    const f=p.files.find(f=>f.id===url.searchParams.get('source'));if(!f||!(['ppt','reading'].includes(f.role)||f.role==='bb'&&/\.pdf$/i.test(f.name)))throw Error('请选择原始 PPT、Reading 或 BB PDF。');
+    return await processMaterial(dir,f.id,'导入解析结果',async()=>{
+    editable(id);
     const text=(await body(req,30*1024*1024)).toString('utf8').replace(/^\uFEFF/,'');if(!text.trim())throw Error('导入内容不能为空。');const source={id:f.id,name:f.name,role:f.role};let doc;
     if(req.headers['x-parse-format']==='json'){
      let report;try{report=JSON.parse(text);}catch{throw Error('解析文件不是合法 JSON，请重新导出完整 JSON。');}
@@ -769,7 +795,9 @@ const server=http.createServer(async(req,res)=>{
      else throw Error('请选择 course-ppt-parser 生成的完整 PPT JSON，或原生 MinerU content_list 数组；不支持其他 JSON 格式。');
     }else doc=manualDocument(text,source);
     if(doc.provenance!=='external-ppt-skill')doc.provenance='manual-import';
-    await save(path.join(dir,'Parsed',f.id,'blocks.json'),doc);f.parsed=f.id+'/blocks.json';f.parsedAt=new Date().toISOString();f.parseStatus='manual';f.importSummary=doc.externalPpt?.summary;f.externalAnalysis=doc.rawReport;f.progress=doc.externalPpt?`AI 解析已收录 · ${f.importSummary.pages} 页 · 记录整页查看 ${f.importSummary.viewed} 页 · 待核查 ${f.importSummary.incomplete} 页`:'补充解析已收录';delete f.error;p.revision++;p.materialRevision++;await putClass(p);return respond(res,200,p);
+    await save(path.join(dir,'Parsed',f.id,'blocks.json'),doc);await forgetMaterialCache(dir,f.id);
+    f.parsed=f.id+'/blocks.json';f.parsedAt=new Date().toISOString();f.parseStatus='manual';f.importSummary=doc.externalPpt?.summary;f.externalAnalysis=doc.rawReport;f.progress=doc.externalPpt?`AI 解析已收录 · ${f.importSummary.pages} 页 · 记录整页查看 ${f.importSummary.viewed} 页 · 待核查 ${f.importSummary.incomplete} 页`:'补充解析已收录';delete f.error;p.revision++;p.materialRevision++;await putClass(p);return respond(res,200,p);
+    });
    }
    if(action==='analysis'&&method==='GET'){
     const f=p.files.find(f=>f.id===url.searchParams.get('source'));if(!f?.externalAnalysis)throw Error('尚未导入完整 PPT 分析 JSON。');const text=await readFile(path.join(dir,'Parsed',f.externalAnalysis),'utf8');res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(f.name+'_PPT_Analysis.json')}`});return res.end(text);
@@ -819,6 +847,7 @@ const server=http.createServer(async(req,res)=>{
    if(action==='preview-fonts'&&method==='GET'){const f=p.files.find(f=>f.id===(url.searchParams.get('source')||url.searchParams.get('id'))&&f.role==='ppt');if(!f||!/^.*\.pptx$/i.test(f.name))throw Error('请选择 PPTX 课件。');const names=presentationFonts(await readFile(sourcePath(dir,f.stored)));return respond(res,200,await localFonts.manifest(names));}
    if(action==='process'&&method==='POST'){
     const body=await payload(req);
+    if(body.mode==='reading')assertMaterialAvailable(dir,body.sourceId);
     if(body.mode==='reference'&&typeof body.sourceId==='string'&&courseBusy(id)){
      if(!p.files.some(f=>f.id===body.sourceId&&f.role==='reading'&&f.parsed))throw Error('请先为选中的参考文献完成解析。');
      if(p.tasks?.[taskKey('reference',body.sourceId)]?.status==='running')throw Error('这份参考文献正在翻译。');
@@ -838,15 +867,15 @@ const server=http.createServer(async(req,res)=>{
     if(mode==='reading'&&!p.files.some(f=>f.id===options.sourceId&&['reading','bb'].includes(f.role)&&/\.pdf$/i.test(f.name)))throw Error('请选择 Reading 或 BB PDF。');
     if(mode==='reading'){
      const file=p.files.find(item=>item.id===options.sourceId);
-     editableSource(id,file.id);
      if(readingJobs(id).length>=s.uploadConcurrency)throw Error('已达到本周 MinerU 并行上限，请等待一个文件完成。');
+     const release=claimMaterial(dir,file.id,'PDF 解析');
      const key=readingKey(id,file.id),job={id,sourceId:file.id,progress:'准备解析',started:new Date().toISOString()};
      p.tasks||={};
      p.tasks[taskKey('reading',file.id)]={status:'running',stage:'PDF 解析中',started:job.started};
      file.parseStatus='running';file.progress=job.progress;delete file.error;
-     const started=await putClass(p);
+     let started;try{started=await putClass(p);}catch(e){release();throw e;}
      mineruJobs.set(key,job);
-     void runReading(job,file,s,options.engine==='mineru'?'mineru':undefined).catch(error=>console.error('MinerU result save failed:',error.message)).finally(()=>mineruJobs.delete(key));
+     void runReading(job,file,s,options.engine==='mineru'?'mineru':undefined).catch(error=>console.error('MinerU result save failed:',error.message)).finally(()=>{mineruJobs.delete(key);release();});
      return respond(res,202,started);
     }
     if(readingJobs(id).length)throw Error('本周有材料正在解析。请等待解析结果提交后再启动生成。');
@@ -934,7 +963,12 @@ const server=http.createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':'text/markdown; charset=utf-8','Cache-Control':'no-store',...(url.searchParams.has('download')?{'Content-Disposition':(reference?"attachment; filename*=UTF-8''"+encodeURIComponent(reference.name.replace(/\.[^.]+$/,'')+'_Bilingual.md'):`attachment; filename="${name}"`)}:{})});return res.end(text);
    }
    if(action==='material-role'&&method==='POST'){
-    editable(id);const b=await payload(req),f=p.files.find(f=>f.id===b.sourceId&&!['srt','audio'].includes(f.role));if(!f||!['ppt','reading','bb'].includes(b.role))throw Error('无效材料用途。');editableSource(id,f.id);if(b.role!=='bb'&&!/\.(pdf|pptx?)$/i.test(f.name))throw Error('课件和参考文献需要 PDF/PPT 文件。');if(f.role!==b.role){f.role=b.role;p.materialRevision++;p.revision++;await putClass(p);}return respond(res,200,p);
+    const b=await payload(req),f=p.files.find(f=>f.id===b.sourceId&&!['srt','audio'].includes(f.role));if(!f||!['ppt','reading','bb'].includes(b.role))throw Error('无效材料用途。');
+    return await processMaterial(dir,f.id,'更改材料用途',async()=>{
+     editable(id);if(b.role!=='bb'&&!/\.(pdf|pptx?)$/i.test(f.name))throw Error('课件和参考文献需要 PDF/PPT 文件。');
+     if(f.role!==b.role){await forgetMaterialCache(dir,f.id);f.role=b.role;p.materialRevision++;p.revision++;await putClass(p);}
+     return respond(res,200,p);
+    });
    }
    if(action==='reference-reader'&&method==='GET'){
     const f=p.files.find(f=>f.id===url.searchParams.get('source')&&f.role==='reading');if(!f)throw Error('参考文献不存在。');
