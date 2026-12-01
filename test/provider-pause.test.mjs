@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {providerLimiter} from '../lib/provider-limits.mjs';
 import {chatgptError} from '../lib/chatgpt-plan.mjs';
 import {failureKind} from '../lib/page-rounds.mjs';
+import {acpLimitError} from '../lib/acp-client.mjs';
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -45,18 +46,32 @@ test('one quota error pauses the provider for every task: nothing more is sent u
  assert.equal(sent,3);
 });
 
-test('Antigravity quota errors pause Antigravity the same way; ordinary failures do not pause anything',async()=>{
+test('Antigravity pauses on quota and on rate limits; ChatGPT rate limits and ordinary failures pause nothing',async()=>{
  const limits=providerLimiter();
- await assert.rejects(limits.run('antigravity-acp',async()=>{throw Object.assign(Error('ACP 暂时限流。'),{category:'rate_limit'});}));
+ await assert.rejects(limits.run('chatgpt-plan',async()=>{throw chatgptError(429);}));
  await assert.rejects(limits.run('chatgpt-plan',async()=>{throw Object.assign(Error('bad json'),{category:'format'});}));
- assert.equal(limits.paused('antigravity-acp'),null);
+ await assert.rejects(limits.run('antigravity-acp',async()=>{throw Object.assign(Error('bad json'),{category:'format'});}));
  assert.equal(limits.paused('chatgpt-plan'),null);
- await assert.rejects(limits.run('antigravity-acp',async()=>{throw Object.assign(Error('ACP 额度暂时用尽，已保存进度。'),{category:'quota_exhausted'});}));
- let called=false;
- await assert.rejects(limits.run('antigravity-acp',async()=>{called=true;}),/ACP 额度暂时用尽/);
- assert.equal(called,false);
+ assert.equal(limits.paused('antigravity-acp'),null);
+ for(const error of [acpLimitError({code:429,message:'RESOURCE_EXHAUSTED'}),acpLimitError({message:'You have exhausted your capacity on this model. Your quota will reset after 2h.'})]){
+  limits.resume();
+  await assert.rejects(limits.run('antigravity-acp',async()=>{throw error;}),/已暂停发送 Antigravity 请求/);
+  let called=false;
+  await assert.rejects(limits.run('antigravity-acp',async()=>{called=true;}),/已暂停发送 Antigravity 请求/);
+  assert.equal(called,false,'nothing more is sent to Antigravity');
+  assert.equal(limits.paused('chatgpt-plan'),null,'ChatGPT keeps working');
+ }
  limits.resume('chatgpt-plan');
  assert.notEqual(limits.paused('antigravity-acp'),null,'resuming one provider leaves the other paused');
  limits.resume('antigravity-acp');
  assert.equal(limits.paused('antigravity-acp'),null);
+});
+
+test('Antigravity errors are recognised as quota or rate limits',()=>{
+ assert.equal(acpLimitError({message:'Quota exceeded for quota metric'}).category,'quota_exhausted');
+ assert.equal(acpLimitError({message:'You have exhausted your capacity on this model.'}).category,'quota_exhausted');
+ assert.equal(acpLimitError({message:'weekly limit reached'}).category,'quota_exhausted');
+ assert.equal(acpLimitError({code:429,message:'Too Many Requests'}).category,'rate_limit');
+ assert.equal(acpLimitError({message:'429 RESOURCE_EXHAUSTED'}).category,'rate_limit');
+ assert.equal(acpLimitError({message:'connection closed'}),null);
 });

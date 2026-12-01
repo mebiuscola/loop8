@@ -73,7 +73,7 @@
 ## 5. Antigravity（ACP，`lib/acp-client.mjs`）
 
 - 全应用共享 `lib/provider-limits.mjs` 的限流器。Antigravity 和 ChatGPT 各有独立队列，各可配置 1 或 2 个同时进行的请求，默认 2。生成、AI 解析、问答、试解析和模型测试通过 `lib/adapters.mjs` 共用限流器。普通 API 沿用自己的并发设置。
-- 额度用完即全应用暂停（2026-12-01）：某个请求返回额度用完（`quota_exhausted`：ChatGPT 的 `subscription_sharing_usage_limit_exceeded`，Antigravity 的额度错误）时，限流器暂停这个提供方：排队中的和之后的请求立即以同一原因失败、不再发出，已发出的请求照常完成并保存。暂停一直持续到用户再次开始或继续任务、提问、单页试解析或测试连接（`providerRequests.resume()`），这时只再发一个请求试探。依据 OpenAI 官方说明：收到这个错误应暂停新请求、不反复重试、不猜测恢复时间。
+- 额度用完即全应用暂停（2026-12-01）：某个请求返回额度用完（`quota_exhausted`：ChatGPT 的 `subscription_sharing_usage_limit_exceeded`，Antigravity 的额度错误）时，限流器暂停这个提供方：排队中的和之后的请求立即以同一原因失败、不再发出，已发出的请求照常完成并保存。暂停一直持续到用户再次开始或继续任务、提问、单页试解析或测试连接（`providerRequests.resume()`），这时只再发一个请求试探。依据 OpenAI 官方说明：收到这个错误应暂停新请求、不反复重试、不猜测恢复时间。Antigravity 还在限流时暂停（429 / `RESOURCE_EXHAUSTED`，识别规则在 `lib/acp-client.mjs` 的 `acpLimitError`）：Google 没有公布请求上限，其人员提醒重复或并发请求可能触发滥用保护，所以对 Antigravity 不自动重试；ChatGPT 的普通 429 仍按 OpenAI 说明有限次退避重试。
 - Antigravity 共用一个连接池，每个请求槽使用独立进程。读取模型列表、登录、退出登录需要独占连接。启动、认证、会话、设置和请求分别有超时。
 - 会话：同一组、同样指令的请求共用会话（指令只发一次）；`sessionGroup:null` 单独开会话。课件每页现在各用一个新会话。
 - 工具：智能体可用的工具由 `skills/agent_tools.md` 规定；工具调用累计超过 120 秒会停止，并以不用工具的方式重新请求一次。
