@@ -9,6 +9,8 @@ import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {listenSafe} from '../lib/ports.mjs';
 import {readPipelineCache} from '../lib/pipeline.mjs';
+import {browserExecutable,launchRenderer} from '../lib/browser-render.mjs';
+import {click,fill,go,openApp,reload,waitFor,waitText} from './helpers/app.mjs';
 
 async function until(check,label){
  const end=Date.now()+10000;
@@ -112,12 +114,129 @@ async function fixture(t){
   };
   return {id,route,get,upload,srt,session,process,control,task,output};
  }
- return {dir,requests,peak,active,hold:predicate=>{hold=predicate;},newWeek,call,post,start,stop,
+ return {dir,requests,peak,active,get origin(){return base;},hold:predicate=>{hold=predicate;},newWeek,call,post,start,stop,
   waiting:predicate=>until(()=>requests.find(request=>!request.closed&&predicate(request)),'held model request')};
 }
 
 const script=s=>'script:'+s.id,analysis=s=>'analysis:'+s.id;
 const fromSession=s=>r=>r.reconstruction&&r.input.cues.some(c=>c.text.includes(s.title));
+
+test('browser controls queue, pause, resume and cancel while only locking the task inputs',async t=>{
+ try{await browserExecutable();}catch{t.skip('Browser unavailable');return;}
+ const host=await fixture(t),week=await host.newWeek('Browser task controls');
+ const lecture=await week.session('UI_LECTURE'),scriptKey=script(lecture),analysisKey=analysis(lecture);
+ const {files}=await week.upload('reading','Original.pdf','Fixture PDF');
+ const original=files.find(f=>f.name==='Original.pdf');
+ await host.call(week.route+'/parsed?source='+original.id,{method:'POST',body:'Parsed fixture evidence.'});
+ host.hold(fromSession(lecture));
+ const ui=await launchRenderer(host.origin,{});
+ try{
+  const work='/w/'+week.id,lesson=work+'/class/'+lecture.id,dive=work+'/deepdive/'+lecture.id;
+  const panel='[role=dialog][aria-label="后台任务"]',panelButton='button[title="后台任务"]';
+  const panelRow=(name)=>`[...document.querySelectorAll('${panel} li')].find(row=>row.querySelector('.title')?.textContent.trim().endsWith(${JSON.stringify(' · '+name)}))`;
+  const buttonReady=(label,selector='main button',enabled=true)=>waitFor(ui,
+   `[...document.querySelectorAll(${JSON.stringify(selector)})].some(b=>b.getClientRects().length&&b.textContent.trim()===${JSON.stringify(label)}&&b.disabled===${!enabled})`,{label});
+  await openApp(ui,lesson);
+  await click(ui,'生成讲稿','main button');
+  const sent=await host.waiting(fromSession(lecture));
+  await go(ui,dive);
+  await click(ui,'生成本节 Deep Dive','main button');
+  await week.task(analysisKey,'queued');
+  await waitText(ui,'排队中：等「讲稿 · UI_LECTURE」完成','main');
+  await click(ui,'取消排队','main button');
+  await buttonReady('生成本节 Deep Dive');
+  assert.equal((await week.get()).tasks[analysisKey],undefined);
+
+  await click(ui,'生成本节 Deep Dive','main button');
+  await buttonReady('取消排队');
+  await go(ui,lesson);
+  await click(ui,'暂停','main button');
+  await buttonReady('正在暂停…','main button',false);
+  assert.equal(sent.closed,false,'a sent reply can finish after pause is requested');
+  sent.release();
+  await week.task(scriptKey,'paused');
+  await waitText(ui,'已暂停','main');
+  await buttonReady('继续');
+  await buttonReady('取消');
+  await waitFor(ui,`document.querySelector('${panelButton}').getAttribute('aria-label').includes('1 个任务排队中 · 1 个任务已暂停')`);
+  await click(ui,/排队中[\s\S]*已暂停/,panelButton);
+  await waitFor(ui,`(${panelRow('讲稿 · UI_LECTURE')})?.innerText.includes('已暂停')&&(${panelRow('本节 Deep Dive · UI_LECTURE')})?.innerText.includes('排队中')`);
+  await buttonReady('继续',panel+' button');
+  await click(ui,'取消排队',panel+' button');
+  await waitFor(ui,`!(${panelRow('本节 Deep Dive · UI_LECTURE')})`);
+  await click(ui,/已暂停/,panelButton);
+
+  await click(ui,'⋯','main button[aria-haspopup=menu]');
+  await buttonReady('替换字幕','main [role=menuitem]',false);
+  await buttonReady('上传录音','main [role=menuitem]',false);
+  await go(ui,work+'/overview');
+  const locked='「讲稿 · UI_LECTURE」使用中（已暂停）';
+  await waitText(ui,locked,'main');
+  await waitFor(ui,`[...document.querySelectorAll('main small')].some(node=>node.innerText===${JSON.stringify(locked)}&&node.parentElement.innerText.includes('课程说明（Blackboard 文字）'))`);
+  await buttonReady('编辑','main button',false);
+  await click(ui,'⋯','main button[aria-label="更多 · Original.pdf"]');
+  await buttonReady('更换解析结果','main [role=menuitem]',false);
+  await buttonReady('删除材料…','main [role=menuitem]',false);
+  await buttonReady('清理页面缓存','main [role=menuitem]',false);
+  await buttonReady('课件','main [role=menuitemradio]',false);
+  await click(ui,'⋯','main button[aria-label="更多 · UI_LECTURE"]');
+  await buttonReady('删除这节课…','main [role=menuitem]',false);
+  await click(ui,'⋯','main button[aria-label="本周更多操作"]');
+  await buttonReady('删除整周…','main [role=menuitem]',false);
+  await waitText(ui,'结束相关任务后才能删除','main [role=menu]');
+  await buttonReady('＋ 添加文件');
+  await ui.evaluate(`(()=>{const overview=document.querySelector('[aria-label="概览"]'),files=new DataTransfer();
+   files.items.add(new File(['New fixture evidence'],'New material.txt'));
+   overview.dispatchEvent(new DragEvent('drop',{dataTransfer:files,bubbles:true}));return true;})()`);
+  await click(ui,'上传','dialog[open] button');
+  await waitText(ui,'New material.txt','main');
+
+  await click(ui,/已暂停/,panelButton);
+  await click(ui,'继续',panel+' button');
+  await week.task(scriptKey,'complete');
+  assert.equal(host.requests.filter(fromSession(lecture)).length,1,'resume reuses the cached model reply');
+  await go(ui,lesson);
+  await waitText(ui,'课堂译文。','main');
+  const previous=await week.output(lecture);
+  await week.srt(lecture,'UI_LECTURE replacement evidence.');
+  await click(ui,'更新讲稿','main button');
+  await host.waiting(fromSession(lecture));
+  await click(ui,'取消','main button');
+  await week.task(scriptKey,'cancelled');
+  await waitText(ui,'已取消','main');
+  await waitText(ui,'课堂译文。','main');
+  assert.equal(await week.output(lecture),previous);
+  await ui.evaluate(`document.querySelector(${JSON.stringify(panelButton)}).click();true`);
+  await waitText(ui,'已取消',panel);
+  await click(ui,'知道了',panel+' button');
+  await waitText(ui,'没有正在运行或需要处理的任务。',panel);
+ }finally{await ui.close();}
+});
+
+test('browser persists both provider limits from Advanced settings',async t=>{
+ try{await browserExecutable();}catch{t.skip('Browser unavailable');return;}
+ const host=await fixture(t),ui=await launchRenderer(host.origin,{});
+ try{
+  await openApp(ui,'/settings');
+  await click(ui,'高级','main button');
+  const labels=['Antigravity 同时请求数','ChatGPT 同时请求数'];
+  const values=async()=>{
+   await waitFor(ui,"[...document.querySelectorAll('main label')].some(l=>l.textContent.includes('ChatGPT 同时请求数'))");
+   return ui.evaluate(`${JSON.stringify(labels)}.map(name=>{const select=[...document.querySelectorAll('main label')]
+    .find(label=>label.textContent.trim().startsWith(name)).querySelector('select');return {value:select.value,options:[...select.options].map(o=>o.value)};})`);
+  };
+  assert.deepEqual(await values(),labels.map(()=>({value:'2',options:['1','2']})));
+  await waitText(ui,'要超过 2，需先有 Google 官方说明。','main');
+  await waitText(ui,'要超过 2，需先有 OpenAI 官方说明。','main');
+  for(const label of labels)await fill(ui,label,'1');
+  await click(ui,'保存','main button');
+  await waitText(ui,'已保存','main');
+  const settings=await host.call('/api/settings/editor');
+  assert.deepEqual([settings.acpConcurrency,settings.chatgptConcurrency],[1,1]);
+  await reload(ui);
+  assert.deepEqual(await values(),labels.map(()=>({value:'1',options:['1','2']})));
+ }finally{await ui.close();}
+});
 
 test('two scripts run together and their dependent Deep Dive queues in order',async t=>{
  const host=await fixture(t),week=await host.newWeek('Parallel classes');

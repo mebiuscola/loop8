@@ -5,6 +5,7 @@
  import Icon from '../Icon.svelte';
  import Modal from '../Modal.svelte';
  import StatusBadge from '../StatusBadge.svelte';
+ import ErrorNote from '../ErrorNote.svelte';
  import MaterialRow from './MaterialRow.svelte';
  import AddFiles from './AddFiles.svelte';
  import {api,ApiError,type CoursewareReader,type Project,type ReferenceReader,type Session} from '../../lib/api';
@@ -13,10 +14,15 @@
  import {readerCache,readerSignature} from '../../lib/reader-cache.svelte';
  import {scriptStatus} from '../../lib/classroom';
  import {sessionDiveStatus,weekDiveStatus,weeklyAnalysis} from '../../lib/deepdive';
+ import {isActive,lockText} from '../../lib/task-controls';
+ import {taskEntries} from '../../lib/status';
 
  let {project}:{project:Project}=$props();
  const fail=(e:unknown)=>e instanceof ApiError?e.message:String(e);
- const locked=$derived(project.status==='running'||!!project.weekDeletionPending);
+ const locked=$derived(!!project.weekDeletionPending);
+ const bbLock=$derived(lockText(project,['bb']));
+ const weekDeleteLock=$derived(taskEntries(project).some(([,task])=>isActive(task))?'本周还有排队中、进行中或已暂停的任务，结束相关任务后才能删除。':null);
+ const classDeleteLock=(s:Session)=>lockText(project,['session:'+s.id,'output:script:'+s.id,'output:analysis:'+s.id,'output:week']);
 
  // Materials in a stable order: courseware, references, course notes.
  const order:Record<string,number>={ppt:0,reading:1,bb:2};
@@ -40,11 +46,11 @@
  function drop(e:DragEvent){e.preventDefault();dragging=0;const list=Array.from(e.dataTransfer?.files||[]);if(list.length&&!locked)adding=list;}
 
  // ---- course notes (Blackboard text) ----
- let bbOpen=$state(false),bbText=$state(''),bbSaving=$state(false),bbNote=$state('');
- function openBb(){bbText=project.bbText||'';bbNote='';bbOpen=!bbOpen;}
+ let bbOpen=$state(false),bbText=$state(''),bbSaving=$state(false),bbNote=$state(''),bbError=$state('');
+ function openBb(){bbText=project.bbText||'';bbNote='';bbError='';bbOpen=!bbOpen;}
  async function saveBb(){
-  bbSaving=true;bbNote='';
-  try{await api.saveBb(project.id,bbText);await store.refresh();bbNote='已保存。';}catch(e){bbNote=fail(e);}
+  bbSaving=true;bbNote='';bbError='';
+  try{await api.saveBb(project.id,bbText);await store.refresh();bbNote='已保存。';}catch(e){bbError=fail(e);}
   finally{bbSaving=false;}
  }
 
@@ -66,6 +72,7 @@
  // ---- dialogs: rename and two-step delete for a class or the whole week ----
  type Dialog={kind:'rename-class';session:Session}|{kind:'delete-class';session:Session;text:string}|{kind:'rename-week'}|{kind:'delete-week';text:string};
  let dialog=$state<Dialog|null>(null),dialogError=$state(''),dialogBusy=$state(false),nameInput=$state('');
+ const dialogLock=$derived(dialog?.kind==='delete-week'?weekDeleteLock:dialog?.kind==='delete-class'?classDeleteLock(dialog.session):null);
  let classMenu=$state<string|null>(null),weekMenu=$state(false);
  function closeMenus(event:MouseEvent){const t=event.target as HTMLElement;if(!t.closest('.menu')){classMenu=null;weekMenu=false;}}
  async function openDeleteClass(s:Session){
@@ -120,7 +127,8 @@
       <div class="menu-sep" role="separator"></div><span class="menu-label">高级</span>
       <a role="menuitem" href={api.pptSkillUrl()}>下载 PPT 外部解析 Skill</a>
       <div class="menu-sep" role="separator"></div>
-      <button role="menuitem" class="danger" disabled={project.status==='running'} onclick={openDeleteWeek}>{project.weekDeletionPending?'继续删除整周…':'删除整周…'}</button>
+      <button role="menuitem" class="danger" disabled={!!weekDeleteLock} onclick={openDeleteWeek}>{project.weekDeletionPending?'继续删除整周…':'删除整周…'}</button>
+      {#if weekDeleteLock}<span class="menu-label">{weekDeleteLock}</span>{/if}
      </div>
     {/if}
    </div>
@@ -134,14 +142,14 @@
   <div class="box">
    <div class="bb">
     <span class="tag">BB</span>
-    <div class="name"><span class="title">课程说明（Blackboard 文字）</span><small>{project.bbText?.trim()?project.bbText.trim().slice(0,60)+(project.bbText.trim().length>60?'…':''):'可选：粘贴本周 Blackboard 上的课程说明'}</small></div>
+    <div class="name"><span class="title">课程说明（Blackboard 文字）</span><small>{project.bbText?.trim()?project.bbText.trim().slice(0,60)+(project.bbText.trim().length>60?'…':''):'可选：粘贴本周 Blackboard 上的课程说明'}</small>{#if bbLock}<small>{bbLock}</small>{/if}</div>
     <StatusBadge kind={project.bbText?.trim()?'done':'idle'} text={project.bbText?.trim()?'已保存':'未填写'}/>
-    <button class="btn" onclick={openBb} aria-expanded={bbOpen}>{bbOpen?'收起':project.bbText?.trim()?'编辑':'填写'}</button>
+    <button class="btn" onclick={openBb} aria-expanded={bbOpen} disabled={!bbOpen&&(locked||!!bbLock)}>{bbOpen?'收起':project.bbText?.trim()?'编辑':'填写'}</button>
    </div>
    {#if bbOpen}
     <div class="bb-edit">
-     <textarea bind:value={bbText} rows="6" aria-label="课程说明" disabled={locked||bbSaving}></textarea>
-     <div class="row-end">{#if bbNote}<span class="note">{bbNote}</span>{/if}<button class="btn btn-primary" onclick={saveBb} disabled={locked||bbSaving||bbText===(project.bbText||'')}>{bbSaving?'正在保存…':'保存'}</button></div>
+     <textarea bind:value={bbText} rows="6" aria-label="课程说明" disabled={locked||!!bbLock||bbSaving}></textarea>
+     <div class="row-end">{#if bbError}<ErrorNote text={bbError}/>{:else if bbNote}<span class="note">{bbNote}</span>{/if}<button class="btn btn-primary" onclick={saveBb} disabled={locked||!!bbLock||bbSaving||bbText===(project.bbText||'')}>{bbSaving?'正在保存…':'保存'}</button></div>
     </div>
    {/if}
    {#each materials as f (f.id)}
@@ -160,12 +168,13 @@
   <div class="box">
    {#each project.sessions as s (s.id)}
     {@const pending=project.deletionPending?.sessionId===s.id}
+    {@const deleteLock=classDeleteLock(s)}
     <div class="class-row">
      <span class="tag">{s.type==='Seminar'?'SEM':s.type==='Lecture'?'LEC':'—'}</span>
      <div class="name"><span class="title">{s.type} · {s.title}</span><small>{s.date||'未填日期'}</small></div>
      <ul class="chips" aria-label="本节进度">{#each chips(s) as c (c.label)}<li class:on={c.on&&!c.stale} class:stale={c.stale}>{c.label}{c.stale?'':c.on?' ✓':' –'}</li>{/each}</ul>
      <div class="act">
-      {#if pending}<button class="btn" onclick={()=>openDeleteClass(s)}>继续删除</button>
+      {#if pending}<button class="btn" onclick={()=>openDeleteClass(s)} disabled={!!deleteLock}>继续删除</button>
       {:else}<a class="btn" href={courseHref(project.id,'class',encodeURIComponent(s.id))}>打开</a>{/if}
       <div class="menu">
        <button class="btn btn-quiet icon" onclick={()=>classMenu=classMenu===s.id?null:s.id} aria-haspopup="menu" aria-expanded={classMenu===s.id} title="更多" aria-label={'更多 · '+s.title}>⋯</button>
@@ -174,7 +183,8 @@
          <a role="menuitem" href={courseHref(project.id,'deepdive',encodeURIComponent(s.id))}>本节 Deep Dive</a>
          <button role="menuitem" disabled={locked||!!project.deletionPending} onclick={()=>{classMenu=null;nameInput=s.title;dialogError='';dialog={kind:'rename-class',session:s};}}>重命名</button>
          <div class="menu-sep" role="separator"></div>
-         <button role="menuitem" class="danger" disabled={locked||!!project.deletionPending&&!pending} onclick={()=>openDeleteClass(s)}>删除这节课…</button>
+         <button role="menuitem" class="danger" disabled={locked||!!deleteLock||!!project.deletionPending&&!pending} onclick={()=>openDeleteClass(s)}>删除这节课…</button>
+         {#if deleteLock}<span class="menu-label">{deleteLock}</span>{/if}
         </div>
        {/if}
       </div>
@@ -192,7 +202,7 @@
    {:else}
     <button class="add-class" onclick={()=>{adder=true;classError='';}} disabled={locked}>＋ 添加一节课</button>
    {/if}
-   {#if classError}<p class="error" role="alert">{classError}</p>{/if}
+   {#if classError}<p class="note"><ErrorNote text={classError}/></p>{/if}
   </div>
   <p class="hint">字幕和录音可以在"添加文件"里指定给某节课，也可以打开这节课后上传。</p>
  </section>
@@ -229,12 +239,13 @@
   {:else}
    <p>将永久删除：</p><p><b>{dialog.text}</b></p><p>此操作不能撤销。</p>
   {/if}
-  {#if dialogError}<p class="error" role="alert">{dialogError}</p>{/if}
+  {#if dialogLock}<p>{dialogLock}</p>{/if}
+  {#if dialogError}<p><ErrorNote text={dialogError}/></p>{/if}
   {#snippet actions()}
    {#if dialog!.kind==='rename-class'||dialog!.kind==='rename-week'}
     <button class="btn btn-primary" disabled={dialogBusy||!nameInput.trim()} onclick={runDialog}>保存</button>
    {:else}
-    <button class="btn danger" disabled={dialogBusy} onclick={runDialog}>{dialogBusy?'正在删除…':'永久删除'}</button>
+    <button class="btn danger" disabled={dialogBusy||!!dialogLock} onclick={runDialog}>{dialogBusy?'正在删除…':'永久删除'}</button>
    {/if}
   {/snippet}
  </Modal>
@@ -286,7 +297,6 @@
  .note,.hint{color:var(--fg-muted);font-size:var(--text-xs);}
  .hint{margin:var(--space-2) 0 0;}
  .warn{color:var(--status-stopped-fg);font-size:var(--text-sm);}
- .error{color:var(--status-failed-fg);font-size:var(--text-xs);margin:var(--space-1) var(--space-3);}
  .field{display:flex;flex-direction:column;gap:var(--space-1);}
  .field input{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);}
  .overview.dragging .box{outline:2px dashed var(--accent);outline-offset:2px;}

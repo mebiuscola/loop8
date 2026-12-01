@@ -5,7 +5,7 @@ import type {CoursewareReader,DeckReview,Project,ReferenceReader,Role,SourceFile
 import type {StatusKind} from './status';
 import {coursewareStatus,referenceStatus} from './reading';
 
-export interface Step{kind:'ai-parse'|'cancel'|'cancel-reference'|'parse-pdf'|'translate'|'read';label:string;}
+export interface Step{kind:'ai-parse'|'parse-pdf'|'translate'|'read';label:string;}
 export interface MaterialView{kind:StatusKind;text:string;step:Step|null;}
 
 export const roleLabel:Record<string,string>={bb:'课程说明',ppt:'课件',reading:'参考文献',srt:'字幕',audio:'录音'};
@@ -20,7 +20,7 @@ export const progressOf=(f:SourceFile)=>f.aiParse?.total?(f.aiParse.completed||0
 
 export function materialView(p:Project,f:SourceFile,reader?:CoursewareReader|ReferenceReader|null):MaterialView{
  const ai=f.aiParse;
- if(ai?.status==='running')return {kind:'running',text:(f.role==='ppt'?'导读生成中':'AI 解析中')+(progressOf(f)?' '+progressOf(f):''),step:{kind:'cancel',label:'停止'}};
+ if(ai?.status==='running')return {kind:'running',text:(f.role==='ppt'?'导读生成中':'AI 解析中')+(progressOf(f)?' '+progressOf(f):''),step:null};
  if(f.parseStatus==='running')return {kind:'running',text:'解析中'+(f.progress?' · '+f.progress:''),step:null};
  if(isPlainBb(f))return {kind:'done',text:'已保存',step:null};
 
@@ -46,8 +46,6 @@ export function materialView(p:Project,f:SourceFile,reader?:CoursewareReader|Ref
   return {kind:'idle',text:'待解析',step:{kind:'parse-pdf',label:'解析 PDF'}};
  }
  if(f.role==='bb')return {kind:'done',text:'已解析',step:null};
- const task=p.tasks?.['reference:'+f.id];
- if(task?.status==='running'||task?.status==='queued')return {...referenceStatus(p,f,reader as ReferenceReader),step:task.status==='running'&&task.runId?{kind:'cancel-reference',label:'停止翻译'}:null};
  if(!reader)return {kind:'idle',text:'读取中…',step:null};
  const s=referenceStatus(p,f,reader as ReferenceReader);
  if((reader as ReferenceReader).needsReparse)return {...s,step:isPdf(f)?{kind:'parse-pdf',label:'重新解析 PDF'}:null};

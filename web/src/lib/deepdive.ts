@@ -2,7 +2,7 @@
 // Freshness follows lib/workflow.mjs (analysisState, weeklyState) exactly, so the
 // new frontend and the server agree on what is out of date.
 import type {Project,Session,MaterialInputs} from './api';
-import {taskIssue,type StatusKind} from './status';
+import {taskDisplay,taskIssue,type StatusKind} from './status';
 import {scriptStale} from './classroom';
 
 export interface DiveStatus{kind:StatusKind;text:string;}
@@ -58,7 +58,8 @@ function failure(p:Project,key:string):DiveStatus|null{
 }
 
 export function sessionDiveStatus(p:Project,s:Session):DiveStatus{
- if(p.tasks?.['analysis:'+s.id]?.status==='running')return {kind:'running',text:'生成中'};
+ const display=taskDisplay(p.tasks?.['analysis:'+s.id]);
+ if(display)return display;
  const {available,stale}=sessionAnalysis(p,s);
  if(available)return stale?{kind:'stale',text:scriptStale(p,s)?'讲稿待更新 · 建议之后更新':materialsStale(p,s.analysis?.generation?s.analysis:s)?changeText(p,s.analysis?.generation?s.analysis:s)+' · 建议更新':'讲稿已重新生成 · 建议更新'}:{kind:'done',text:'已生成'};
  if(!s.generation)return {kind:'idle',text:'需要先生成讲稿'};
@@ -67,7 +68,8 @@ export function sessionDiveStatus(p:Project,s:Session):DiveStatus{
 }
 
 export function weekDiveStatus(p:Project):DiveStatus{
- if(p.tasks?.week?.status==='running')return {kind:'running',text:'生成中'};
+ const display=taskDisplay(p.tasks?.week);
+ if(display)return display;
  const {available,stale}=weeklyAnalysis(p);
  if(available)return stale?{kind:'stale',text:(materialsStale(p,p.weekly||undefined)?changeText(p,p.weekly||undefined):'课堂有变化')+' · 建议更新'}:{kind:'done',text:'已生成'};
  return failure(p,'week')||{kind:'idle',text:'未生成'};

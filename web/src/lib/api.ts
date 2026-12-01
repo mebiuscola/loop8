@@ -1,6 +1,6 @@
 // The only module that talks to the backend. Every call here is listed in docs/API.md.
 
-/** queued: a reference translation waiting for another job of the course to finish (docs/API.md). */
+/** Background task state reported by the project (docs/API.md). */
 export type TaskStatus='queued'|'running'|'complete'|'partial'|'error'|'paused'|'cancelled'|'interrupted'|string;
 export interface TaskRun{
  status:TaskStatus;runId?:string;started?:string;finished?:string;paused?:string;endReason?:string;
@@ -8,7 +8,7 @@ export interface TaskRun{
  progress?:{total:number;completed:number;blocked:number;reused?:number};
  models?:Partial<Record<'referenceTerms'|'referenceTranslation',{model:string;provider?:string}>>;
 }
-export interface Task extends TaskRun{stage?:string;error?:string;waitingSince?:string;previous?:TaskRun;warnings?:unknown[];/** Run acknowledged with "知道了" (server rule taskRun). */dismissed?:string;}
+export interface Task extends TaskRun{stage?:string;error?:string;queued?:string;request?:{sourceId?:string;sessionIds?:string[]};resources?:{reads:string[];writes:string[]};waitingSince?:string;previous?:TaskRun;warnings?:unknown[];/** Run acknowledged with "知道了" (server rule taskRun). */dismissed?:string;}
 /** Per-file AI parsing progress (lib/ai-material.mjs). Fields are optional: older projects lack some. */
 export interface AiParse{status?:string;stage?:string;error?:string;model?:string;started?:number;finished?:number;prepared?:number;completed?:number;total?:number;drafted?:number;
  /** incomplete: pages that could not be recognised; hints: pages with unchecked hints; notes: file-wide notes (docs/API.md). */
@@ -19,7 +19,7 @@ export interface DeckReview{status?:string;completed?:number;total?:number;issue
 export interface SourceFile{id:string;name:string;sessionId?:string;role:'bb'|'ppt'|'reading'|'srt'|'audio'|string;parseStatus?:string;progress?:string;
  /** Where a parsed Reading / BB PDF's text came from (absent for older parses and imports). */
  parseSource?:'text-layer'|'mineru';
- size?:number;parsed?:boolean;error?:string;aiParse?:AiParse|null;externalAnalysis?:string;importSummary?:unknown;}
+ size?:number;parsed?:boolean;error?:string;aiParse?:AiParse|null;aiTask?:Task;externalAnalysis?:string;importSummary?:unknown;}
 export type Role='bb'|'ppt'|'reading';
 /** What a page redo does again: the whole page, or only its translation or explanation. */
 export type RedoPart='all'|'translation'|'explanation';
@@ -40,10 +40,10 @@ export interface TranscriptParagraph{id:string;chapter:string;speaker:'Lecturer'
 export interface TranscriptAudio extends SessionAudio{name:string;url:string;matched:boolean;}
 export type Transcript={available:false;message:string}|{available:true;sessionId:string;srtId:string;paragraphs:TranscriptParagraph[];contentAudit?:{segmentIndex:number;issues:string[]}[];legacy:boolean;audio:TranscriptAudio|null};
 export interface ChatMessage{role:'user'|'assistant';text:string;scope:string;focus:unknown;contextLabel?:string;at:string;requestId?:string;}
-export interface ProjectSummary{id:string;name:string;status?:string;stage?:string;error?:string;tasks?:Record<string,Task>;}
+export interface ProjectSummary{id:string;name:string;status?:string;stage?:string;error?:string;tasks?:Record<string,Task>;files?:SourceFile[];sessions?:Session[];job?:{sourceId?:string};}
 export interface SessionInput{id:string;revision:number;generation?:string|null;}
 export interface Weekly{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;selectedSessionIds?:string[];availableSessionIds?:string[];knownSessionIds?:string[];sessionInputs?:SessionInput[];pendingSessionInputs?:SessionInput[];analysis?:AnalysisMeta;}
-export interface Project extends ProjectSummary{materialRevision?:number;materialInputs?:{revision:number;sources:MaterialInputs};weekly?:Weekly|null;bbText?:string;
+export interface Project extends ProjectSummary{materialRevision?:number;materialInputs?:{revision:number;sources:MaterialInputs};weekly?:Weekly|null;bbText?:string;preparation?:{generation?:string;pages?:{sourceId:string}[]}|null;
  deletionPending?:{sessionId:string;summary?:SessionDeletePlan}|null;materialDeletionPending?:({sourceId:string}&Partial<MaterialDeletePlan>)|null;weekDeletionPending?:boolean;
  lastUpload?:{kind:'reused'|'renamed'|'stored'|string;name:string;requestedName?:string};files:SourceFile[];sessions:Session[];chat?:ChatMessage[];job?:{mode:string;sessionId?:string;sourceId?:string};}
 export interface InteractiveJob{id:string;status:string;stage?:string;message?:string;}
@@ -61,7 +61,7 @@ export type Provider='api'|'antigravity-acp'|'chatgpt-plan';
 export interface ModelProfile{id:string;name:string;provider?:Provider;connectionId?:string;baseUrl?:string;model:string;apiKey?:string;hasApiKey?:boolean;clearApiKey?:boolean;contextChars?:number;maxOutputTokens?:number;outputTokenField?:string;visionEnabled?:boolean;acpEntry?:'cli'|'standalone';acpExecutable?:string;acpThinking?:string;}
 export interface Settings{acpBundled:string;/** A test copy of the app (scripts/test-server.mjs): no automatic Antigravity check. */testCopy?:boolean;modelProfiles:ModelProfile[];modelRoutes:Record<string,string>;/** Thinking level per function ('_default': the default model's); '' or absent = the model's own. */modelThinking?:Record<string,string>;defaultProfileId:string;fallbackProfileId:string;fallbackEnabled:boolean;acpPaths:Record<string,string>;
  hasMineruToken:boolean;mineruLanguage:string;uploadConcurrency:number;previewEngine:string;browserPath:string;libreOfficePath:string;
- contextConcurrency:number;parseConcurrency:number;compactPptImages:boolean;chunkChars:number;structuredOutput:boolean;/** Save full Antigravity request logs (troubleshooting). */acpTrace?:boolean;contextChars:number;maxOutputTokens:number;outputTokenField:string;visionEnabled:boolean;}
+ contextConcurrency:number;parseConcurrency:number;acpConcurrency?:1|2;chatgptConcurrency?:1|2;compactPptImages:boolean;chunkChars:number;structuredOutput:boolean;/** Save full Antigravity request logs (troubleshooting). */acpTrace?:boolean;contextChars:number;maxOutputTokens:number;outputTokenField:string;visionEnabled:boolean;}
 export type SettingsSave={section:'model';profile:ModelProfile;acpPaths?:Record<string,string>}|{section:'delete-model';profileId:string}|{section:'delete-connection';connectionId:string}|{section:'models';defaultProfileId:string}
  |{section:'routes';modelRoutes:Record<string,string>;modelThinking?:Record<string,string>;fallbackProfileId:string;fallbackEnabled:boolean}|{section:'mineru'|'preview'|'advanced';[key:string]:unknown};
 /** Interactive job families with their own /api/<kind>/jobs endpoints (docs/API.md §7). */
@@ -109,7 +109,10 @@ export const api={
  /** Weekly Deep Dive over the chosen classes (only classes that have a transcript). */
  /** Translates a reference; with a profile, the remaining paragraphs use that model this time only. */
  processReference:(id:string,sourceId:string,referenceProfileId?:string)=>post<unknown>(project(id)+'/process',{mode:'reference',sourceId,...(referenceProfileId?{referenceProfileId}:{})}),
- cancelReference:(id:string,sourceId:string,runId:string)=>post<unknown>(project(id)+'/reference-cancel',{sourceId,runId}),
+ taskCancel:(id:string,key:string)=>post<Project>(project(id)+'/task-cancel',{key}),
+ queueCancel:(id:string,key:string)=>post<Project>(project(id)+'/queue-cancel',{key}),
+ taskPause:(id:string,key:string)=>post<Project>(project(id)+'/task-pause',{key}),
+ taskResume:(id:string,key:string)=>post<Project>(project(id)+'/task-resume',{key}),
  processWeek:(id:string,sessionIds:string[])=>post<unknown>(project(id)+'/process',{mode:'week',sessionIds}),
  /** A generated Markdown document (Deep Dive, transcript) as text. */
  outputText:async(id:string,name:string,scope:string)=>{
@@ -170,14 +173,12 @@ export const api={
  aiPartial:(id:string,sourceId:string)=>request<PartialResults>(project(id)+'/ai-partial?source='+encodeURIComponent(sourceId)),
  aiPartialImport:(id:string,sourceId:string)=>post<Project>(project(id)+'/ai-partial-import',{sourceId,confirm:true}),
  hintCheck:(id:string,sourceId:string,page:number,hint:string,checked:boolean)=>post<{page:number;checked:string[];hints:number}>(project(id)+'/hint-check',{sourceId,page,hint,checked}),
- queueCancel:(id:string,key:string)=>post<Project>(project(id)+'/queue-cancel',{key}),
  aiCacheClear:(id:string,sourceId:string)=>post<unknown>(project(id)+'/ai-cache-clear',{sourceId}),
  createSession:(id:string,type:string,title:string,date:string)=>post<{project:Project;session:Session}>(project(id)+'/sessions',{type,title,date}),
  sessionRename:(id:string,sessionId:string,title:string)=>post<Project>(project(id)+'/session-rename',{sessionId,title}),
  sessionDeletePlan:(id:string,sessionId:string)=>request<SessionDeletePlan>(project(id)+'/session-delete-plan?session='+encodeURIComponent(sessionId)),
  sessionDelete:(id:string,sessionId:string)=>post<Project>(project(id)+'/session-delete',{sessionId,confirm:true}),
  ask:(id:string,question:string,scope:string,focus:unknown=null)=>post<AskResult>(project(id)+'/ask',{question,scope,focus}),
- cancelAiParse:(id:string,sourceId:string)=>post<unknown>(project(id)+'/ai-parse-cancel',{sourceId}),
  job:(kind:JobKind,jobId:string)=>request<InteractiveJobView>('/api/'+kind+'/jobs/'+encodeURIComponent(jobId)),
  cancelJob:(kind:JobKind,jobId:string)=>post<unknown>('/api/'+kind+'/jobs/'+encodeURIComponent(jobId)+'/cancel',{}),
  answerPermission:(kind:JobKind,jobId:string,permissionId:string,optionId:string|null)=>post<unknown>('/api/'+kind+'/jobs/'+encodeURIComponent(jobId)+'/permission',{permissionId,optionId}),

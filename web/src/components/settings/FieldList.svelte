@@ -1,5 +1,5 @@
 <script lang="ts" module>
- export interface Field{key:string;label:string;type:'text'|'number'|'password'|'checkbox'|'select';hint?:string;min?:number;max?:number;choices?:[string,string][];placeholder?:string;}
+ export interface Field{key:string;label:string;type:'text'|'number'|'password'|'checkbox'|'select';hint?:string;min?:number;max?:number;choices?:[string|number,string][];placeholder?:string;}
 </script>
 
 <script lang="ts">

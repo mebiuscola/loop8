@@ -3,6 +3,7 @@
  import TaskPanel from './TaskPanel.svelte';
  import {store} from '../lib/store.svelte';
  import {router,workspaces} from '../lib/router.svelte';
+ import {isActive} from '../lib/task-controls';
 
  let {askOpen=$bindable(false),askAvailable=false}:{askOpen?:boolean;askAvailable?:boolean}=$props();
  let tasksOpen=$state(false);
@@ -10,8 +11,11 @@
 
  const route=$derived(router.route);
  const title=$derived(route.page==='course'?(store.current?.name||store.projects.find(p=>p.id===route.courseId)?.name||''):route.page==='settings'?'设置':'');
- const running=$derived(store.tasks.filter(t=>t.kind==='running').length);
- const attention=$derived(store.tasks.filter(t=>t.kind==='failed'||t.kind==='stopped').length);
+ const running=$derived(store.tasks.filter(t=>t.task.status==='running').length);
+ const queued=$derived(store.tasks.filter(t=>t.task.status==='queued').length);
+ const paused=$derived(store.tasks.filter(t=>t.task.status==='paused').length);
+ const attention=$derived(store.tasks.filter(t=>!isActive(t.task)&&(t.kind==='failed'||t.kind==='stopped')).length);
+ const counts=$derived([running&&running+' 个任务进行中',queued&&queued+' 个任务排队中',paused&&paused+' 个任务已暂停'].filter(Boolean).join(' · '));
 
  function outside(event:MouseEvent){if(tasksOpen&&wrap&&!wrap.contains(event.target as Node))tasksOpen=false;}
  function key(event:KeyboardEvent){if(event.key==='Escape')tasksOpen=false;}
@@ -32,9 +36,9 @@
 
  <div class="actions">
   <div class="tasks" bind:this={wrap}>
-   <button class="btn btn-quiet" class:busy={running} onclick={()=>tasksOpen=!tasksOpen} aria-expanded={tasksOpen} aria-haspopup="dialog" title="后台任务">
+   <button class="btn btn-quiet" class:busy={running||queued} onclick={()=>tasksOpen=!tasksOpen} aria-expanded={tasksOpen} aria-haspopup="dialog" title="后台任务" aria-label={counts?'后台任务，'+counts:'后台任务'}>
     <Icon name="tasks" size={16}/>
-    {#if running}<span class="long">{running} 个任务进行中</span><span class="count">{running}</span>
+    {#if counts}<span class="long">{counts}</span><span class="count" aria-hidden="true">{[running&&running+' 进行',queued&&queued+' 排队',paused&&paused+' 暂停'].filter(Boolean).join(' · ')}</span>
     {:else if attention}<span class="warn long">{attention} 个任务待处理</span><span class="warn count">{attention}</span>
     {:else}<span class="visually-hidden">后台任务</span>{/if}
    </button>

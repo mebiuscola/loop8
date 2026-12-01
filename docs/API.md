@@ -41,6 +41,8 @@
 
 项目对象的主要字段：`id, name, created, status, stage, files[], bbText, revision, materialRevision, materialInputs, sessions[], chat[], tasks{}, preparation, generation`。`materialInputs`（2026-11-24）：`{revision, sources:{<材料 id 或 BB_Info>:{name, role, hash}}}`，本周各材料被"课程上下文"读取部分的指纹，`revision` 等于计算时的 `materialRevision`；讲稿（session）、`analysis` 和 `weekly` 生成时记下当时的 `sources`（字段名同为 `materialInputs`），用来判断 Deep Dive 是否过时（规则见 `lib/workflow.mjs`）。讲稿只在本节字幕更换时过时。
 
+课程列表也返回各周的项目对象。顶栏和后台任务面板直接读取其中的 `tasks` 和 `files[].aiTask`，以及材料名和课堂名。
+
 材料的 AI 解析状态 `files[].aiParse` 中：`incomplete` 是未能识别、需要重试的页数；`hints` 是还有未核对提示的页数；`notes` 是整份材料的附注（如缺少字体）。提示不影响页面状态（2026-11-23 起；旧结果在启动时按已保存的结果重新计数，不重新解析）。
 
 ## 2. 材料
@@ -108,6 +110,8 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 任务状态包括 `queued`、`running`、`paused`、`cancelled`、`complete`、`partial`、`error`，以及旧数据的 `interrupted`。服务启动时，原本仍在运行的任务标为 `paused`，保留已保存的进度，以便用户手动继续。单独启动的 AI 解析用控制键 `ai:<sourceId>`，调度记录保存在材料的 `aiTask` 字段，逐页进度仍在 `aiParse`。
 
+前端根据排队、运行或暂停任务的 `resources: {reads, writes}` 显示资源锁定说明。旧记录可能缺少 `resources`，服务端仍会判断。暂停或取消运行中的任务返回 202 后，前端等待项目记录确认状态变化。
+
 参考文献翻译的 `tasks["reference:<sourceId>"]` 还可包含 `runId`、`phase`（`starting/glossary/translation/publishing`）、`waitingSince`（当前最早发出、尚在处理的模型请求）、`progress: {total,completed,blocked,reused}`（已保存段数、过滤段数及本次复用段数）、`models`（按 `referenceTerms/referenceTranslation` 分开记录已发请求的 `{model,provider}`）、`previous`（上一轮结果摘要）。`endReason` 区分已完成、内容过滤、手动停止、服务中断、排队取消和超时、限流、登录等失败原因。旧任务可能没有这些字段。
 
 | 方法 | 路径 | 说明 |
@@ -116,7 +120,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | POST | `/api/projects/:id/task-cancel` | 体：`{key}`。排队时恢复先前的任务记录，没有先前记录时移除队列条目。运行中返回 202 并请求停止，清理后标记 `cancelled`、`endReason:"user_cancelled"`。暂停的任务可直接取消。已发布结果和缓存保留 |
 | POST | `/api/projects/:id/task-pause` | 体：`{key}`。运行中返回 202，撤回等待发送的请求，已发出的请求完成并缓存后标记 `paused`、`endReason:"user_paused"` 并记录暂停时间。PDF 解析返回 400，可用取消 |
 | POST | `/api/projects/:id/task-resume` | 体：`{key}`。从已暂停的任务保存的参数和缓存继续，返回 202 和项目对象。资源冲突时排队 |
-| POST | `/api/projects/:id/queue-cancel` | 旧版取消排队入口。体：`{key}`，行为同 `task-cancel` 的排队分支 |
+| POST | `/api/projects/:id/queue-cancel` | 「取消排队」按钮使用。体：`{key}`，仅在任务仍排队时恢复先前记录或移除队列条目。任务已开始时返回 400 |
 | POST | `/api/projects/:id/reference-cancel` | 旧版参考文献停止入口。体：`{sourceId,runId}`，只停止对应的这一次运行。返回 202 |
 
 ## 5. 阅读

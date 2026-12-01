@@ -2,12 +2,15 @@
  import {untrack} from 'svelte';
  import StatusBadge from '../StatusBadge.svelte';
  import ErrorNote from '../ErrorNote.svelte';
+ import TaskButtons from '../TaskButtons.svelte';
  import ClassReader from './ClassReader.svelte';
  import {api,ApiError,type Project,type Session,type Transcript} from '../../lib/api';
  import {router,courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
  import {askContext} from '../../lib/ask-context.svelte';
  import {scriptStatus} from '../../lib/classroom';
+ import {isActive,lockText,taskStage} from '../../lib/task-controls';
+ import {taskDisplay} from '../../lib/status';
 
  let {project,rest}:{project:Project;rest:string}=$props();
 
@@ -21,7 +24,9 @@
  const href=(s:Session,paragraph=0)=>courseHref(project.id,'class',encodeURIComponent(s.id)+(paragraph?'/p/'+(paragraph+1):''));
 
  const status=$derived(session?scriptStatus(project,session):null);
- const task=$derived(session?project.tasks?.['script:'+session.id]:undefined);
+ const taskKey=$derived('script:'+session?.id);
+ const task=$derived(project.tasks?.[taskKey]);
+ const uploadLock=$derived(session?lockText(project,['session:'+session.id]):null);
  const srt=$derived(session?project.files.find(f=>f.id===session.srtId):undefined);
  const recording=$derived(session?.audio?project.files.find(f=>f.id===session.audio!.fileId):undefined);
 
@@ -70,9 +75,8 @@
  // ---- the one primary action ----
  const action=$derived.by(()=>{
   if(!session||!status||!session.srtId)return null;
-  if(status.kind==='running')return {label:'讲稿生成中…',disabled:true};
   if(status.kind==='done')return null;
-  return {label:status.kind==='stale'?'更新讲稿':status.kind==='stopped'?'继续生成讲稿':status.kind==='failed'?'重新生成讲稿':'生成讲稿',disabled:false};
+  return status.kind==='stale'?'更新讲稿':status.kind==='stopped'?'继续生成讲稿':status.kind==='failed'?'重新生成讲稿':'生成讲稿';
  });
  let starting=$state(false),actionError=$state('');
  async function generate(){
@@ -89,6 +93,7 @@
  const AUDIO=/\.(mp3|m4a|wav|ogg|webm|flac|aac)$/i;
  async function upload(files:FileList|File[]|null){
   if(!session||!files)return;
+  if(uploadLock){actionError=uploadLock;return;}
   uploadNote='';actionError='';
   for(const file of Array.from(files)){
    const isSrt=/\.srt$/i.test(file.name),isAudio=AUDIO.test(file.name);
@@ -137,14 +142,15 @@
    </ul>
    <a class="link" href={courseHref(project.id,'deepdive',encodeURIComponent(session.id))}>查看本节 Deep Dive</a>
    <div class="end">
-    {#if action}<button class="btn btn-primary" onclick={generate} disabled={action.disabled||starting}>{starting?'正在开始…':action.label}</button>{/if}
+    {#if task&&isActive(task)}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
+    {:else if action}<button class="btn btn-primary" onclick={generate} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
     <div class="menu" bind:this={menuWrap}>
      <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多">⋯</button>
      {#if menuOpen}
       <div class="menu-list" role="menu">
-       <button role="menuitem" onclick={()=>pick(srtInput)}>{srt?'替换字幕':'上传字幕'}</button>
-       <button role="menuitem" onclick={()=>pick(audioInput)}>{recording?'替换录音':'上传录音'}</button>
-       {#if session.generation&&status.kind==='done'}<button role="menuitem" onclick={generate}>重新生成讲稿</button>{/if}
+       <button role="menuitem" disabled={!!uploadLock||!!uploading} onclick={()=>pick(srtInput)}>{srt?'替换字幕':'上传字幕'}</button>
+       <button role="menuitem" disabled={!!uploadLock||!!uploading} onclick={()=>pick(audioInput)}>{recording?'替换录音':'上传录音'}</button>
+       {#if session.generation&&status.kind==='done'}<button role="menuitem" disabled={starting} onclick={generate}>重新生成讲稿</button>{/if}
        {#if session.generation||srt||recording}<div class="menu-sep" role="separator"></div><span class="menu-label">下载</span>{/if}
        {#if session.generation}<a role="menuitem" href={api.outputUrl(project.id,'Class_Script_Bilingual.md',session.id)}>双语讲稿（Markdown）</a>{/if}
        {#if srt}<a role="menuitem" href={api.sourceUrl(project.id,srt.id)}>字幕原件</a>{/if}
@@ -157,7 +163,9 @@
   </div>
 
   <div class="statusline">
-   <StatusBadge kind={status.kind} text={status.text}/>
+   <StatusBadge kind={taskDisplay(task)?.kind||status.kind} text={taskDisplay(task)?.text||status.text}/>
+   {#if isActive(task)&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
+   {#if uploadLock}<span class="note">{uploadLock}</span>{/if}
    {#if status.kind==='stale'&&session.generation}<span class="note">下面仍显示旧讲稿，更新后替换。</span>{/if}
    {#if uploading}<span class="note">{uploading}</span>{:else if uploadNote}<span class="note">{uploadNote}</span>{/if}
    {#if actionError}<ErrorNote text={actionError}/>{:else if status.kind==='failed'&&task?.error}<ErrorNote text={task.error}/>{/if}
@@ -169,16 +177,16 @@
      <h2>先上传这节课的字幕</h2>
      <p>讲稿按字幕整理，时间来自字幕。录音可选，有录音时可以点段落时间播放。</p>
      <div class="row">
-      <button class="btn btn-primary" onclick={()=>srtInput?.click()} disabled={!!uploading}>选择 .srt 字幕</button>
-      <button class="btn" onclick={()=>audioInput?.click()} disabled={!!uploading}>{recording?'替换录音':'上传录音（可选）'}</button>
+      <button class="btn btn-primary" onclick={()=>srtInput?.click()} disabled={!!uploading||!!uploadLock}>选择 .srt 字幕</button>
+      <button class="btn" onclick={()=>audioInput?.click()} disabled={!!uploading||!!uploadLock}>{recording?'替换录音':'上传录音（可选）'}</button>
      </div>
      <small>也可以把文件直接拖到这里。</small>
     </div>
    {:else if !session.generation}
     <div class="empty">
      <h2>{status.kind==='running'?'讲稿正在生成':'还没有讲稿'}</h2>
-     <p>{status.kind==='running'?'可以在右上角"后台任务"查看进度。完成后会显示在这里。':'点右上角"'+(action?.label||'生成讲稿')+'"，按字幕整理出英文原段和中文对照，区分 Lecturer / Student。生成在后台进行，不会自动开始。'}</p>
-     {#if !recording}<button class="btn" onclick={()=>audioInput?.click()} disabled={!!uploading}>上传录音（可选）</button>{/if}
+     <p>{isActive(task)?'可以在右上角"后台任务"查看进度。完成后会显示在这里。':'点右上角"'+(action||'生成讲稿')+'"，按字幕整理出英文原段和中文对照，区分 Lecturer / Student。生成在后台进行，不会自动开始。'}</p>
+     {#if !recording}<button class="btn" onclick={()=>audioInput?.click()} disabled={!!uploading||!!uploadLock}>上传录音（可选）</button>{/if}
     </div>
    {:else if loadError}
     <div class="empty"><h2>无法读取讲稿</h2><p>{loadError}</p><button class="btn" onclick={()=>{loadError='';const k=versionKey;delete transcripts[k];transcripts={...transcripts};}}>重试</button></div>

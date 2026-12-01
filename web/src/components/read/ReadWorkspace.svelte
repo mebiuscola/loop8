@@ -3,6 +3,7 @@
  import Icon from '../Icon.svelte';
  import StatusBadge from '../StatusBadge.svelte';
  import ErrorNote from '../ErrorNote.svelte';
+ import TaskButtons from '../TaskButtons.svelte';
  import CoursewareReader from './CoursewareReader.svelte';
  import ReferenceReader from './ReferenceReader.svelte';
  import RetryDialog from './RetryDialog.svelte';
@@ -15,6 +16,8 @@
  import {store} from '../../lib/store.svelte';
  import {askContext} from '../../lib/ask-context.svelte';
  import {coursewareStatus,referenceStatus,type MaterialStatus} from '../../lib/reading';
+ import {isActive,lockText,pdfTaskKey,taskStage,taskWord} from '../../lib/task-controls';
+ import {taskDisplay,taskLabel} from '../../lib/status';
 
  let {project,rest}:{project:Project;rest:string}=$props();
  // Original-page preview of the courseware shown (set up further below).
@@ -60,7 +63,16 @@
  };
  const current=$derived(file?readers[keyOf(kind,file.id)]:null);
  const needsReparse=$derived(kind==='ref'&&(current as RR|null)?.needsReparse);
- const translationTask=$derived(kind==='ref'&&file?project.tasks?.['reference:'+file.id]:undefined);
+ const referenceKey=$derived('reference:'+file?.id);
+ const pdfKey=$derived(file?pdfTaskKey(project,file.id):'');
+ const translationTask=$derived(project.tasks?.[referenceKey]);
+ const pdfTask=$derived(project.tasks?.[pdfKey]);
+ const taskKey=$derived(kind==='ppt'?'preparation':isActive(translationTask)?referenceKey:needsReparse||isActive(pdfTask)?pdfKey:referenceKey);
+ const task=$derived(project.tasks?.[taskKey]);
+ const otherTasks=$derived(([
+  ['ai:'+file?.id,file?.aiTask],[pdfKey,pdfTask]
+ ] as const).flatMap(([key,record])=>key!==taskKey&&record&&isActive(record)?[{key,task:record}]:[]));
+ const materialLock=$derived(file?lockText(project,['material:'+file.id]):null);
  // Pages of this courseware being generated right now (index → current step), shown on each page.
  const generating=$derived(kind==='ppt'&&file?.aiParse?.status==='running'?((file.aiParse as {tasks?:Record<string,{phase?:string}>}).tasks||{}):null);
  // Reference paragraphs without a translation yet (e.g. refused by a model); they can be finished with another model.
@@ -95,33 +107,26 @@
  const action=$derived.by(()=>{
   if(!file||!status)return null;
   if(kind==='ppt'){
-   if(status.kind==='running')return {label:'导读生成中…',disabled:true};
    if(status.kind==='idle'&&status.text==='读取中…')return null;
    if(status.kind==='done')return null;
-   return {label:status.kind==='idle'?'生成本周课件导读':status.kind==='stale'?'更新本周课件导读':'继续生成导读',disabled:false};
+   return status.kind==='idle'?'生成本周课件导读':status.kind==='stale'?'更新本周课件导读':'继续生成导读';
   }
-  if(needsReparse)return (current as RR).pdf?{label:file.parseStatus==='running'?'解析中…':'重新解析 PDF',disabled:file.parseStatus==='running'}:null;
-  if(status.kind==='running')return {label:project.tasks?.['reference:'+file.id]?.status==='queued'?'排队中…':'翻译中…',disabled:true};
+  if(needsReparse)return (current as RR).pdf?'重新解析 PDF':null;
+  if(!file.parsed)return /\.pdf$/i.test(file.name)?'解析 PDF':null;
   if(status.kind==='done'||status.text==='读取中…')return null;
-  return {label:status.kind==='idle'?'翻译这份文献':status.kind==='stale'?'重新翻译':'补译剩余',disabled:false};
+  return status.kind==='idle'?'翻译这份文献':status.kind==='stale'?'重新翻译':'补译剩余';
  });
  let starting=$state(false),actionError=$state('');
  async function start(){
   if(!file)return;
   starting=true;actionError='';
   try{
-   if(needsReparse)await api.parsePdf(project.id,file.id);
+   if(kind==='ref'&&(needsReparse||!file.parsed))await api.parsePdf(project.id,file.id);
    else await api.process(project.id,kind==='ppt'?'preparation':'reference',kind==='ref'?file.id:undefined);
    await store.refresh();
   }
   catch(e){actionError=e instanceof ApiError?e.message:String(e);}
   finally{starting=false;}
- }
- async function stopTranslation(){
-  if(!file||!translationTask?.runId)return;
-  menuOpen=false;actionError='';
-  try{await api.cancelReference(project.id,file.id,translationTask.runId);await store.refresh();}
-  catch(e){actionError=e instanceof ApiError?e.message:String(e);}
  }
 
  // Redo one page; the job shows in the task panel and on the page while it runs.
@@ -191,15 +196,15 @@
   {/if}
 
   <div class="end">
-   {#if action}<button class="btn btn-primary" onclick={start} disabled={action.disabled||starting}>{starting?'正在开始…':action.label}</button>{/if}
+   {#if task&&isActive(task)}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
+   {:else if action}<button class="btn btn-primary" onclick={start} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
    <div class="menu" bind:this={menuWrap}>
     <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多">⋯</button>
     {#if menuOpen}
      <div class="menu-list" role="menu">
-      {#if translationTask?.status==='running'&&translationTask.runId}<button role="menuitem" onclick={stopTranslation}>停止翻译</button>{/if}
-      {#if file&&kind==='ppt'}<a role="menuitem" href={'/api/projects/'+encodeURIComponent(project.id)+'/source?id='+encodeURIComponent(file.id)}>下载原件</a>{/if}
+      {#if file&&kind==='ppt'}<a role="menuitem" href={api.sourceUrl(project.id,file.id)}>下载原件</a>{/if}
       {#if file&&kind==='ref'}<a role="menuitem" href={api.referenceFileUrl(project.id,file.id)} target="_blank" rel="noopener">打开原始 PDF <Icon name="external" size={12}/></a>{/if}
-      {#if file&&kind==='ref'&&untranslated&&status?.kind!=='running'&&status?.kind!=='stale'}
+      {#if file&&kind==='ref'&&untranslated&&!isActive(translationTask)&&status?.kind!=='stale'}
        <div class="menu-sep" role="separator"></div>
        <span class="menu-label">高级</span>
        <button role="menuitem" onclick={()=>openDialog('retry')}>用其他模型补译…</button>
@@ -217,8 +222,16 @@
  </div>
 
  {#if file&&status}
+  {@const display=taskDisplay(task)||taskDisplay(pdfTask?.status==='cancelled'?pdfTask:undefined)||status}
   <div class="statusline">
-   <StatusBadge kind={status.kind} text={status.text}/>
+   <StatusBadge kind={display.kind} text={display.text}/>
+   {#if isActive(task)&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
+   {#each otherTasks as other (other.key)}
+    <span class="note task-line">{taskLabel(other.key).action} · {taskWord(other.task)}{taskStage(other.task)?' · '+taskStage(other.task):''}
+     <TaskButtons courseId={project.id} taskKey={other.key} task={other.task}/>
+    </span>
+   {/each}
+   {#if kind==='ppt'&&materialLock}<span class="note">{materialLock}</span>{/if}
    {#if kind==='ppt'&&current&&(current as CR).learningStale&&status.kind==='done'}
     {@const n=(current as CR).pages.filter(p=>p.learningStale).length}
     <span class="note">{(current as CR).drawnBy?.kind==='powerpoint'?'原页已改用 PowerPoint 绘制，'+n+' 页的导读是按旧图生成的，可在该页 ⋯ 中重新生成。':'原页渲染方式更新过，'+n+' 页的导读是按旧版原页生成的，内容通常仍可用。'}</span>
@@ -246,7 +259,7 @@
   {:else if kind==='ppt'}
    {#key file?.id}
     <CoursewareReader projectId={project.id} reader={current as CR} columns={columns.ppt} {jump} onpage={onPage}
-     mode={preview?.mode} pdf={preview?.pdf} pptx={preview?.pptx} reload={preview?.reload} pageCount={preview?.status?.pages||0} oncheck={checkHint} {generating} onredo={redo} ontrial={i=>openDialog('trial',i)}/>
+     mode={preview?.mode} pdf={preview?.pdf} pptx={preview?.pptx} reload={preview?.reload} pageCount={preview?.status?.pages||0} oncheck={checkHint} checkLocked={!!materialLock} {generating} redoLocked={isActive(file?.aiTask)} onredo={redo} ontrial={i=>openDialog('trial',i)}/>
    {/key}
   {:else}
    {#key file?.id}
@@ -256,12 +269,13 @@
  </div>
 </div>
 
-{#if dialog==='preview'&&preview}<PreviewDialog {preview} projectId={project.id} onclose={()=>dialog=''}/>{/if}
-{#if dialog==='retry'&&file&&kind==='ref'}<RetryDialog projectId={project.id} sourceId={file.id} fileName={file.name} remaining={untranslated} onclose={()=>dialog=''} onstarted={()=>{dialog='';store.refresh();}}/>{/if}
+{#if dialog==='preview'&&preview}<PreviewDialog {preview} projectId={project.id} lock={materialLock} onclose={()=>dialog=''}/>{/if}
+{#if dialog==='retry'&&file&&kind==='ref'}<RetryDialog projectId={project.id} sourceId={file.id} fileName={file.name} remaining={untranslated} task={translationTask} onclose={()=>dialog=''} onstarted={()=>{dialog='';store.refresh();}}/>{/if}
 {#if dialog==='trial'&&file}<TrialDialog projectId={project.id} sourceId={file.id} fileName={file.name} pageIndex={dialogPage} onclose={()=>dialog=''}/>{/if}
 
 <style>
  .read{display:flex;flex-direction:column;height:100%;min-height:0;}
+ .task-line{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);}
  .toolbar{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) var(--space-4);background:var(--bg-surface);border-bottom:1px solid var(--line);}
  .segmented{display:inline-flex;padding:2px;border-radius:var(--radius-sm);background:var(--sand-200);}
  .segmented a{padding:var(--space-1) var(--space-3);border-radius:4px;color:var(--fg-muted);text-decoration:none;font-size:var(--text-sm);}
