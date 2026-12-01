@@ -175,7 +175,7 @@ test('ChatGPT default serves diagnostics, Ask, whole course workflows and isolat
   {type:'text',page_idx:0,text:'SECOND_REFERENCE Another original reference paragraph.'}
  ])});
  // The first 12 paragraphs fill one batch; one batch at a time, so the stop comes after they are saved.
- await post('/api/settings/editor',{section:'advanced',parseConcurrency:1});
+ await post('/api/settings/editor',{section:'advanced',chatgptConcurrency:1});
  const started=await post(route+'/process',{mode:'reference',sourceId:reference.id}),key='reference:'+reference.id;
  const referenceJob=started.chatgptJobId;
  const marker=path.join(dir,'reference-started');
@@ -193,12 +193,12 @@ test('ChatGPT default serves diagnostics, Ask, whole course workflows and isolat
  assert.equal(stopped.runId,started.tasks[key].runId);
  assert.equal(stopped.started,started.tasks[key].started);
  assert(stopped.finished);
- assert.equal(stopped.endReason,'user_stopped');
+ assert.equal(stopped.endReason,'user_cancelled');
  assert.equal(stopped.phase,'translation');
  assert.deepEqual(stopped.progress,{total:13,completed:12,blocked:0,reused:0});
  assert.deepEqual(stopped.models,{referenceTerms:{model:'fixture-model',provider:'chatgpt-plan'},referenceTranslation:{model:'fixture-model',provider:'chatgpt-plan'}});
  assert.equal(stopped.waitingSince,undefined);
- await waitText(ui,'手动停止','main');
+ await waitText(ui,'已停止','main');
  await wait((await post(route+'/process',{mode:'reference',sourceId:reference.id})).chatgptJobId);
  const reader=await request(route+'/reference-reader?source='+reference.id);
  assert.equal(reader.summary.completed,13);
