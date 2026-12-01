@@ -222,7 +222,7 @@ test('startup pauses each running task and restores PDF files and saved translat
   try{
    await openApp(ui,'/w/'+id+'/class/lesson');
    await waitText(ui,'服务重启时已暂停，可继续','main');
-   await waitFor(ui,`[...document.querySelectorAll('main button')].some(b=>b.textContent.trim()==='继续生成讲稿'&&!b.disabled)`,
+   await waitFor(ui,`[...document.querySelectorAll('main button')].some(b=>b.textContent.trim()==='继续'&&!b.disabled)`,
     {label:'enabled continue button'});
   }finally{await ui.close();}
  });
@@ -253,7 +253,7 @@ test('legacy shared reading keys and week-only statuses still load',async t=>{
    await go(ui,'/w/'+reading.id+'/overview');
    await waitText(ui,reading.name,'main');
    await ui.evaluate(`document.querySelector('button[title="后台任务"]').click();true`);
-   await waitText(ui,'Stored PDF failure','[aria-label="后台任务"]');
+   await waitText(ui,'Stored PDF failure','[role=dialog][aria-label="后台任务"]');
   }finally{await ui.close();}
  });
 });

@@ -1,21 +1,27 @@
 <script lang="ts">
- import {onMount} from 'svelte';
  import StatusBadge from './StatusBadge.svelte';
+ import TaskButtons from './TaskButtons.svelte';
+ import ErrorNote from './ErrorNote.svelte';
  import ReferenceTaskDetails from './ReferenceTaskDetails.svelte';
- import {api} from '../lib/api';
- import {store} from '../lib/store.svelte';
+ import {store,type TaskRow} from '../lib/store.svelte';
  import {courseHref} from '../lib/router.svelte';
  import {statusWord} from '../lib/status';
+ import {isActive,taskStage,taskWord} from '../lib/task-controls';
 
  let {onclose}:{onclose:()=>void}=$props();
- // Load once per opening. (An $effect here would track store.details and re-run after every load.)
- onMount(()=>{store.loadTaskDetails();});
- let stopping=$state(''),stopError=$state<{runId:string;text:string}|null>(null);
- async function stop(courseId:string,key:string,runId:string){
-  stopping=runId;stopError=null;
-  try{await api.cancelReference(courseId,key.slice('reference:'.length),runId);await store.refresh();}
-  catch(error){stopError={runId,text:(error as Error).message};}
-  finally{stopping='';}
+ let dismissError=$state<{row:TaskRow;text:string}|null>(null);
+ async function dismiss(row:TaskRow){
+  dismissError=null;
+  try{await store.dismiss(row);}
+  catch(error){dismissError={row,text:(error as Error).message};}
+ }
+ function href(row:TaskRow){
+  const split=row.key.indexOf(':'),target=split<0?'':encodeURIComponent(row.key.slice(split+1));
+  if(row.key.startsWith('script:'))return courseHref(row.courseId,'class',target);
+  if(row.key.startsWith('analysis:')||row.key==='week')return courseHref(row.courseId,'deepdive',target||'week');
+  if(row.key==='preparation')return courseHref(row.courseId,'read','ppt');
+  if(row.key.startsWith('reference:'))return courseHref(row.courseId,'read','ref/'+target+'/p/1');
+  return courseHref(row.courseId,'overview');
  }
 
  function when(time?:string){
@@ -29,22 +35,24 @@
  <header><h2>后台任务</h2><span class="hint">所有课程 · 近 24 小时完成的任务</span></header>
  {#if store.tasks.length}
   <ul>
-   {#each store.tasks as t (t.courseId+t.key)}
+   {#each store.tasks as t (JSON.stringify([t.courseId,t.key]))}
+    {@const active=isActive(t.task)}
+    {@const stage=taskStage(t.task)}
+    {@const dismissible=!t.key.startsWith('ai:')&&['error','partial','interrupted','cancelled'].includes(t.task.status)}
     <li class={t.kind}>
      <div class="main">
       <div class="title"><span class="course">{t.courseName}</span>{' · '+t.action}{#if t.target}<span class="target">{' · '+t.target}</span>{/if}</div>
-      {#if t.reference}<div class="detail"><ReferenceTaskDetails task={t.reference} compact/></div>
-      {:else if t.detail}<div class="detail">{t.detail}</div>{/if}
-      {#if stopError&&t.reference?.runId===stopError.runId}<div class="detail" role="alert">{stopError.text}</div>{/if}
+      {#if (active||t.kind!=='done')&&stage}<div class="detail">{stage}</div>{/if}
+      {#if t.key.startsWith('reference:')&&t.task.status!=='queued'}<div class="detail"><ReferenceTaskDetails task={t.task} compact/></div>
+      {:else if !active&&t.task.error&&t.task.error!==stage}<div class="detail">{t.task.error}</div>{/if}
+      {#if dismissError?.row.courseId===t.courseId&&dismissError.row.key===t.key}<div class="detail"><ErrorNote text={dismissError.text}/></div>{/if}
      </div>
      <div class="side">
-      <StatusBadge kind={t.kind} text={t.kind==='done'?statusWord.done+' · '+when(t.time):undefined}/>
+      <StatusBadge kind={t.kind} text={taskWord(t.task)||(t.kind==='done'&&t.time?statusWord.done+' · '+when(t.time):undefined)}/>
       <div class="row-actions">
-       {#if t.reference?.status==='running'&&t.reference.runId}
-        <button class="btn btn-quiet" disabled={stopping===t.reference.runId} onclick={()=>stop(t.courseId,t.key,t.reference!.runId!)}>停止翻译</button>
-       {/if}
-       {#if t.kind==='failed'||t.kind==='stopped'}<button class="btn btn-quiet" onclick={e=>{e.stopPropagation();store.dismiss(t);}} title="从列表中移除；材料或课堂旁的状态和继续按钮不变">知道了</button>{/if}
-       <a class="btn btn-quiet" href={courseHref(t.courseId,'overview')} onclick={onclose}>去看看</a>
+       {#if active}<TaskButtons courseId={t.courseId} taskKey={t.key} task={t.task}/>{/if}
+       {#if dismissible}<button class="btn btn-quiet" onclick={()=>dismiss(t)} title="从列表中移除；材料或课堂旁的状态和继续按钮不变">知道了</button>{/if}
+       <a class="btn btn-quiet" href={href(t)} onclick={onclose}>去看看</a>
       </div>
      </div>
     </li>
@@ -71,8 +79,8 @@
  .detail{margin-top:2px;font-size:var(--text-xs);color:var(--fg-muted);overflow-wrap:anywhere;}
  li.failed .detail{color:var(--status-failed-fg);}
  li.stopped .detail{color:var(--status-stopped-fg);}
- .row-actions{display:flex;gap:var(--space-1);}
- .side{display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-1);flex:none;}
+ .row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--space-1);}
+ .side{display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-1);}
  .empty,.note{margin:0;padding:var(--space-4);font-size:var(--text-sm);color:var(--fg-muted);}
  .note{padding-top:var(--space-2);font-size:var(--text-xs);}
 </style>

@@ -182,10 +182,10 @@ test('ChatGPT default serves diagnostics, Ask, whole course workflows and isolat
  for(let i=0;i<200;i++){if(await access(marker).then(()=>true,()=>false))break;await sleep(20);}
  await access(marker);
  await go(ui,'#/w/'+encodeURIComponent(project.id)+'/overview');
- await waitText(ui,'停止翻译','main');
+ await waitText(ui,/进行中[\s\S]*暂停[\s\S]*取消/,'main');
  await ui.evaluate(`document.querySelector('.topbar button[title="后台任务"]').click()`);
  await waitText(ui,'等待模型回复','[role=dialog][aria-label=后台任务]');
- await click(ui,'停止翻译','[role=dialog][aria-label=后台任务] button');
+ await click(ui,'取消','[role=dialog][aria-label=后台任务] button');
  for(let i=0;i<200;i++){if((await request('/api/chatgpt/jobs/'+referenceJob)).status==='cancelled')break;await sleep(20);}
  assert.equal((await request('/api/chatgpt/jobs/'+referenceJob)).status,'cancelled');
  assert.equal((await request(route+'/reference-reader?source='+reference.id)).summary.completed,12);
@@ -198,7 +198,7 @@ test('ChatGPT default serves diagnostics, Ask, whole course workflows and isolat
  assert.deepEqual(stopped.progress,{total:13,completed:12,blocked:0,reused:0});
  assert.deepEqual(stopped.models,{referenceTerms:{model:'fixture-model',provider:'chatgpt-plan'},referenceTranslation:{model:'fixture-model',provider:'chatgpt-plan'}});
  assert.equal(stopped.waitingSince,undefined);
- await waitText(ui,'已停止','main');
+ await waitText(ui,'已取消','main');
  await wait((await post(route+'/process',{mode:'reference',sourceId:reference.id})).chatgptJobId);
  const reader=await request(route+'/reference-reader?source='+reference.id);
  assert.equal(reader.summary.completed,13);

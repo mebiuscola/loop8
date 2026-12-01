@@ -4,9 +4,11 @@
  // under a numbered name by the server; nothing is overwritten.
  import {untrack} from 'svelte';
  import Modal from '../Modal.svelte';
+ import ErrorNote from '../ErrorNote.svelte';
  import {api,ApiError,type Project,type Role} from '../../lib/api';
  import {store} from '../../lib/store.svelte';
  import {guessRole,roleLabel,rolesFor,sizeText} from '../../lib/overview';
+ import {lockText} from '../../lib/task-controls';
 
  let {project,files,onclose}:{project:Project;files:File[];onclose:(summary:string)=>void}=$props();
 
@@ -16,13 +18,15 @@
  let items=$state(untrack(()=>files).map(file=>({file,kind:guessRole(file.name) as Kind|null,sessionId:firstSession,status:'' as ''|'done'|'error',note:''})));
  const choices=(name:string):Kind[]=>{const g=guessRole(name);return g==='srt'||g==='audio'?[g]:rolesFor(name);};
  const needsClass=(k:Kind|null)=>k==='srt'||k==='audio';
+ const itemLock=(item:(typeof items)[number])=>needsClass(item.kind)&&item.sessionId?lockText(project,['session:'+item.sessionId]):null;
  const ready=$derived(items.length>0&&items.every(i=>i.status==='done'||i.kind&&(!needsClass(i.kind)||i.sessionId)));
+ const uploadable=$derived(items.some(i=>i.status!=='done'&&!itemLock(i)));
  let busy=$state(false);
 
  async function upload(){
   busy=true;let saved=0;const notes:string[]=[];
   for(const item of items){
-   if(item.status==='done'||!item.kind)continue;
+   if(item.status==='done'||!item.kind||itemLock(item))continue;
    try{
     item.note='正在上传…';
     const p=item.kind==='srt'?await api.uploadSrt(project.id,item.sessionId,item.file)
@@ -62,13 +66,16 @@
       <select bind:value={item.kind} disabled={busy||item.status==='done'||options.length<2}>{#each options as r (r)}<option value={r}>{roleLabel[r]}</option>{/each}</select>
      </label>
     {/if}
-    <span class="note" class:error={item.status==='error'}>{item.note}</span>
+    <span class="note">
+     {#if item.status==='error'}<ErrorNote text={item.note}/>{:else}{item.note}{/if}
+     {#if item.status!=='done'&&itemLock(item)}<span>{itemLock(item)}</span>{/if}
+    </span>
     {#if item.status!=='done'}<button class="btn btn-quiet" type="button" disabled={busy} onclick={()=>items.splice(i,1)} aria-label={'移除 '+item.file.name}>移除</button>{/if}
    </div>
   {/each}
  </div>
  {#snippet actions()}
-  <button class="btn btn-primary" disabled={!ready||busy||items.every(i=>i.status==='done')} onclick={upload}>{busy?'正在上传…':'上传'}</button>
+  <button class="btn btn-primary" disabled={!ready||busy||!uploadable} onclick={upload}>{busy?'正在上传…':'上传'}</button>
  {/snippet}
 </Modal>
 

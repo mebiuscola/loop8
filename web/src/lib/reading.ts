@@ -1,7 +1,8 @@
 // Status of each readable material, in the six status words (docs/IA-PROPOSAL.md §2).
 import type {CoursewareReader,Project,ReferenceReader,SourceFile} from './api';
 import type {StatusKind} from './status';
-import {referenceReason,taskIssue} from './status';
+import {referenceReason,taskDisplay,taskIssue} from './status';
+import {preparationFor} from './task-controls';
 
 export interface MaterialStatus{kind:StatusKind;text:string;}
 
@@ -15,8 +16,10 @@ function reason(error?:string){
 }
 
 export function coursewareStatus(project:Project,file:SourceFile,reader?:CoursewareReader|null):MaterialStatus{
- const task=project.tasks?.preparation;
+ const task=preparationFor(project,file.id);
  if(task?.status==='running')return {kind:'running',text:'导读生成中'};
+ const control=taskDisplay(task);
+ if(control)return control;
  if(!reader)return {kind:'idle',text:'读取中…'};
  const total=reader.pages.length,done=reader.pages.filter(p=>p.closeReading||p.paragraphs.some(x=>x.chinese)).length;
  // "原件已变更" only when the original file itself changed; otherwise other material of the week did.
@@ -33,7 +36,8 @@ export function coursewareStatus(project:Project,file:SourceFile,reader?:Coursew
 
 export function referenceStatus(project:Project,file:SourceFile,reader?:ReferenceReader|null):MaterialStatus{
  const task=project.tasks?.['reference:'+file.id];
- if(task?.status==='queued')return {kind:'running',text:'排队中 · 前面的任务完成后自动开始'};
+ const control=taskDisplay(task);
+ if(control&&task?.status!=='running')return control;
  if(task?.status==='running'){
   const progress=task.progress||reader?.summary;
   return {kind:'running',text:(task.phase==='glossary'?'术语整理中':task.phase==='publishing'?'发布译文中':'翻译中')+(progress?' '+progress.completed+'/'+progress.total:'')};

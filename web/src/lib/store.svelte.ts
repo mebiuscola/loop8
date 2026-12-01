@@ -3,9 +3,10 @@
 // reloads only what changed. A slow refresh remains as a safety net, and while the stream is down
 // the page falls back to polling as before.
 import {api,ApiError,type Project,type ProjectSummary,type Task} from './api';
-import {courseStatus,taskStatus,taskLabel,type StatusKind} from './status';
+import {courseStatus,taskStatus,taskLabel,taskEntries,type StatusKind} from './status';
+import {isActive,type ControlAction} from './task-controls';
 
-export interface TaskRow{courseId:string;courseName:string;key:string;action:string;target:string;kind:StatusKind;detail:string;time?:string;reference?:Task;}
+export interface TaskRow{courseId:string;courseName:string;key:string;action:string;target:string;kind:StatusKind;time?:string;task:Task;}
 
 const FAST=3000,SLOW=15000,SAFETY=60000,SETTLE=250;
 // "知道了" is stored on the task by the server (task.dismissed) so every device agrees. It records
@@ -13,6 +14,12 @@ const FAST=3000,SLOW=15000,SAFETY=60000,SETTLE=250;
 const runOf=(task:Task)=>String(task.finished||task.paused||task.started||'')+'|'+(task.error||'');
 // Acknowledgements kept in this browser by an earlier version; moved to the server once.
 const OLD_DISMISSED_KEY='classroom.next.dismissedTasks';
+const taskCommands:Record<ControlAction,(courseId:string,key:string)=>Promise<Project>>={
+ 'cancel-queue':api.queueCancel,
+ cancel:api.taskCancel,
+ pause:api.taskPause,
+ resume:api.taskResume,
+};
 
 class Store{
  projects=$state<ProjectSummary[]>([]);
@@ -20,8 +27,8 @@ class Store{
  connectionError=$state('');
  current=$state<Project|null>(null);
  currentError=$state('');
- /** Full project objects of other courses, loaded for task names. */
- details=$state<Record<string,Project>>({});
+ private pending=$state<Record<string,{action:ControlAction;status:string;runId?:string}>>({});
+ private listLoads=0;
  private currentId:string|null=null;
  private timer:ReturnType<typeof setTimeout>|undefined;
  private ticks=0;      // only the newest polling round schedules the next one
@@ -37,6 +44,26 @@ class Store{
  courseState(p:ProjectSummary){return courseStatus(p,(key,task)=>this.isDismissed(p.id,key,task));}
  isDismissed(_courseId:string,_key:string,task:Task){return !!task.dismissed&&task.dismissed===runOf(task);}
  async dismiss(row:TaskRow){await api.taskDismiss(row.courseId,row.key);await this.refresh();}
+
+ taskPending(courseId:string,key:string,task:Task){
+  const pending=this.pending[JSON.stringify([courseId,key])];
+  return pending?.status===task.status&&pending.runId===task.runId?pending.action:null;
+ }
+
+ async controlTask(courseId:string,key:string,task:Task,action:ControlAction){
+  const id=JSON.stringify([courseId,key]),previous=this.pending[id];
+  if(previous&&this.taskPending(courseId,key,task)&&!(previous.action==='pause'&&action==='cancel'))return;
+  const next={action,status:task.status,runId:task.runId};
+  this.pending[id]=next;
+  try{
+   await taskCommands[action](courseId,key);
+   await this.refresh();
+  }catch(error){
+   // If cancelling a pause failed, the pause request may still be settling.
+   if(this.pending[id]?.action===action){if(previous)this.pending[id]=previous;else delete this.pending[id];}
+   throw error;
+  }
+ }
 
  start(){this.connect();this.tick().then(()=>this.moveOldDismissals());}
 
@@ -64,9 +91,19 @@ class Store{
  }
 
  async refresh(){
+  const listLoad=++this.listLoads;
   try{
-   this.projects=await api.listProjects();this.connectionError='';
-  }catch(e){this.connectionError=e instanceof ApiError?e.message:String(e);}
+   const projects=await api.listProjects();
+   if(listLoad===this.listLoads){
+    this.projects=projects;this.connectionError='';
+    for(const id of Object.keys(this.pending)){
+     const [courseId,key]=JSON.parse(id);
+     const project=projects.find(p=>p.id===courseId);
+     const task=project&&taskEntries(project).find(([k])=>k===key)?.[1];
+     if(!task||!this.taskPending(courseId,key,task))delete this.pending[id];
+    }
+   }
+  }catch(e){if(listLoad===this.listLoads)this.connectionError=e instanceof ApiError?e.message:String(e);}
   this.loaded=true;
   // A response that arrives after the user opened another course (or after a newer request)
   // is dropped: the page must never show, or act on, a course other than the one in the address.
@@ -94,33 +131,21 @@ class Store{
   if(id)await this.tick();
  }
 
- /** Load full objects of courses shown in the panel, for readable task names. */
- async loadTaskDetails(){
-  const dayAgo=Date.now()-86400000;
-  const wanted=this.projects.filter(p=>!this.details[p.id]&&Object.values(p.tasks||{}).some(task=>task.status!=='complete'||Date.parse(task.finished||'')>=dayAgo));
-  if(!wanted.length)return;
-  const loaded=await Promise.allSettled(wanted.map(p=>api.getProject(p.id)));
-  const next={...this.details};
-  loaded.forEach(r=>{if(r.status==='fulfilled')next[r.value.id]=r.value;});
-  this.details=next;
- }
-
- /** Every task of every course, newest first; finished ones only from the last day. */
+ /** Active and unacknowledged tasks, plus completions from the last day. */
  get tasks():TaskRow[]{
   const rows:TaskRow[]=[],dayAgo=Date.now()-86400000;
   for(const p of this.projects){
-   const full=this.current?.id===p.id?this.current:this.details[p.id];
-   for(const [key,task] of Object.entries(p.tasks||{})){
-    const kind=taskStatus(task),time=task.finished||task.paused||task.started;
+   for(const [key,task] of taskEntries(p)){
+    const kind=taskStatus(task),time=task.finished||task.paused||task.started||task.queued;
     if(kind==='done'&&(!time||Date.parse(time)<dayAgo))continue;
     if((kind==='failed'||kind==='stopped')&&this.isDismissed(p.id,key,task))continue;
-    const {action,target}=taskLabel(key,full||undefined);
-    const detail=kind==='running'||task.status==='paused'?(task.stage||''):kind==='done'?'':(task.error||task.stage||'');
-    rows.push({courseId:p.id,courseName:p.name,key,action,target,kind,detail,time,reference:key.startsWith('reference:')?task:undefined});
+    const {action,target}=taskLabel(key==='reading'?'reading:'+(task.request?.sourceId||p.job?.sourceId||''):key,p);
+    rows.push({courseId:p.id,courseName:p.name,key,action,target,kind,time,task});
    }
   }
   const order:Record<StatusKind,number>={running:0,failed:1,stopped:2,stale:3,idle:4,done:5};
-  return rows.sort((a,b)=>order[a.kind]-order[b.kind]||String(b.time).localeCompare(String(a.time)));
+  const priority=(row:TaskRow)=>isActive(row.task)?(row.task.status==='running'?0:row.task.status==='queued'?1:2):3+order[row.kind];
+  return rows.sort((a,b)=>priority(a)-priority(b)||String(b.time).localeCompare(String(a.time)));
  }
 }
 

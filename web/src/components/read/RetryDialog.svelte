@@ -5,9 +5,11 @@
  import {onMount} from 'svelte';
  import Modal from '../Modal.svelte';
  import ErrorNote from '../ErrorNote.svelte';
- import {api,ApiError,type ModelProfile} from '../../lib/api';
+ import TaskButtons from '../TaskButtons.svelte';
+ import {api,ApiError,type ModelProfile,type Task} from '../../lib/api';
+ import {isActive,taskStage} from '../../lib/task-controls';
 
- let {projectId,sourceId,fileName,remaining,onclose,onstarted}:{projectId:string;sourceId:string;fileName:string;remaining:number;onclose:()=>void;onstarted:()=>void}=$props();
+ let {projectId,sourceId,fileName,remaining,task,onclose,onstarted}:{projectId:string;sourceId:string;fileName:string;remaining:number;task?:Task;onclose:()=>void;onstarted:()=>void}=$props();
  let profiles=$state<ModelProfile[]>([]),current=$state(''),choice=$state(''),error=$state(''),busy=$state(false),loading=$state(true);
  onMount(async()=>{
   try{
@@ -29,13 +31,17 @@
  {#if loading}<p class="muted">正在读取模型…</p>
  {:else if profiles.length}
   <label class="field"><span>补译使用的模型</span>
-   <select bind:value={choice} disabled={busy}>
+   <select bind:value={choice} disabled={busy||isActive(task)}>
     {#each profiles as p (p.id)}<option value={p.id}>{p.name}{p.model&&p.model!==p.name?' · '+p.model:''}{p.id===current?'（当前）':''}</option>{/each}
    </select>
   </label>
  {:else}<p class="muted">还没有可用的模型。<a href="#/settings">去设置</a></p>{/if}
  {#if error}<p><ErrorNote text={error}/></p>{/if}
- {#snippet actions()}<button class="btn btn-primary" disabled={busy||!choice} onclick={start}>{busy?'正在开始…':'开始补译'}</button>{/snippet}
+ {#if isActive(task)&&taskStage(task)}<p class="muted">{taskStage(task)}</p>{/if}
+ {#snippet actions()}
+  {#if task&&isActive(task)}<TaskButtons courseId={projectId} taskKey={'reference:'+sourceId} {task} primary/>
+  {:else}<button class="btn btn-primary" disabled={busy||!choice} onclick={start}>{busy?'正在开始…':'开始补译'}</button>{/if}
+ {/snippet}
 </Modal>
 
 <style>

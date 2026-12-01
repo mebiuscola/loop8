@@ -5,13 +5,13 @@
  import type {PdfDoc} from '../../lib/pdf';
  import {boldParts} from '../../lib/reading';
 
- let {projectId,reader,columns,jump,onpage,mode='cached',pdf=null,pptx=null,reload=0,pageCount=0,oncheck,generating=null,onredo,ontrial}:{
+ let {projectId,reader,columns,jump,onpage,mode='cached',pdf=null,pptx=null,reload=0,pageCount=0,oncheck,checkLocked=false,generating=null,onredo,redoLocked=false,ontrial}:{
   /** Redoes one page (whole, translation or explanation); absent while redo is not possible. */
-  onredo?:(pageIndex:number,part:RedoPart)=>void;ontrial?:(pageIndex:number)=>void;
+  onredo?:(pageIndex:number,part:RedoPart)=>void;redoLocked?:boolean;ontrial?:(pageIndex:number)=>void;
   /** While this courseware is being generated: pages in progress (0-based index → current step). */
   generating?:Record<string,{phase?:string}>|null;projectId:string;reader:CoursewareReader;columns:{original:boolean;translation:boolean;notes:boolean};jump:{page:number;seq:number};onpage:(n:number)=>void;
   /** Marks a parse hint of a page as checked against the original (or undoes it). */
-  oncheck?:(page:number,hint:string,checked:boolean)=>Promise<void>;
+  oncheck?:(page:number,hint:string,checked:boolean)=>Promise<void>;checkLocked?:boolean;
   mode?:PreviewMode;pdf?:Promise<PdfDoc>|null;pptx?:Promise<ArrayBuffer>|null;reload?:number;
   /** Pages in the original file; before any parsing the original pages are still shown. */
   pageCount?:number}=$props();
@@ -74,7 +74,7 @@
     {#each p.hints as h (h.text)}
      <li class:checked={h.checked}>
       <span>{h.text}</span>
-      {#if oncheck}<button type="button" class="btn btn-quiet" disabled={busyHint===n+'|'+h.text} onclick={()=>check(n,h.text,!h.checked)}>{h.checked?'撤销':'已核对'}</button>{/if}
+      {#if oncheck}<button type="button" class="btn btn-quiet" disabled={checkLocked||busyHint===n+'|'+h.text} onclick={()=>check(n,h.text,!h.checked)}>{h.checked?'撤销':'已核对'}</button>{/if}
      </li>
     {/each}
    </ul>
@@ -109,7 +109,7 @@
        {#if ontrial}<button role="menuitem" onclick={()=>{menuPage=-1;ontrial(p.pageIndex);}}>试解析本页…</button>{/if}
        <span class="menu-sep" role="separator"></span>
        {#each redoItems as [part,label] (part)}
-        <button role="menuitem" disabled={!onredo||p.unparsed||!!generating} title={p.unparsed?'这一页还没有导读，请先生成导读。':generating?'这份课件正在生成，完成后再重做。':''} onclick={()=>{menuPage=-1;onredo?.(p.pageIndex,part);}}>{label}</button>
+        <button role="menuitem" disabled={!onredo||p.unparsed||redoLocked} title={p.unparsed?'这一页还没有导读，请先生成导读。':redoLocked?'请先结束这份课件的 AI 解析任务。':''} onclick={()=>{menuPage=-1;onredo?.(p.pageIndex,part);}}>{label}</button>
        {/each}
        <span class="menu-note">重做时原来的内容保留，新结果保存后替换；失败或停止时保留原结果。</span>
       </span>

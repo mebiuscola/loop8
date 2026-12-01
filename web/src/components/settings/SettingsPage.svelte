@@ -43,6 +43,8 @@
   {key:'libreOfficePath',label:'LibreOffice 程序路径',type:'text',placeholder:'留空自动查找'},
  ];
  const advancedFields:Field[]=[
+  {key:'acpConcurrency',label:'Antigravity 同时请求数',type:'select',choices:[[1,'1'],[2,'2']],hint:'要超过 2，需先有 Google 官方说明。'},
+  {key:'chatgptConcurrency',label:'ChatGPT 同时请求数',type:'select',choices:[[1,'1'],[2,'2']],hint:'要超过 2，需先有 OpenAI 官方说明。'},
   {key:'contextConcurrency',label:'材料背景整理并发数',type:'number',min:1,max:8},
   {key:'parseConcurrency',label:'材料解析并发数',type:'number',min:1,max:4},
   {key:'chunkChars',label:'分段字符数',type:'number',min:1500,max:15000},

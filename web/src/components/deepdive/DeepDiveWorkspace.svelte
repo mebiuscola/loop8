@@ -5,6 +5,7 @@
  import Icon from '../Icon.svelte';
  import StatusBadge from '../StatusBadge.svelte';
  import ErrorNote from '../ErrorNote.svelte';
+ import TaskButtons from '../TaskButtons.svelte';
  import RichText from '../RichText.svelte';
  import {api,ApiError,type Project,type Session} from '../../lib/api';
  import {router,courseHref} from '../../lib/router.svelte';
@@ -12,6 +13,7 @@
  import {askContext} from '../../lib/ask-context.svelte';
  import {scriptStale} from '../../lib/classroom';
  import {sessionAnalysis,sessionDiveStatus,weekDiveStatus,weeklyAnalysis,shortDate} from '../../lib/deepdive';
+ import {isActive,taskStage,taskWord} from '../../lib/task-controls';
 
  let {project,rest}:{project:Project;rest:string}=$props();
 
@@ -19,6 +21,9 @@
  const sessions=$derived(project.sessions);
  const session=$derived(sessions.find(s=>s.id===rest.split('/')[0])||null);
  const isWeek=$derived(!session);
+ const taskKey=$derived(session?'analysis:'+session.id:'week');
+ const task=$derived(project.tasks?.[taskKey]);
+ const active=$derived(isActive(task));
  const href=(id:string)=>courseHref(project.id,'deepdive',encodeURIComponent(id));
 
  const status=$derived(session?sessionDiveStatus(project,session):weekDiveStatus(project));
@@ -29,6 +34,7 @@
  const ready=$derived(sessions.filter(s=>s.generation));
  let chosen=$state<Record<string,{ids:string[];known:string[]}>>({});
  const choice=$derived.by(()=>{
+  if(active&&task?.request?.sessionIds)return new Set(task.request.sessionIds);
   const saved=chosen[project.id];
   const ids=saved?saved.ids:project.weekly?.selectedSessionIds||ready.map(s=>s.id);
   // Classes whose transcript became ready since are included by default, as before.
@@ -62,13 +68,13 @@
  $effect(()=>()=>askContext.set(null));
 
  // ---- the one primary action ----
- const canGenerate=$derived(session?!!session.generation&&!scriptStale(project,session):true);
+ const waitingForScript=$derived(session&&isActive(project.tasks?.['script:'+session.id]));
+ const canGenerate=$derived(!session||waitingForScript||!!session.generation&&!scriptStale(project,session));
  const action=$derived.by(()=>{
-  if(status.kind==='running')return {label:'生成中…',disabled:true};
   if(!canGenerate)return null;
   if(status.kind==='done')return null;
   const what=session?'本节 Deep Dive':'整周 Deep Dive';
-  return {label:(result.available?'更新':'生成')+what,disabled:false};
+  return (result.available?'更新':'生成')+what;
  });
  let starting=$state(false),actionError=$state('');
  async function generate(){
@@ -86,7 +92,7 @@
  function outside(event:MouseEvent){if(menuOpen&&menuWrap&&!menuWrap.contains(event.target as Node))menuOpen=false;}
  const listStatus=(s:Session)=>sessionDiveStatus(project,s);
  // The list keeps names readable: a short word here, the full status as a tooltip and in the header.
- const short=(st:{kind:string;text:string})=>({done:'✓',running:'生成中',stale:'待更新',stopped:'已停止',failed:'失败'} as Record<string,string>)[st.kind]||(st.text.startsWith('需要')?'无讲稿':st.text);
+ const short=(st:{kind:string;text:string},key:string)=>taskWord(project.tasks?.[key])||({done:'✓',stale:'待更新',stopped:'已停止',failed:'失败'} as Record<string,string>)[st.kind]||(st.text.startsWith('需要')?'无讲稿':st.text);
  const weekStatus=$derived(weekDiveStatus(project));
  const citationIssues=$derived((session?session.analysis?.citationIssues:project.weekly?.analysis?.citationIssues)?.length||0);
 </script>
@@ -99,7 +105,7 @@
  <nav class="list" aria-label="Deep Dive 清单">
   <a href={href('week')} class:on={isWeek} aria-current={isWeek?'page':undefined}>
    <span class="name">整周 Deep Dive</span>
-   <span class="mini {weekStatus.kind}" title={weekStatus.text}>{short(weekStatus)}</span>
+   <span class="mini {weekStatus.kind}" title={weekStatus.text}>{short(weekStatus,'week')}</span>
   </a>
   <div class="sep" role="separator"></div>
   <span class="label">本节 Deep Dive</span>
@@ -107,7 +113,7 @@
    {@const st=listStatus(s)}
    <a href={href(s.id)} title={s.type+' · '+s.title} class:on={session?.id===s.id} aria-current={session?.id===s.id?'page':undefined}>
     <span class="name">{s.type} · {s.title}</span>
-    <span class="mini {st.kind}" title={st.text}>{short(st)}</span>
+    <span class="mini {st.kind}" title={st.text}>{short(st,'analysis:'+s.id)}</span>
    </a>
   {:else}
    <span class="none">本周还没有课堂记录。</span>
@@ -121,12 +127,13 @@
     <StatusBadge kind={status.kind} text={status.text+(generated&&result.available?' · '+generated:'')}/>
    </div>
    <div class="end">
-    {#if action}<button class="btn btn-primary" onclick={generate} disabled={action.disabled||starting}>{starting?'正在开始…':action.label}</button>{/if}
+    {#if task&&active}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
+    {:else if action}<button class="btn btn-primary" onclick={generate} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
     <div class="menu" bind:this={menuWrap}>
      <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多">⋯</button>
      {#if menuOpen}
       <div class="menu-list" role="menu">
-       {#if result.available&&status.kind==='done'&&canGenerate}<button role="menuitem" onclick={generate}>重新生成{session?'本节':'整周'} Deep Dive</button>{/if}
+       {#if result.available&&status.kind==='done'&&canGenerate}<button role="menuitem" disabled={starting} onclick={generate}>重新生成{session?'本节':'整周'} Deep Dive</button>{/if}
        {#if session}<a role="menuitem" href={courseHref(project.id,'class',encodeURIComponent(session.id))}>打开这节课的讲稿</a>{/if}
        {#if result.available}
         <div class="menu-sep" role="separator"></div><span class="menu-label">下载</span>
@@ -145,29 +152,35 @@
     <span class="always">本周教学材料</span>
     {#each sessions as s (s.id)}
      <label class:off={!s.generation} title={s.generation?(scriptStale(project,s)?'讲稿待更新：纳入后会注明使用的是旧讲稿':''):'这节课还没有讲稿，不能纳入'}>
-      <input type="checkbox" checked={choice.has(s.id)} disabled={!s.generation||status.kind==='running'} onchange={e=>toggle(s.id,(e.currentTarget as HTMLInputElement).checked)}/>
+      <input type="checkbox" checked={choice.has(s.id)} disabled={!s.generation||active} onchange={e=>toggle(s.id,(e.currentTarget as HTMLInputElement).checked)}/>
       {s.type} · {s.title}{#if !s.generation}<small>（无讲稿）</small>{:else if scriptStale(project,s)}<small>（讲稿待更新）</small>{/if}
      </label>
     {/each}
    </div>
   {/if}
 
-  {#if actionError||citationIssues||session&&result.available&&scriptStale(project,session)}
+  {#if actionError||active&&taskStage(task)||citationIssues||session&&result.available&&scriptStale(project,session)}
    <div class="notes">
     {#if actionError}<ErrorNote text={actionError}/>{/if}
+    {#if active&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
     {#if session&&result.available&&scriptStale(project,session)}<span class="note">这节课的讲稿需要先更新，之后才能更新本节 Deep Dive。<a href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂更新讲稿</a></span>{/if}
     {#if citationIssues&&result.available}<span class="note">有 {citationIssues} 处引用未能在提供的原文中核对，文中标为"来源待核对"。</span>{/if}
    </div>
   {/if}
 
   <div class="body">
-   {#if session&&!session.generation}
+   {#if session&&!session.generation&&waitingForScript&&!active}
+    <div class="empty">
+     <h2>本节讲稿尚未生成</h2>
+     <p>可以先提交本节 Deep Dive，等讲稿生成后开始。</p>
+    </div>
+   {:else if session&&!session.generation&&!active}
     <div class="empty">
      <h2>需要先生成讲稿</h2>
      <p>本节 Deep Dive 以这节课的讲稿为依据。请先到"课堂"生成讲稿。</p>
      <a class="btn btn-primary" href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂生成讲稿</a>
     </div>
-   {:else if session&&!result.available&&scriptStale(project,session)}
+   {:else if session&&!result.available&&!active&&!waitingForScript&&scriptStale(project,session)}
     <div class="empty">
      <h2>讲稿需要先更新</h2>
      <p>这节课的字幕或本周材料在讲稿生成后有变化。先在"课堂"更新讲稿，再生成本节 Deep Dive。</p>

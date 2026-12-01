@@ -4,11 +4,12 @@
  // A PDF courseware: page images or the PDF itself.
  import Modal from '../Modal.svelte';
  import Icon from '../Icon.svelte';
+ import ErrorNote from '../ErrorNote.svelte';
  import {api} from '../../lib/api';
  import type {CoursePreview} from '../../lib/preview.svelte';
  import type {PreviewMode} from './OriginalPage.svelte';
 
- let {preview,projectId,onclose}:{preview:CoursePreview;projectId:string;onclose:()=>void}=$props();
+ let {preview,projectId,lock=null,onclose}:{preview:CoursePreview;projectId:string;lock?:string|null;onclose:()=>void}=$props();
  let input=$state<HTMLInputElement>();
  const st=$derived(preview.status);
  const direct=$derived(!!st?.direct);
@@ -26,7 +27,7 @@
   :'近似绘制（不是 PowerPoint）'+(st.status==='error'&&st.error?'：'+st.error:'。'));
 </script>
 
-<input class="hidden" type="file" accept=".pdf,application/pdf" bind:this={input} onchange={e=>{const el=e.currentTarget as HTMLInputElement;const f=el.files?.[0];el.value='';if(f)preview.associate(f);}}/>
+<input class="hidden" type="file" accept=".pdf,application/pdf" bind:this={input} onchange={e=>{const el=e.currentTarget as HTMLInputElement;const f=el.files?.[0];el.value='';if(f&&!lock)preview.associate(f);}}/>
 
 <Modal title="原页预览" {onclose} busy={preview.busy} closeLabel="关闭">
  <section class="engine">
@@ -34,7 +35,8 @@
   <p>{drawn}</p>
   {#if st?.warning}<p class="warn">{st.warning}</p>{/if}
   {#if !direct}
-   <div class="row"><button class="btn" disabled={preview.busy||working} onclick={()=>preview.convert(true)}>用 PowerPoint 重新生成原页</button></div>
+   <div class="row"><button class="btn" disabled={preview.busy||working||!!lock} onclick={()=>preview.convert(true)}>用 PowerPoint 重新生成原页</button></div>
+   {#if lock}<small>{lock}</small>{/if}
    <small>在后台用本机 PowerPoint 打开课件副本（只读、不显示窗口、不运行宏），逐页导出图片，与 PowerPoint 中显示一致。重新生成后，已生成的导读不会自动重做。</small>
   {/if}
  </section>
@@ -54,14 +56,14 @@
    <h3>不能用 PowerPoint 时</h3>
    <p>可以在 PowerPoint 或 WPS 中把课件导出为 PDF（包含隐藏页，页数与课件一致），再关联到这里；原页就按这份 PDF 绘制。</p>
    <div class="row">
-    <button class="btn" disabled={preview.busy} onclick={()=>input?.click()}>关联导出的 PDF…</button>
-    {#if st.status==='ready'}<button class="btn btn-quiet" disabled={preview.busy} onclick={()=>preview.clear()}>取消关联</button>{/if}
+    <button class="btn" disabled={preview.busy||!!lock} onclick={()=>input?.click()}>关联导出的 PDF…</button>
+    {#if st.status==='ready'}<button class="btn btn-quiet" disabled={preview.busy||!!lock} onclick={()=>preview.clear()}>取消关联</button>{/if}
    </div>
    {#if st.status==='ready'}<a href={api.previewFileUrl(projectId,preview.sourceId)} target="_blank" rel="noopener">打开关联的 PDF <Icon name="external" size={12}/></a>{/if}
   </section>
  {/if}
 
- {#if preview.error}<p class="error" role="alert">{preview.error}</p>{/if}
+ {#if preview.error}<p><ErrorNote text={preview.error}/></p>{/if}
  {#snippet actions()}{#if direct}<button class="btn" onclick={()=>preview.redraw()} disabled={preview.busy}>重新加载原页</button>{/if}{/snippet}
 </Modal>
 
@@ -80,5 +82,4 @@
  .row{display:flex;flex-wrap:wrap;gap:var(--space-2);}
  a{color:var(--accent);font-size:var(--text-sm);display:inline-flex;align-items:center;gap:var(--space-1);}
  .warn{color:var(--status-stopped-fg);}
- .error{color:var(--status-failed-fg);margin:var(--space-2) 0 0;}
 </style>

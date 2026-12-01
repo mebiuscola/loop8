@@ -30,6 +30,11 @@ const readCache=():Record<AccountKind,AccountModel[]>=>{try{return {acp:[],chatg
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const comparable=({apiKey:_k,clearApiKey:_c,hasApiKey:_h,...rest}:ModelProfile)=>rest;
 const slug=(s:string)=>s.replace(/[^\w-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'model';
+const advancedFields=(s:Settings)=>({
+ contextConcurrency:s.contextConcurrency,parseConcurrency:s.parseConcurrency,
+ acpConcurrency:s.acpConcurrency??2,chatgptConcurrency:s.chatgptConcurrency??2,
+ chunkChars:s.chunkChars,compactPptImages:s.compactPptImages,structuredOutput:s.structuredOutput,acpTrace:s.acpTrace===true
+});
 
 /** The API connection a model belongs to (docs/API.md: connectionId, or its own id). */
 export const connectionOf=(p:ModelProfile)=>p.connectionId||p.id;
@@ -67,7 +72,7 @@ export class SettingsModel{
   this.assign={defaultId:s.defaultProfileId,modelRoutes:{...s.modelRoutes},modelThinking:{...(s.modelThinking||{})},fallbackProfileId:s.fallbackProfileId,fallbackEnabled:s.fallbackEnabled};
   this.mineru={mineruToken:'',clearMineruToken:false,mineruLanguage:s.mineruLanguage,uploadConcurrency:s.uploadConcurrency};
   this.preview={previewEngine:s.previewEngine,browserPath:s.browserPath,libreOfficePath:s.libreOfficePath};
-  this.advanced={contextConcurrency:s.contextConcurrency,parseConcurrency:s.parseConcurrency,chunkChars:s.chunkChars,compactPptImages:s.compactPptImages,structuredOutput:s.structuredOutput,acpTrace:s.acpTrace===true};
+  this.advanced=advancedFields(s);
  }
 
  // ---- Antigravity program ----
@@ -178,7 +183,7 @@ export class SettingsModel{
  get mineruDirty(){const s=this.saved!,m=this.mineru;return !!m.mineruToken||!!m.clearMineruToken||m.mineruLanguage!==s.mineruLanguage||Number(m.uploadConcurrency)!==s.uploadConcurrency;}
  get assignDirty(){const s=this.saved;if(!s)return false;return !same(this.assign,{defaultId:s.defaultProfileId,modelRoutes:s.modelRoutes,modelThinking:s.modelThinking||{},fallbackProfileId:s.fallbackProfileId,fallbackEnabled:s.fallbackEnabled});}
  get previewDirty(){const s=this.saved;return !!s&&!same(this.preview,{previewEngine:s.previewEngine,browserPath:s.browserPath,libreOfficePath:s.libreOfficePath});}
- get advancedDirty(){const s=this.saved;return !!s&&!same(this.advanced,{contextConcurrency:s.contextConcurrency,parseConcurrency:s.parseConcurrency,chunkChars:s.chunkChars,compactPptImages:s.compactPptImages,structuredOutput:s.structuredOutput,acpTrace:s.acpTrace===true});}
+ get advancedDirty(){const s=this.saved;return !!s&&!same(this.advanced,advancedFields(s));}
 
  // ---- saving ----
  private async send(payload:SettingsSave){const next=await api.saveSettings(payload);this.saved=next;return next;}
