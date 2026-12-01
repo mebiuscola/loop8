@@ -440,6 +440,7 @@ async function saveTask(p,key,task){
  return putClass(p);
 }
 async function submitTask(p,input,key,prior){
+ providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
  const settings=await config();validateSettings(settings);
  const request=processRequest(p,input);
  const continuing=prior?.status==='paused';
@@ -815,6 +816,7 @@ const server=http.createServer(async(req,res)=>{
    return respond(res,200,await acpAccount(()=>acpRuntime.run(profile,{action:'logout'})));
   }
   if(url.pathname==='/api/settings/model-test'&&method==='POST'){
+   providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
    const b=await payload(req),saved=migrateModelSettings(await config());if(!['ai','text','json','vision','inspect','login'].includes(b.kind))throw Error('无效测试类型。');
    const profiles=mergeModelProfiles(saved,{modelProfiles:[b.profile]}),profile=profiles[0];
    const probe={...saved,acpPaths:undefined,modelProfiles:profiles,defaultProfileId:'',fallbackProfileId:'',modelRoutes:{qa:profile.id}};
@@ -854,6 +856,7 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/acp/traces-clear'&&method==='POST'){const b=await payload(req);if(b.confirm!==true)throw Error('请确认后再清除。');return respond(res,200,{deleted:await clearTraces()});}
   if(url.pathname==='/api/acp/timings'&&method==='GET')return respond(res,200,{timings:acpTimings});
   if(url.pathname==='/api/acp/connect'&&method==='POST'){
+   providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
    const b=await payload(req);if(!['inspect','login','text','vision'].includes(b.action))throw Error('无效 ACP 操作。');
    const s=mergeSettings(await config(),b.settings||{});validateSettings(s);const profile=s.modelProfiles.find(p=>p.id===b.profileId&&p.provider==='antigravity-acp');if(!profile)throw Error('请选择 ACP 连接。');
    const selected=resolveModel({...s,modelRoutes:{...s.modelRoutes,qa:profile.id}},'qa');
@@ -868,6 +871,7 @@ const server=http.createServer(async(req,res)=>{
    if(method==='POST'&&parts[4]==='permission'){const b=await payload(req);return respond(res,200,acpJobs.decide(parts[3],b.permissionId,b.optionId));}
   }
   if(url.pathname==='/api/settings/test'&&method==='POST'){
+   providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
    const b=await payload(req);if(!['ai','vision','fallback-vision','mineru','mineru-connection'].includes(b.kind))throw Error('无效测试类型。');
    let s=mergeSettings(await config(),b.settings||{});validateSettings(s);if(b.task){s=resolveModel(s,b.task);s={...s,parseBaseUrl:s.baseUrl,parseModel:s.model,parseApiKey:s.apiKey};}
    if(s.provider==='antigravity-acp')throw Error('请使用 ACP 连接内的交互式测试按钮。');
@@ -929,6 +933,7 @@ const server=http.createServer(async(req,res)=>{
     return respond(res,200,syncWeekState(await withPublication(id,()=>processMaterial(dir,b.sourceId,'删除材料',()=>deleteMaterial(p,b.sourceId,dir,putClass,deletionOptions(p))))));
    }
    if(['ppt-page-preview','chatgpt-ppt-page'].includes(action)&&method==='POST'){
+    providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
     if(await materialCommitPending(dir))throw Error('材料结果正在提交，请稍后重试。');
     const b=await payload(req),file=p.files.find(item=>item.id===b.sourceId&&item.role==='ppt');
     if(!file||!Number.isSafeInteger(b.pageIndex)||b.pageIndex<0)throw Error('请先选择一页有效的课件。');
@@ -1121,6 +1126,7 @@ const server=http.createServer(async(req,res)=>{
     return respond(res,202,await submitTask(p,input));
    }
    if(action==='ask'&&method==='POST'){
+    providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
     const b=await payload(req);
     if(typeof b.question!=='string'||!b.question.trim()||b.question.length>10000)throw Error('问题应为 1–10000 字符。');
     p=await getClass(id);
