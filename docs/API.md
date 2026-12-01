@@ -63,7 +63,7 @@
 | POST | `/api/projects/:id/ai-parse` | 体：`{sourceId, fresh?, retryIssues?, retryFailed?, teachingPart?, pages?, part?}`。PPT 走 pptRecognition/Translation/Explanation，PDF 走 pdfRecognition。本周已有任务在跑时拒绝。**单页重做（2026-11-24）：** `pages`（页码数组，只用于已完成的课件页，不能与 fresh、retryIssues、retryFailed、teachingPart 同用）加 `part`：`all` 重新识别、翻译和解读，`translation` 只重新翻译，`explanation` 只重新解读。只重做这些页，其他页不变；沿用这份课件已保存的规则（本周其他材料变化不会让其他页重做）；不复用旧回复。原结果在新结果保存前保留，失败或停止时放回原结果（任务显示"重做未完成 / 已停止重做 · 保留原来的结果"）。完成后整课检查只重新检查该页所在的一组 |
 | POST | `/api/projects/:id/ai-parse-cancel` | 体：`{sourceId}` |
 | GET | `/api/projects/:id/ai-partial?source=` | 查看部分结果 |
-| POST | `/api/projects/:id/task-dismiss` | 确认（"知道了"）一个失败或停止的任务。体：`{key}`。记在任务上：`tasks[key].dismissed` = 被确认的那次运行（`finished||started` + `|` + `error`）；同一任务再次运行后失败会重新显示 |
+| POST | `/api/projects/:id/task-dismiss` | 确认（"知道了"）一个失败或停止的任务。体：`{key}`。记在任务上：`tasks[key].dismissed` = 被确认的那次运行（`finished||paused||started` + `|` + `error`）；同一任务再次运行后失败会重新显示 |
 | POST | `/api/projects/:id/hint-check` | 把某页的一条提示标为已核对（或撤销）。体：`{sourceId, page, hint, checked?}`；hint 必须是该页现有提示的原文；解析进行中时拒绝。返回 `{page, checked[], hints}` |
 | POST | `/api/projects/:id/ai-partial-import` | 体：`{sourceId, confirm:true}`，采用部分结果 |
 | POST | `/api/projects/:id/ai-cache-clear` | 体：`{sourceId}`，清除 AI 缓存 |
@@ -101,7 +101,11 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 若所选模型是 ACP 或 ChatGPT 订阅，返回值中带 `acpJobId` 或 `chatgptJobId`，可用第 7 节的 jobs 接口查询和停止。课程生成通过项目任务状态和事件流显示进度，切换或关闭网页不会结束后台生成。单次模型请求仍按连接各自的超时处理。
 
-参考文献翻译的 `tasks["reference:<sourceId>"]` 还可包含 `runId`、`phase`（`starting/glossary/translation/publishing`）、`started`、`finished`、`waitingSince`（当前最早发出、尚在处理的模型请求）、`progress: {total,completed,blocked,reused}`（已保存段数、过滤段数及本次复用段数）、`models`（按 `referenceTerms/referenceTranslation` 分开记录已发请求的 `{model,provider}`）、`endReason`、`previous`（上一轮结果摘要）。`endReason` 区分已完成、内容过滤、手动停止、服务中断、排队取消和超时、限流、登录等失败原因。旧任务可能没有这些字段。
+任务键为 `preparation`、`script:<sessionId>`、`analysis:<sessionId>`、`week`、`reference:<sourceId>`、`reading:<sourceId>`。旧数据中的 `reading` 键仍可读。每项任务可记录 `stage`（当前阶段或结束说明）、`error`、`warnings`、`failedStage`（失败时所在阶段）、`started`、`finished`、`paused`（暂停时间）、`endReason`，以及 `parallel`、`parallelTasks`（并行进度与正在处理的项目）、`parallelSummary`（上下文构建的进度汇总）。
+
+任务状态包括 `queued`、`running`、`paused`、`cancelled`、`complete`、`partial`、`error`，以及旧数据的 `interrupted`。服务启动时，原本仍在运行的任务标为 `paused`，保留已保存的进度，以便用户手动继续。现有排队与手动停止接口沿用各自的行为。
+
+参考文献翻译的 `tasks["reference:<sourceId>"]` 还可包含 `runId`、`phase`（`starting/glossary/translation/publishing`）、`waitingSince`（当前最早发出、尚在处理的模型请求）、`progress: {total,completed,blocked,reused}`（已保存段数、过滤段数及本次复用段数）、`models`（按 `referenceTerms/referenceTranslation` 分开记录已发请求的 `{model,provider}`）、`previous`（上一轮结果摘要）。`endReason` 区分已完成、内容过滤、手动停止、服务中断、排队取消和超时、限流、登录等失败原因。旧任务可能没有这些字段。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|

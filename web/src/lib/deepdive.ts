@@ -2,7 +2,7 @@
 // Freshness follows lib/workflow.mjs (analysisState, weeklyState) exactly, so the
 // new frontend and the server agree on what is out of date.
 import type {Project,Session,MaterialInputs} from './api';
-import {taskStatus,type StatusKind} from './status';
+import {taskIssue,type StatusKind} from './status';
 import {scriptStale} from './classroom';
 
 export interface DiveStatus{kind:StatusKind;text:string;}
@@ -52,9 +52,9 @@ export function weeklyAnalysis(p:Project){
 
 function failure(p:Project,key:string):DiveStatus|null{
  const task=p.tasks?.[key];
- if(!task||!['error','partial'].includes(task.status))return null;
- const k=taskStatus(task);
- return {kind:k,text:k==='stopped'?'已停止 · 可重新生成':'失败'+(/content_filter/.test(task.error||'')?' · 模型过滤':'')};
+ const issue=taskIssue(task);
+ if(!task||!issue)return null;
+ return {kind:issue,text:issue==='stopped'?task.status==='paused'&&task.stage||'已停止 · 可重新生成':'失败'+(/content_filter/.test(task.error||'')?' · 模型过滤':'')};
 }
 
 export function sessionDiveStatus(p:Project,s:Session):DiveStatus{

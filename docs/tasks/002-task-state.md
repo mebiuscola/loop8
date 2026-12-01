@@ -1,6 +1,6 @@
 # 002 · 每项任务自己记录状态（多任务并行的第一步）
 
-- 状态：待实现
+- 状态：已验收
 - 分支：`feature/task-state`
 - 用户批准：2026-12-01（用户同意"多任务并行"四张卡的总方案：002 任务状态 → 003 共享文件安全 → 004 调度与排队/暂停/取消 → 005 前端；本卡是第一张；按 AGENTS.md"成组批准"，组内各卡不再逐卡询问）
 
@@ -74,4 +74,37 @@ Codex 只读盘点（2026-12-01，`gpt-6.2-sol`）确认：
 
 ## 实现记录（Codex 填写）
 
+> Codex 两轮都在写任务卡前遇到 Windows 沙盒错误 1909，本记录由 Claude 按改动和 Codex 的最终报告整理。
+
+- 新文件 `lib/task-state.mjs`：`taskJob`、`syncWeekState`、`pauseTask`、`pauseInterruptedTasks`。
+- `lib/workflow.mjs`：`taskKey('reading',id)` 返回 `reading:<id>`。
+- `server.mjs`：
+  - `writeProject` 保存前调用 `syncWeekState`，周级 `status/stage/error/warnings/job` 由任务推出。
+  - `run()`、`updateStage` 只写 `p.tasks[key]`（阶段、警告、失败阶段、并行进度）；成功时非翻译任务为 `complete`（警告记在任务上），参考文献按 `endReason`；停止原因为 `service_interrupted` 时任务改为 `paused`。原 `run()` 末尾的 `active.delete` 移到调用方（普通 API 路径用 `finally`，初次保存失败也会释放）。
+  - `runReading`：写 `reading:<id>` 任务（缺少时补建），不再写周级字段。
+  - process 路由按 `latest.tasks[key]` 判断成败；202 响应返回合并、推导后的项目。
+  - 启动恢复：每周调用 `pauseInterruptedTasks`（不再要求周状态为 running）；参考文献重启后为 `paused` 并保留已存段数；运行中 PDF 的文件状态按各自任务复原；只有周级状态的旧数据仍按原方式标为 `interrupted`。
+  - `taskRun`（"知道了"的标记）计入 `paused` 时间。
+- `lib/study.mjs`：`studyPool`、`buildContext` 的并行进度写到传入的 `taskState`（当前任务记录）。
+- `lib/reference-task.mjs`：`clearReferenceRequest`；`finishReferenceTask` 不再产生 `interrupted`；`previousReferenceRun` 认可暂停的上一轮。
+- `lib/session-actions.mjs`：删除课堂后一并清除周级 `warnings`，返回合并后的项目。
+- `lib/mineru-recovery.mjs`：周级"材料等待解析"错误的修复只用于没有任务记录的旧数据。
+- 前端 `web/src/lib/`（`status.ts` 的 `taskIssue`，`classroom.ts`、`deepdive.ts`、`reading.ts`、`store.svelte.ts`、`api.ts`）：`paused`、`cancelled` 视为"已停止"，暂停时显示任务的阶段说明；重新构建 `public/next/`。
+- 文档：`docs/API.md`（任务状态与字段）、`docs/ARCHITECTURE.md`（周级状态由任务推出）。
+- 测试：新增 `test/task-state-integration.test.mjs`（两份 PDF 并行、他任务错误不影响成败、重启暂停、旧数据、PDF 任务记录缺失）与 `test/fixtures/task-state-services.mjs`。调整已有测试两处：`test/integration.test.mjs` 并行汇总改从讲稿任务读取，带警告完成的周状态为 `done`、警告在讲稿任务上；`test/chatgpt-workflow.test.mjs` 重启后参考文献任务为 `paused`。
+- 需要 Claude 决定：本地 MinerU 结果包恢复后，有任务记录的周不再把周级错误改回 idle（失败的那次任务记录照实保留）。Claude 意见：保持这样，任务记录说的是实情。
+
 ## 审查意见（Claude 填写）
+### 第 1 轮（2026-12-01）
+- 必须修改：
+  1. `run()` 成功分支末尾 `p.tasks[key].status=warnings.length?'partial':'complete'` 改变了原有行为：讲稿等非翻译任务带警告（如"部分材料未解析"）完成后变成 `partial`，前端显示"上次生成已停止"；参考文献带术语表警告时也从 `complete` 变成 `partial`（`test/translation-queue.test.mjs` 因此失败）。改为：非翻译任务完成即 `complete`，警告只记在 `task.warnings`；参考文献保持 `finishReferenceTask` 按 `endReason` 给出的状态，不再覆盖。`test/integration.test.mjs` 第一轮的 `state.status==='partial'` 断言相应改为周状态 `done`、讲稿任务 `warnings` 非空，并在实现记录说明。
+  2. `runReading` 写结果时，如果 `project.tasks['reading:'+id]` 不存在（例如旧数据或记录被清理），现在 `Object.assign(undefined)` 会抛错，解析结果的状态就提交不上。改为缺少时新建记录。
+  3. 上一轮沙盒报错 1909，任务卡"实现记录"没有写入，请补上（按验收标准第 5 条）。
+- 建议：无。
+- 结论：退回
+
+### 第 2 轮（2026-12-01）
+- 三条都已改正：非翻译任务完成为 `complete`、参考文献按 `endReason`；PDF 任务记录缺少时补建；实现记录由 Claude 代写（沙盒 1909）。
+- 全部测试 269 项：268 通过、1 跳过（真实 PowerPoint）；`npm run check` 0 错误；重新构建结果与提交的一致。
+- 测试副本（真实课程资料副本）：15 周旧数据全部正常读取，周状态与任务一致，服务端无错误；把一节课的讲稿任务设为运行中再重启，任务变为"已暂停"，课堂页显示"服务重启时已暂停，可继续 · 仍显示之前的讲稿"和"继续生成讲稿"按钮。
+- 结论：通过

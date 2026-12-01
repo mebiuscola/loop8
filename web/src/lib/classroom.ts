@@ -1,6 +1,6 @@
 // Status of each class (session) and its transcript, in the six status words (docs/IA-PROPOSAL.md §2).
 import type {Project,Session,TranscriptParagraph} from './api';
-import {taskStatus,type StatusKind} from './status';
+import {taskIssue,type StatusKind} from './status';
 
 export interface ClassStatus{kind:StatusKind;text:string;}
 
@@ -14,15 +14,16 @@ export function scriptStale(_project:Project,s:Session){
 
 export function scriptStatus(project:Project,s:Session):ClassStatus{
  const task=project.tasks?.['script:'+s.id];
+ const issue=taskIssue(task);
  if(task?.status==='running')return {kind:'running',text:'讲稿生成中'};
  if(!s.srtId)return {kind:'idle',text:'等待字幕'};
  if(s.generation){
   if(scriptStale(project,s))return {kind:'stale',text:'字幕已更换 · 建议更新讲稿'};
   // The last run failed or stopped, e.g. a regeneration: say so; the earlier script stays readable.
-  if(task&&['error','partial'].includes(task.status)){const k=taskStatus(task);return {kind:k,text:(k==='stopped'?'上次生成已停止':'上次生成失败'+(/content_filter/.test(task.error||'')?' · 模型过滤':''))+' · 仍显示之前的讲稿'};}
+  if(task&&issue)return {kind:issue,text:(issue==='stopped'?task.stage&&task.status==='paused'?task.stage:'上次生成已停止':'上次生成失败'+(/content_filter/.test(task.error||'')?' · 模型过滤':''))+' · 仍显示之前的讲稿'};
   return {kind:'done',text:'讲稿已就绪'};
  }
- if(task&&['error','partial'].includes(task.status)){const k=taskStatus(task);return {kind:k,text:k==='stopped'?'已停止 · 可继续':'失败'+(/content_filter/.test(task.error||'')?' · 模型过滤':'')};}
+ if(task&&issue)return {kind:issue,text:issue==='stopped'?task.status==='paused'&&task.stage||'已停止 · 可继续':'失败'+(/content_filter/.test(task.error||'')?' · 模型过滤':'')};
  return {kind:'idle',text:'未生成讲稿'};
 }
 
