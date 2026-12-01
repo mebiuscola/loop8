@@ -9,16 +9,22 @@ const STOPPED=/已停止|已取消|可以继续|可继续/;
 export function taskStatus(task:Task):StatusKind{
  if(task.status==='running'||task.status==='queued')return 'running';   // queued: waits, then starts by itself
  if(task.status==='complete')return 'done';
- if(['partial','interrupted','stopped'].includes(task.status)||['user_stopped','service_interrupted','observer_disconnected','queue_cancelled'].includes(task.endReason||''))return 'stopped';
+ if(['partial','interrupted','paused','cancelled','stopped'].includes(task.status)||['user_stopped','service_interrupted','observer_disconnected','queue_cancelled'].includes(task.endReason||''))return 'stopped';
  if(task.status==='error')return STOPPED.test(task.error||'')?'stopped':'failed';
  return 'idle';
+}
+
+export function taskIssue(task?:Task){
+ if(!task)return null;
+ const kind=taskStatus(task);
+ return kind==='stopped'||kind==='failed'?kind:null;
 }
 
 /** One dot per course in the sidebar: running beats problems beats ready. */
 export function courseStatus(p:ProjectSummary,dismissed:(key:string,task:Task)=>boolean=()=>false):'running'|'attention'|'ready'{
  const tasks=Object.entries(p.tasks||{});
  if(p.status==='running'||tasks.some(([,t])=>t.status==='running'))return 'running';
- if(tasks.some(([k,t])=>['error','partial','interrupted'].includes(t.status)&&!dismissed(k,t)))return 'attention';
+ if(tasks.some(([k,t])=>taskIssue(t)&&!dismissed(k,t)))return 'attention';
  return 'ready';
 }
 

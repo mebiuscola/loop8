@@ -1,9 +1,9 @@
 // The only module that talks to the backend. Every call here is listed in docs/API.md.
 
 /** queued: a reference translation waiting for another job of the course to finish (docs/API.md). */
-export type TaskStatus='queued'|'running'|'complete'|'partial'|'error'|string;
+export type TaskStatus='queued'|'running'|'complete'|'partial'|'error'|'paused'|'cancelled'|'interrupted'|string;
 export interface TaskRun{
- status:TaskStatus;runId?:string;started?:string;finished?:string;endReason?:string;
+ status:TaskStatus;runId?:string;started?:string;finished?:string;paused?:string;endReason?:string;
  phase?:'starting'|'glossary'|'translation'|'publishing';
  progress?:{total:number;completed:number;blocked:number;reused?:number};
  models?:Partial<Record<'referenceTerms'|'referenceTranslation',{model:string;provider?:string}>>;

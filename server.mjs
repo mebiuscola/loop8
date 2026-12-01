@@ -1,5 +1,5 @@
 import {translateReference,referenceProgress,referenceMarkdown} from './lib/reference-study.mjs';
-import {finishReferenceTask,previousReferenceRun,referenceFailure} from './lib/reference-task.mjs';
+import {clearReferenceRequest,finishReferenceTask,previousReferenceRun,referenceFailure} from './lib/reference-task.mjs';
 import {readReferenceTerms} from './lib/reference-terms.mjs';
 import {readingIndex,searchReading} from './lib/reading-index.mjs';
 import {registerReadingReferences} from './lib/reading-references.mjs';
@@ -49,6 +49,7 @@ import {pptxSlideCount} from './lib/ppt-count.mjs';
 import {migrateWeek,addSession,artifact,stale,validFocus} from './lib/week.mjs';
 import {buildContext,classroom,sessionDeepDive,preparation,publish,weekly} from './lib/study.mjs';
 import {analysisState,taskKey} from './lib/workflow.mjs';
+import {pauseInterruptedTasks,pauseTask,syncWeekState} from './lib/task-state.mjs';
 import {refreshMaterialInputs} from './lib/material-inputs.mjs';
 import {pptPages,pageText,pageImages} from './lib/pages.mjs';
 import {bodyParagraphs} from './lib/reader.mjs';
@@ -90,11 +91,11 @@ function broadcast(event){
 }
 setInterval(()=>{for(const res of listeners){try{res.write(': keep-alive\n\n');}catch{listeners.delete(res);}}},25000).unref();
 // Which run of a task was acknowledged ("知道了"); the frontend compares with the same rule.
-const taskRun=t=>String(t?.finished||t?.started||'')+'|'+(t?.error||'');
+const taskRun=t=>String(t?.finished||t?.paused||t?.started||'')+'|'+(t?.error||'');
 function writeProject(id,change){
  if(!projectWrites.has(id))projectWrites.set(id,serialWriter());
  const file=path.join(classDir(id),'project.json');
- return projectWrites.get(id)(async()=>{const value=change(await json(file,null)),saved=await save(file,value);broadcast({type:'course',id,revision:value?.revision??null});return saved;});
+ return projectWrites.get(id)(async()=>{const value=syncWeekState(change(await json(file,null))),saved=await save(file,value);broadcast({type:'course',id,revision:value?.revision??null});return saved;});
 }
 async function putClass(p,{replaceChat=false,base,alreadyApplied}={}){
  const snapshot=JSON.parse(JSON.stringify(p));
@@ -203,18 +204,16 @@ async function runReading(job,file,settings,force){
   await save(path.join(dir,'Parsed',file.id,'blocks.json'),doc);parseSource=parseSourceOf(doc);
  }catch(e){error=e.message;}
  await updateReadingProject(job,(project,current)=>{
-  const other=readingJobs(job.id).find(item=>item!==job);
   current.parseStatus=error?(current.parsed?'ready':'failed'):'ready';
   current.progress=error?'解析未完成':parseSource==='text-layer'?'已读取 PDF 自带文字':'MinerU 已解析';
   if(error)current.error=error;
   else{current.parsed=file.id+'/blocks.json';current.parsedAt=new Date().toISOString();current.parseSource=parseSource;delete current.error;project.materialRevision++;}
-  project.tasks[taskKey('reading',file.id)]={status:error?'error':'complete',...(error?{error}:{}),finished:new Date().toISOString()};
-  project.status=other?'running':error?'error':'done';
-  project.job={mode:'reading',sourceId:other?.sourceId||file.id};
-  project.stage=other?'PDF 解析中':error?'PDF 解析未完成':'PDF 解析完成';
-  project.error=other?'':error;
-  job.finished=true;
+  project.tasks||={};
+  const task=project.tasks[taskKey('reading',file.id)]??={started:job.started,stage:'PDF 解析中'};
+  if(error)Object.assign(task,{error,failedStage:task.stage});
+  Object.assign(task,{status:error?'error':'complete',stage:error?'PDF 解析未完成':'PDF 解析完成',finished:new Date().toISOString()});
  });
+ job.finished=true;
 }
 // Whether a deck's saved analysis was made from other page images (lib/ppt-quality.mjs learningFreshness),
 // remembered per report version: every slide image request needs it, and the report can be large.
@@ -257,32 +256,39 @@ for(const p of await classes()){
  if(p.weekDeletionPending||await materialDeleteJournal(dir))continue;
  await migrateSourceNames(p,dir,putClass);await migrateOutputs(p,dir,putClass);
  for(const f of p.files)if(f.aiParse?.status==='running'){f.aiParse.status='interrupted';f.aiParse.stage='上次解析被中断，可继续';f.aiParse.tasks={};f.progress='解析中断，可继续';}
- if(await refreshMaterialInputs(p,dir))await putClass(p);
+ await refreshMaterialInputs(p,dir);
  const pending=await json(path.join(dir,'.session-delete.json'),null);
  if(pending){p.deletionPending={sessionId:pending.sessionId,summary:pending.summary};p.status='error';p.stage='课堂删除未完成';}
  for(const f of p.files){
   const key=taskKey('reference',f.id),task=p.tasks?.[key];
-  if(task?.status!=='running')continue;
-  const saved=await referenceProgress(p,f,dir).catch(()=>null);
-  if(saved)task.progress={...task.progress,...saved.summary};
-  p.tasks[key]=finishReferenceTask(task,'service_interrupted');
+  if(task?.status==='running'){
+   const saved=await referenceProgress(p,f,dir).catch(()=>null);
+   if(saved)task.progress={...task.progress,...saved.summary};
+  }
+  if(f.parseStatus==='running'){
+   const reading=p.tasks?.[taskKey('reading',f.id)]??p.tasks?.reading;
+   const legacyReading=!reading&&p.status==='running'&&p.job?.mode==='reading'&&p.job.sourceId===f.id;
+   if(reading?.status==='running'||legacyReading){f.parseStatus=f.parsed?'ready':'pending';delete f.progress;}
+  }
  }
- if(p.status==='running'){
-  for(const f of p.files)if(f.parseStatus==='running'&&p.tasks?.[taskKey('reading',f.id)]?.status==='running'){f.parseStatus=f.parsed?'ready':'pending';delete f.progress;}
-  for(const task of Object.values(p.tasks||{}))if(task.status==='running'){task.status='interrupted';task.error='Previous task was interrupted; saved results are available.';}
+ for(const [key,task] of Object.entries(p.tasks||{})){
+  if(key.startsWith('reference:')&&task.status==='running')clearReferenceRequest(task);
+ }
+ if(!pauseInterruptedTasks(p,new Date().toISOString())&&p.status==='running'&&!p.deletionPending){
+  // Older weeks may only have a week-level status.
   p.status='interrupted';p.stage='上次处理被中断；原始材料和已有输出已保留，可重新处理。';
  }
  await recoverMineruArchives(p,dir,putClass);await migrateDoubtCounts(p,dir);
  for(const [key,task] of Object.entries(p.tasks||{}))if(task.status==='queued'&&task.request?.sourceId){const list=translationQueue.get(p.id)||[];list.push({key,options:task.request});translationQueue.set(p.id,list);}
  await putClass(p);await migrateReadingCitations(p,dir);
 }
-async function updateStage(p,text){p.stage=text;p.updated=new Date().toISOString();await putClass(p);}
+async function updateStage(p,key,text){p.tasks[key].stage=text;p.updated=new Date().toISOString();await putClass(p);}
 async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,sessionIds,sourceId,referenceProvider,signal,onProgress}={}){
  const dir=classDir(p.id);let model;const warnings=[],usedModels={};
  const reference=mode==='reference',key=taskKey(mode,reference?sourceId:sessionId);
  const waiting=new Map();
  const updateWaiting=()=>{const task=p.tasks[key];task.waitingSince=waiting.values().next().value;};
- const stage=async(project,text)=>{signal?.throwIfAborted();if(reference)p.tasks[key].stage=text;onProgress?.(text);await updateStage(project,text);};
+ const stage=async(project,text)=>{signal?.throwIfAborted();onProgress?.(text);await updateStage(project,key,text);};
  try{
   signal?.throwIfAborted();
   if(mode==='session'){const entry=p.sessions.find(s=>s.id===sessionId),file=p.files.find(f=>f.id===entry?.srtId);parseSrt(await readFile(sourcePath(dir,file.stored),'utf8'));}
@@ -333,7 +339,7 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
   const routed={text:(n,sys,u,o)=>routedRequest(n,o,opts=>rawModel.text(n,sys,u,opts)),object:(n,sys,u,v,o)=>routedRequest(n,o,opts=>rawModel.object(n,sys,u,v,opts)),cachedObject:(n,sys,u,v,o)=>rawModel.cachedObject(n,sys,u,v,o),remaining:rawModel.remaining,finish:rawModel.finish};
   // A reference is translated with its own glossary (lib/reference-terms.mjs), not the week's courseware glossary.
   model=mode==='reference'?routed:withTerminology(routed,await weeklyTerminology(p,dir),await skill('terminology'));
-  const common={dir,model,prompts,stage,putClass,sessionIds,signal,existingOnly:mode!=='preparation',allowIncompleteMaterials:mode==='preparation'&&p.files.some(f=>f.role==='ppt'&&f.parsed)};
+  const common={dir,model,prompts,stage,putClass,sessionIds,signal,taskState:p.tasks[key],existingOnly:mode!=='preparation',allowIncompleteMaterials:mode==='preparation'&&p.files.some(f=>f.role==='ppt'&&f.parsed)};
   const {context,missingMaterials}=mode==='reference'?{context:'',missingMaterials:[]}:await buildContext(p,settings,common);common.context=context;if(missingMaterials.length)warnings.push('部分材料未解析：'+missingMaterials.map(f=>f.name).join('、'));
   let referencePartial=false;
   if(reference){
@@ -359,16 +365,30 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
    await publish(p,sessionId,{'Deep_Dive.md':analysis.text},{merge:true,kind:'analysis',artifactStatus:{script:'complete',deepDive:'complete'},analysisError:'',analysis:analysis.metadata},common);
   }else if(mode==='week')await weekly(p,settings,common);
   await model.finish?.();
-  p.status=warnings.length?'partial':'done';p.stage=mode==='preparation'?'PPT 导读已完成':mode==='session'?'本节讲稿已完成':mode==='analysis'?'本节 Deep Dive 已完成':reference?(referencePartial?'参考文献部分已翻译，待补译':'参考文献翻译已完成'):'整周 Deep Dive 已完成';p.warnings=warnings;p.error='';delete p.parallel;delete p.parallelTasks;
-  p.tasks[key]=reference?finishReferenceTask({...p.tasks[key],warnings},referencePartial?'content_filter':'complete'):{status:'complete',finished:new Date().toISOString(),warnings,models:usedModels};
+  const task=p.tasks[key];
+  task.stage=mode==='preparation'?'PPT 导读已完成':mode==='session'?'本节讲稿已完成':mode==='analysis'?'本节 Deep Dive 已完成':reference?(referencePartial?'参考文献部分已翻译，待补译':'参考文献翻译已完成'):'整周 Deep Dive 已完成';
+  task.warnings=warnings;
+  delete task.parallel;delete task.parallelTasks;
+  if(reference)p.tasks[key]=finishReferenceTask(task,referencePartial?'content_filter':'complete');
+  else Object.assign(task,{status:'complete',finished:new Date().toISOString(),models:usedModels});
   await putClass(p);
  }catch(e){
-  const failure=reference?referenceFailure(e,signal):null;
-  p.status='error';p.error=failure?.error||(signal?.aborted?'任务已停止，可以继续；已保存完成的步骤。':e.message);p.failedStage=p.stage;
-  p.tasks[key]=failure?finishReferenceTask(p.tasks[key],failure.endReason,failure.error):{status:'error',error:p.error,stage:p.stage,finished:new Date().toISOString()};
-  p.stage='本次任务未完成；已有结果保留';await putClass(p);
+  const task=p.tasks[key],now=new Date().toISOString();
+  if(signal?.aborted&&signal.reason?.code==='service_interrupted'){
+   pauseTask(task,now);
+   if(reference)clearReferenceRequest(task);
+  }else{
+   task.failedStage=task.stage;
+   task.stage='本次任务未完成；已有结果保留';
+   task.warnings=warnings;
+   delete task.parallel;delete task.parallelTasks;
+   if(reference){
+    const failure=referenceFailure(e,signal);
+    p.tasks[key]=finishReferenceTask(task,failure.endReason,failure.error);
+   }else Object.assign(task,{status:'error',error:signal?.aborted?'任务已停止，可以继续；已保存完成的步骤。':e.message,finished:now});
+  }
+  await putClass(p);
  }
- finally{if(!reference)active.delete(p.id);}
 }
 async function ask(p,question,settings,{scope='week',focus=null,...interaction}={}){
  settings=resolveModel(settings,'qa');
@@ -605,7 +625,7 @@ const server=http.createServer(async(req,res)=>{
     deletable(id);
     if(previews.busy(dir))throw Error('本周课件正在转换，请等待预览转换结束。');
     if(await materialCommitPending(dir))throw Error('材料结果尚未提交完成，请重启软件完成恢复后再删除。');
-    return respond(res,200,await deleteMaterial(p,b.sourceId,dir,putClass));
+    return respond(res,200,syncWeekState(await deleteMaterial(p,b.sourceId,dir,putClass)));
    }
    if(['ppt-page-preview','chatgpt-ppt-page'].includes(action)&&method==='POST'){
     editable(id);
@@ -820,15 +840,14 @@ const server=http.createServer(async(req,res)=>{
      const file=p.files.find(item=>item.id===options.sourceId);
      editableSource(id,file.id);
      if(readingJobs(id).length>=s.uploadConcurrency)throw Error('已达到本周 MinerU 并行上限，请等待一个文件完成。');
-     const key=readingKey(id,file.id),job={id,sourceId:file.id,progress:'准备解析'};
+     const key=readingKey(id,file.id),job={id,sourceId:file.id,progress:'准备解析',started:new Date().toISOString()};
      p.tasks||={};
-     p.tasks[taskKey('reading',file.id)]={status:'running',started:new Date().toISOString()};
-     p.status='running';p.error='';p.stage='PDF 解析中';p.job={mode,sourceId:file.id};
+     p.tasks[taskKey('reading',file.id)]={status:'running',stage:'PDF 解析中',started:job.started};
      file.parseStatus='running';file.progress=job.progress;delete file.error;
-     await putClass(p);
+     const started=await putClass(p);
      mineruJobs.set(key,job);
      void runReading(job,file,s,options.engine==='mineru'?'mineru':undefined).catch(error=>console.error('MinerU result save failed:',error.message)).finally(()=>mineruJobs.delete(key));
-     return respond(res,202,p);
+     return respond(res,202,started);
     }
     if(readingJobs(id).length)throw Error('本周有材料正在解析。请等待解析结果提交后再启动生成。');
     if(mode==='reference'&&!p.files.some(f=>f.id===options.sourceId&&f.role==='reading'&&f.parsed))throw Error('请先为选中的参考文献完成解析。');
@@ -839,12 +858,16 @@ const server=http.createServer(async(req,res)=>{
     const interactive=models.some(model=>model.provider==='antigravity-acp'),chatgpt=usesChatGPT(models),reference=mode==='reference';
     if(reference){editable(id);if(readingJobs(id).length)throw Error('请等待本周材料解析完成。');}
     const key=taskKey(mode,reference?options.sourceId:sessionId),prior=p.tasks?.[key],transport=interactive?'acp':chatgpt?'chatgpt':'api';
-    const task={status:'running',started:new Date().toISOString(),...(reference?{
+    const task={status:'running',stage:'准备处理',started:new Date().toISOString(),...(reference?{
      runId:prior?.status==='queued'&&prior.runId||randomUUID(),previous:previousReferenceRun(prior),
      phase:'starting',stage:'准备参考文献翻译',models:{},transport
     }:{})};
-    p.status='running';p.error='';p.warnings=[];delete p.failedStage;p.job={mode,sessionId,sourceId:options.sourceId};p.tasks||={};p.tasks[key]=task;p.stage='准备处理';
-    const work=async(job={})=>{await run(p,s,{origin:url.origin,fresh:options.fresh===true,mode,sessionId,sessionIds:options.sessionIds,sourceId:options.sourceId,referenceProvider,signal:job.signal,onProgress:chatgpt&&!interactive?text=>job.onUpdate({sessionUpdate:'status',text,phase:'working'},''):undefined});const latest=reference?p:await getClass(id);if(latest.status==='error')throw Error(latest.error);};
+    p.tasks||={};p.tasks[key]=task;
+    const work=async(job={})=>{
+     await run(p,s,{origin:url.origin,fresh:options.fresh===true,mode,sessionId,sessionIds:options.sessionIds,sourceId:options.sourceId,referenceProvider,signal:job.signal,onProgress:chatgpt&&!interactive?text=>job.onUpdate({sessionUpdate:'status',text,phase:'working'},''):undefined});
+     const latest=await getClass(id),result=latest.tasks?.[key];
+     if(result?.status==='error')throw Error(result.error);
+    };
     if(interactive||chatgpt||reference){
      const start=interactive?startAcpWorkflow:referenceTransport[transport].start;
      const batch=mode==='preparation'?{limit:s.parseConcurrency}:mode==='reference'?{limit:s.parseConcurrency,sessionGroup:randomUUID()}:undefined;
@@ -861,9 +884,14 @@ const server=http.createServer(async(req,res)=>{
       try{await putClass(p);await work(job);}finally{active.delete(id);}
      },batch);
      if(reference){task.jobId=job.id;active.add(id);}
-     return respond(res,202,{...p,...(interactive?{acpJobId:job.id}:chatgpt?{chatgptJobId:job.id}:{})});
+     return respond(res,202,{...syncWeekState({...p}),...(interactive?{acpJobId:job.id}:chatgpt?{chatgptJobId:job.id}:{})});
     }
-    active.add(id);await putClass(p);work().catch(()=>active.delete(id));return respond(res,202,p);
+    active.add(id);
+    try{
+     const started=await putClass(p);
+     void work().catch(()=>{}).finally(()=>active.delete(id));
+     return respond(res,202,started);
+    }catch(e){active.delete(id);throw e;}
    }
    if(action==='ask'&&method==='POST'){
     const b=await payload(req);

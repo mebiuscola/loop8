@@ -245,10 +245,10 @@ test('ChatGPT default serves diagnostics, Ask, whole course workflows and isolat
  await stopServer();
  await writeFile(path.join(dir,'classes',project.id,'project.json'),JSON.stringify(saved));
  await startServer();
- const interrupted=(await request(route)).tasks[lostKey];
- assert.equal(interrupted.status,'interrupted');
- assert.equal(interrupted.endReason,'service_interrupted');
- assert.equal(interrupted.started,stopped.started);
- assert.equal(interrupted.waitingSince,undefined);
- assert.equal(interrupted.progress.completed,0,'startup counts the saved checkpoint for this reference');
+ const paused=(await request(route)).tasks[lostKey];
+ assert.equal(paused.status,'paused');
+ assert.equal(paused.endReason,'service_interrupted');
+ assert.equal(paused.started,stopped.started);
+ assert.equal(paused.waitingSince,undefined);
+ assert.equal(paused.progress.completed,0,'startup counts the saved checkpoint for this reference');
 });

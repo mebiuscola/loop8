@@ -10,7 +10,7 @@ export interface TaskRow{courseId:string;courseName:string;key:string;action:str
 const FAST=3000,SLOW=15000,SAFETY=60000,SETTLE=250;
 // "知道了" is stored on the task by the server (task.dismissed) so every device agrees. It records
 // which run was acknowledged (same rule as the server's taskRun): a later failed run shows again.
-const runOf=(task:Task)=>String(task.finished||task.started||'')+'|'+(task.error||'');
+const runOf=(task:Task)=>String(task.finished||task.paused||task.started||'')+'|'+(task.error||'');
 // Acknowledgements kept in this browser by an earlier version; moved to the server once.
 const OLD_DISMISSED_KEY='classroom.next.dismissedTasks';
 
@@ -111,11 +111,11 @@ class Store{
   for(const p of this.projects){
    const full=this.current?.id===p.id?this.current:this.details[p.id];
    for(const [key,task] of Object.entries(p.tasks||{})){
-    const kind=taskStatus(task),time=task.finished||task.started;
+    const kind=taskStatus(task),time=task.finished||task.paused||task.started;
     if(kind==='done'&&(!time||Date.parse(time)<dayAgo))continue;
     if((kind==='failed'||kind==='stopped')&&this.isDismissed(p.id,key,task))continue;
     const {action,target}=taskLabel(key,full||undefined);
-    const detail=kind==='running'?(task.stage||''):kind==='done'?'':(task.error||task.stage||'');
+    const detail=kind==='running'||task.status==='paused'?(task.stage||''):kind==='done'?'':(task.error||task.stage||'');
     rows.push({courseId:p.id,courseName:p.name,key,action,target,kind,detail,time,reference:key.startsWith('reference:')?task:undefined});
    }
   }
