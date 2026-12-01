@@ -45,6 +45,8 @@
 
 ## 2. 材料
 
+任务排队、运行或暂停期间，修改它正在使用的材料、课程介绍或课堂字幕和录音会返回 400，说明任务名称和状态。上传新材料、新建课堂和重命名仍可进行。删除整周前须结束或取消该周的活动任务。
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/api/projects/:id/bb` | 保存 Blackboard 介绍文字。体：`{text}` |
@@ -61,7 +63,7 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/projects/:id/ai-parse` | 体：`{sourceId, fresh?, retryIssues?, retryFailed?, teachingPart?, pages?, part?}`。PPT 走 pptRecognition/Translation/Explanation，PDF 走 pdfRecognition。本周已有任务在跑时拒绝。**单页重做（2026-11-24）：** `pages`（页码数组，只用于已完成的课件页，不能与 fresh、retryIssues、retryFailed、teachingPart 同用）加 `part`：`all` 重新识别、翻译和解读，`translation` 只重新翻译，`explanation` 只重新解读。只重做这些页，其他页不变；沿用这份课件已保存的规则（本周其他材料变化不会让其他页重做）；不复用旧回复。原结果在新结果保存前保留，失败或停止时放回原结果（任务显示"重做未完成 / 已停止重做 · 保留原来的结果"）。完成后整课检查只重新检查该页所在的一组 |
+| POST | `/api/projects/:id/ai-parse` | 体：`{sourceId, fresh?, retryIssues?, retryFailed?, teachingPart?, pages?, part?}`。PPT 走 pptRecognition/Translation/Explanation，PDF 走 pdfRecognition。与其他任务有资源冲突时排队。返回 202，响应带项目对象和 `started:true`。**单页重做（2026-11-24）：** `pages`（页码数组，只用于已完成的课件页，不能与 fresh、retryIssues、retryFailed、teachingPart 同用）加 `part`：`all` 重新识别、翻译和解读，`translation` 只重新翻译，`explanation` 只重新解读。只重做这些页，其他页不变；沿用这份课件已保存的规则（本周其他材料变化不会让其他页重做）；不复用旧回复。原结果在新结果保存前保留，失败或停止时放回原结果（任务显示"重做未完成 / 已停止重做 · 保留原来的结果"）。完成后整课检查只重新检查该页所在的一组 |
 | POST | `/api/projects/:id/ai-parse-cancel` | 体：`{sourceId}` |
 | GET | `/api/projects/:id/ai-partial?source=` | 查看部分结果 |
 | POST | `/api/projects/:id/task-dismiss` | 确认（"知道了"）一个失败或停止的任务。体：`{key}`。记在任务上：`tasks[key].dismissed` = 被确认的那次运行（`finished||paused||started` + `|` + `error`）；同一任务再次运行后失败会重新显示 |
@@ -87,9 +89,9 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 ## 4. 生成任务
 
-`POST /api/projects/:id/process`，体：`{mode, sessionId?, sourceId?, referenceProfileId?, engine?}`
+`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, fresh?}`
 
-**排队（2026-11-23）：** `mode:"reference"` 在本周有其他任务正在写入课程时（课件 AI 解析、PDF 解析、讲稿等生成、原页渲染）不再报"此课程正在处理请求"，而是排队：返回 202 和项目对象，`tasks["reference:<sourceId>"] = {status:"queued", stage, queued, request}`；课程空闲后由服务器按普通启动流程自动开始（所有启动检查照常）。重启后排队的任务会重新排队。`POST /api/projects/:id/queue-cancel`，体：`{key}`，取消排队中的任务（任务变为 `error`，`error:"已取消排队。"`）。
+生成、PDF 解析和单独启动的 AI 解析都在后台运行。两个任务用到相同资源且至少一项要写入时，后到的任务返回 202 并排队。排队记录包含 `status:"queued"`、`stage`、`queued`、`request`、`resources`。依赖任务结束后会自动尝试启动，服务重启会恢复队列。已排队、运行或暂停的任务键再次提交时返回 400。
 
 | mode | 内容 | 用到的模型任务 |
 |---|---|---|
@@ -100,18 +102,22 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | `reference` | 参考文献翻译（2026-11-24 起）：先从这篇文献本身整理术语表（每约 3 万字一次请求，模型给出的词必须在原文中出现才保留，最多 120 条，存于 `Parsed/<id>/reference-terms.json`，原文解析不变时复用；失败时照常翻译并给出提示），再按约 4000 字符 / 12 段一批翻译（可跨页），按"材料解析并发数"同时进行；每批只带上批内出现的术语 `referenceTerminology`，不带课件的本周术语表 | referenceTranslation, referenceTerms（参考文献术语整理；未单独指定时跟随 referenceTranslation） |
 | `reading` | Reading / BB PDF 解析（需 `sourceId`）。先读 PDF 自带文字层，扫描件或文字损坏时交给 MinerU；`engine:"mineru"` 始终用 MinerU。完成后文件带 `parseSource`：`text-layer` 或 `mineru`（旧数据和导入的解析没有此字段） | — |
 
-若所选模型是 ACP 或 ChatGPT 订阅，返回值中带 `acpJobId` 或 `chatgptJobId`，可用第 7 节的 jobs 接口查询和停止。课程生成通过项目任务状态和事件流显示进度，切换或关闭网页不会结束后台生成。单次模型请求仍按连接各自的超时处理。
+使用 ACP 或 ChatGPT 订阅并立即启动时，返回值带 `acpJobId` 或 `chatgptJobId`，可用第 7 节的 jobs 接口查询和停止。排队和自动启动后的状态通过项目任务记录与事件流查询。切换或关闭网页不会结束后台生成。单次模型请求仍按连接各自的超时处理。
 
 任务键为 `preparation`、`script:<sessionId>`、`analysis:<sessionId>`、`week`、`reference:<sourceId>`、`reading:<sourceId>`。旧数据中的 `reading` 键仍可读。每项任务可记录 `stage`（当前阶段或结束说明）、`error`、`warnings`、`failedStage`（失败时所在阶段）、`started`、`finished`、`paused`（暂停时间）、`endReason`，以及 `parallel`、`parallelTasks`（并行进度与正在处理的项目）、`parallelSummary`（上下文构建的进度汇总）。
 
-任务状态包括 `queued`、`running`、`paused`、`cancelled`、`complete`、`partial`、`error`，以及旧数据的 `interrupted`。服务启动时，原本仍在运行的任务标为 `paused`，保留已保存的进度，以便用户手动继续。现有排队与手动停止接口沿用各自的行为。
+任务状态包括 `queued`、`running`、`paused`、`cancelled`、`complete`、`partial`、`error`，以及旧数据的 `interrupted`。服务启动时，原本仍在运行的任务标为 `paused`，保留已保存的进度，以便用户手动继续。单独启动的 AI 解析用控制键 `ai:<sourceId>`，调度记录保存在材料的 `aiTask` 字段，逐页进度仍在 `aiParse`。
 
 参考文献翻译的 `tasks["reference:<sourceId>"]` 还可包含 `runId`、`phase`（`starting/glossary/translation/publishing`）、`waitingSince`（当前最早发出、尚在处理的模型请求）、`progress: {total,completed,blocked,reused}`（已保存段数、过滤段数及本次复用段数）、`models`（按 `referenceTerms/referenceTranslation` 分开记录已发请求的 `{model,provider}`）、`previous`（上一轮结果摘要）。`endReason` 区分已完成、内容过滤、手动停止、服务中断、排队取消和超时、限流、登录等失败原因。旧任务可能没有这些字段。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/projects/:id/output?name=&scope=` | 下载生成结果（Markdown）。`scope` 为 session id 或 `week` |
-| POST | `/api/projects/:id/reference-cancel` | 请求停止正在运行的文献翻译。体：`{sourceId,runId}`，只停止对应的这一次运行。返回 202；已保存的译文可继续阅读，下次翻译复用 |
+| POST | `/api/projects/:id/task-cancel` | 体：`{key}`。排队时恢复先前的任务记录，没有先前记录时移除队列条目。运行中返回 202 并请求停止，清理后标记 `cancelled`、`endReason:"user_cancelled"`。暂停的任务可直接取消。已发布结果和缓存保留 |
+| POST | `/api/projects/:id/task-pause` | 体：`{key}`。运行中返回 202，撤回等待发送的请求，已发出的请求完成并缓存后标记 `paused`、`endReason:"user_paused"` 并记录暂停时间。PDF 解析返回 400，可用取消 |
+| POST | `/api/projects/:id/task-resume` | 体：`{key}`。从已暂停的任务保存的参数和缓存继续，返回 202 和项目对象。资源冲突时排队 |
+| POST | `/api/projects/:id/queue-cancel` | 旧版取消排队入口。体：`{key}`，行为同 `task-cancel` 的排队分支 |
+| POST | `/api/projects/:id/reference-cancel` | 旧版参考文献停止入口。体：`{sourceId,runId}`，只停止对应的这一次运行。返回 202 |
 
 ## 5. 阅读
 
@@ -166,6 +172,8 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | POST | `/api/preview/jobs/:jobId/cancel` | 停止 |
 
 ## 8. 设置与模型连接
+
+`acpConcurrency` 和 `chatgptConcurrency` 可通过 `/api/settings/editor` 的 `advanced` 分类保存，分别限制全应用同时进行的 Antigravity 和 ChatGPT 模型请求数，各自只接受整数 1 或 2，默认 2。生成、AI 解析、提问、单页试解析和模型测试共用这两个上限。超额请求等待空位。要超过 2，必须先找到 Google / OpenAI 官方说明并写进文档。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|

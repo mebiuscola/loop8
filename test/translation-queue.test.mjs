@@ -18,9 +18,8 @@ async function textPdf(label){
 }
 async function until(check,label,timeout=15000){const end=Date.now()+timeout;while(Date.now()<end){const v=await check();if(v)return v;await sleep(50);}throw Error('Timed out: '+label);}
 
-// Starting a reference translation while another job of the same week is running used to fail with
-// "此课程正在处理请求". Now it waits in a queue and starts by itself; it can be cancelled while waiting.
-test('a reference translation started during another job waits in the queue and then starts by itself',async()=>{
+// The translation reads the same PDF that the in-flight parse is writing.
+test('a reference translation waits for its PDF to finish parsing and then starts by itself',async()=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'classroom-queue-'));
  const held=[];
  const mock=http.createServer(async(req,res)=>{
@@ -55,20 +54,19 @@ test('a reference translation started during another job waits in the queue and 
   await api('/api/settings',{baseUrl:origin+'/v1',apiKey:'mock-key',model:'mock'});
   const p=await api('/api/projects',{name:'Queue week'}),route='/api/projects/'+p.id;
   const upload=async name=>{const r=await fetch(base+route+'/upload',{method:'POST',headers:{'x-file-role':'reading','x-file-name':name},body:await textPdf(name)});assert(r.ok);return (await r.json()).files.find(f=>f.name===name);};
-  const reading=await upload('Reading.pdf'),other=await upload('Other.pdf');
+  const reading=await upload('Reading.pdf');
   await api(route+'/process',{mode:'reading',sourceId:reading.id});
   await until(async()=>(await api(route)).files.find(f=>f.id===reading.id).parseStatus==='ready','reading parsed');
   const task=async()=>(await api(route)).tasks?.['reference:'+reading.id];
 
-  // Another job keeps the week busy: re-parsing Other.pdf with MinerU, held by the stand-in.
-  await api(route+'/process',{mode:'reading',sourceId:other.id,engine:'mineru'});
+  await api(route+'/process',{mode:'reading',sourceId:reading.id,engine:'mineru'});
   await until(()=>held.length===1,'MinerU job running');
 
   // Cancelling while queued.
   let queued=await api(route+'/process',{mode:'reference',sourceId:reading.id});
   assert.equal(queued.tasks['reference:'+reading.id].status,'queued');
   await api(route+'/queue-cancel',{key:'reference:'+reading.id});
-  assert.match((await task()).error,/已取消排队/);
+  assert.equal(await task(),undefined);
 
   // Queued again; it starts by itself once the other job is done.
   queued=await api(route+'/process',{mode:'reference',sourceId:reading.id});

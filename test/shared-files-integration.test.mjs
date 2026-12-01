@@ -152,7 +152,7 @@ test('a material invalidation cannot be undone by an in-flight reply',async t=>{
  assert.deepEqual((await readPipelineCache(dir)).entries,{});
 });
 
-test('PDF processing rejects conflicting routes, releases on success and failure, and clears affected model cache',async t=>{
+test('PDF processing queues conflicting tasks, blocks edits and clears affected model cache',async t=>{
  const dir=await fixture(t);
  const child=spawn(process.execPath,['--import',new URL('./fixtures/task-state-services.mjs',import.meta.url).href,'server.mjs'],{
   cwd:new URL('..',import.meta.url),env:{...process.env,CLASSROOM_DATA:dir,PORT:'0',CLASSROOM_TEST_COPY:'1'},
@@ -174,7 +174,7 @@ test('PDF processing rejects conflicting routes, releases on success and failure
   assert.equal(response.status,status,value.error);return value;
  }
  const post=(url,body,status)=>request(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)},status);
- await post('/api/settings',{mineruToken:'fixture-token'});
+ await post('/api/settings',{mineruToken:'fixture-token',model:'fixture',apiKey:'fixture-only',baseUrl:'http://127.0.0.1:1'});
  const {id}=await post('/api/projects',{name:'Shared files'},201),route='/api/projects/'+id;
  const week=path.join(dir,'classes',id);
  const upload=async name=>{
@@ -195,15 +195,19 @@ test('PDF processing rejects conflicting routes, releases on success and failure
  const replies=async()=>Object.values((await readPipelineCache(week)).entries).map(e=>e.output).sort();
  await seed([first,second]);
  await parse(first);
+ const pausedPdf=await post(route+'/task-pause',{key:'reading:'+first},400);
+ assert.match(pausedPdf.error,/PDF 解析不能暂停/);
+ const ai=await post(route+'/ai-parse',{sourceId:first},202);
+ assert.equal(ai.files.find(f=>f.id===first).aiTask.status,'queued');
+ await post(route+'/task-cancel',{key:'ai:'+first},202);
  for(const rejected of [
-  ()=>post(route+'/ai-parse',{sourceId:first},400),
   ()=>importResult(first,400),
   ()=>post(route+'/ai-partial-import',{sourceId:first,confirm:true},400),
   ()=>post(route+'/ai-cache-clear',{sourceId:first},400),
   ()=>post(route+'/page-cache-clear',{sourceId:first},400),
   ()=>post(route+'/material-role',{sourceId:first,role:'bb'},400),
   ()=>post(route+'/process',{mode:'reading',sourceId:first},400)
- ])assert.match((await rejected()).error,/这份材料正在由「PDF 解析」处理/);
+ ])assert.match((await rejected()).error,/「PDF 解析 · first\.pdf」/);
  await writeFile(path.join(dir,'first.pdf.release'),'');
  await until(async()=>(await request(route)).tasks['reading:'+first].status==='complete');
  assert.deepEqual(await replies(),[second]);
@@ -213,7 +217,7 @@ test('PDF processing rejects conflicting routes, releases on success and failure
  assert.deepEqual(await replies(),[second]);
 
  await parse(second);
- assert.match((await importResult(second,400)).error,/「PDF 解析」/);
+ assert.match((await importResult(second,400)).error,/「PDF 解析 · second\.pdf」/);
  await writeFile(path.join(dir,'second.pdf.release'),'');
  await until(async()=>(await request(route)).tasks['reading:'+second].status==='error');
  await post(route+'/ai-cache-clear',{sourceId:second});
@@ -221,4 +225,10 @@ test('PDF processing rejects conflicting routes, releases on success and failure
  await seed([first]);
  await post(route+'/material-role',{sourceId:second,role:'bb'});
  assert.deepEqual(await replies(),[first]);
+
+ const third=await upload('third.pdf');
+ await parse(third);
+ await post(route+'/task-cancel',{key:'reading:'+third},202);
+ await until(async()=>(await request(route)).tasks['reading:'+third].status==='cancelled');
+ assert.equal((await request(route)).files.find(f=>f.id===third).parseStatus,'pending');
 });
