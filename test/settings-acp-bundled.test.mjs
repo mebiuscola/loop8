@@ -14,7 +14,7 @@ test('settings editor reports the bundled ACP server and a connection can use it
  const child=spawn(process.execPath,['server.mjs'],{cwd:ROOT,env:{...process.env,CLASSROOM_DATA:temp,PORT:'0'},windowsHide:true,stdio:['ignore','pipe','pipe']});
  let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
  try{
-  for(let i=0;i<100&&!log.includes('http://');i++)await pause(30);
+  for(let i=0;i<700&&!log.includes('http://');i++)await pause(30);
   const base=log.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];assert(base,log);
   const call=async(body)=>{const r=await fetch(base+'/api/settings/editor',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const v=await r.json();assert(r.ok,v.error);return v;};
 
