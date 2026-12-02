@@ -149,6 +149,11 @@
      {#if file.externalAnalysis}<a role="menuitem" href={api.analysisUrl(project.id,file.id)}>解析 JSON</a>{/if}
      {#if !isPlainBb(file)}
       <div class="menu-sep" role="separator"></div><span class="menu-label">高级</span>
+      {#if file.pdfRepairSource}
+       <button role="menuitem" disabled={working||locked||!!materialLock||isActive(pdfTask)} onclick={()=>act(()=>api.parsePdf(project.id,file.id,'text-layer'))}>
+        {file.pdfRepairSource==='text-layer'?'重新读取 PDF 自带文字':'用 PDF 自带文字补全缺字页'}
+       </button>
+      {/if}
       {#if isPdf(file)&&file.role!=='ppt'&&file.parsed&&!isActive(pdfTask)}<button role="menuitem" disabled={working||locked} onclick={()=>act(()=>api.parsePdf(project.id,file.id,'mineru'))}>用 MinerU 重新解析</button>{/if}
       {#if hasAi&&file.role!=='ppt'&&!isActive(file.aiTask)}<button role="menuitem" disabled={working||locked} onclick={()=>act(()=>api.aiParse(project.id,file.id))}>{ai?'继续 / 补全 AI 解析':'AI 解析整份 PDF'}</button>{/if}
       <button role="menuitem" disabled={!!materialLock||locked||working} onclick={()=>{menuOpen=false;importInput?.click();}}>{file.role==='ppt'?(file.parsed?'更换解析 JSON':'导入解析 JSON'):file.parsed?'更换解析结果':'导入补充解析'}</button>

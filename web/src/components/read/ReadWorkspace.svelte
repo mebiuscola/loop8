@@ -130,6 +130,13 @@
  }
 
  // Redo one page; the job shows in the task panel and on the page while it runs.
+ async function repairPage(index:number,restore:boolean){
+  if(!file||materialLock||starting||isActive(pdfTask))return;
+  starting=true;actionError='';
+  try{await api.parsePdf(project.id,file.id,restore?'restore-page':'page-ocr',index);await store.refresh();}
+  catch(e){actionError=e instanceof ApiError?e.message:String(e);}
+  finally{starting=false;}
+ }
  async function redo(pageIndex:number,part:RedoPart){
   if(!file)return;actionError='';
   try{await api.aiParse(project.id,file.id,{pages:[pageIndex+1],part});await store.refresh();}
@@ -263,7 +270,8 @@
    {/key}
   {:else}
    {#key file?.id}
-    <ReferenceReader projectId={project.id} reader={current as RR} columns={columns.ref} {jump} onpage={onPage} onpages={n=>pageCount=n}/>
+    <ReferenceReader projectId={project.id} reader={current as RR} columns={columns.ref} {jump} onpage={onPage} onpages={n=>pageCount=n}
+     canRepair={!!file?.pdfRepairSource} repairLocked={starting||!!materialLock||isActive(pdfTask)} onrepair={repairPage}/>
    {/key}
   {/if}
  </div>
