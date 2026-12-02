@@ -34,7 +34,9 @@ acp.agent()
   if(text.includes('slow-request')){await new Promise(resolve=>waiting.set(sessionId,resolve));return {stopReason:'cancelled'};}
   if(text.includes('need-permission')){const decision=await ctx.client.request('session/request_permission',{sessionId,toolCall:{toolCallId:'test-tool',title:'Inspect scratch directory',kind:'read',status:'pending',rawInput:{path:'scratch'}},options:[{optionId:'once',name:'Allow once',kind:'allow_once'},{optionId:'always',name:'Always allow',kind:'allow_always'},{optionId:'no',name:'Reject',kind:'reject_once'}]});if(decision.outcome.outcome==='cancelled')return {stopReason:'cancelled'};}
   let reply;
-  if(text.includes('ACP_REFERENCE_EVIDENCE')){
+  // Antigravity ends the turn normally with only a service notice when the account must be verified.
+  if(text.includes('needs-verification'))reply='⚠ Verification Required\n';
+  else if(text.includes('ACP_REFERENCE_EVIDENCE')){
    const input=JSON.parse(text.split('\n\nTask input:\n').at(-1).split('\n\nReturn only the requested JSON value')[0]);
    if(Array.isArray(input.items)){
     const omit=referenceBatches.has(sessionId)?'':'2';

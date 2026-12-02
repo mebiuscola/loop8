@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import {providerLimiter} from '../lib/provider-limits.mjs';
 import {chatgptError} from '../lib/chatgpt-plan.mjs';
 import {failureKind} from '../lib/page-rounds.mjs';
-import {acpLimitError} from '../lib/acp-client.mjs';
+import {acpLimitError,acpServiceNotice,createAcpRuntime} from '../lib/acp-client.mjs';
+import {runPageRounds} from '../lib/page-rounds.mjs';
+import {spawn} from 'node:child_process';
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -74,4 +76,47 @@ test('Antigravity errors are recognised as quota or rate limits',()=>{
  assert.equal(acpLimitError({code:429,message:'Too Many Requests'}).category,'rate_limit');
  assert.equal(acpLimitError({message:'429 RESOURCE_EXHAUSTED'}).category,'rate_limit');
  assert.equal(acpLimitError({message:'connection closed'}),null);
+});
+
+// Antigravity can end a turn normally with only "⚠ Verification Required" (Google wants the account
+// verified). That is not a badly formatted answer: Antigravity pauses for every task, the page is not
+// used up as an attempt, and the user sees what to do.
+test('Antigravity\'s "Verification Required" notice is an account problem that pauses Antigravity, not a format error',async()=>{
+ for(const reply of ['⚠ Verification Required','⚠️ Verification Required\n','  ⚠ verification required  ']){
+  const error=acpServiceNotice(reply);
+  assert.equal(error?.category,'quota_exhausted',reply);
+  assert.equal(error.code,'verification_required');
+  assert.match(error.message,/要求验证账号.*已暂停发送 Antigravity 请求.*完成验证/);
+ }
+ assert.equal(acpServiceNotice('{"page":1,"status":"complete"}'),null);
+ assert.equal(acpServiceNotice('The slide reads: ⚠ Verification Required before boarding. '+'x'.repeat(300)),null,'a real answer that quotes the words is kept');
+
+ // Through the real ACP client: the turn ends normally, but the reply is refused as an answer.
+ const fixture=new URL('./fixtures/mock-acp.mjs',import.meta.url);
+ const runtime=createAcpRuntime({validate:()=>{},launch:(exe,args,options)=>spawn(exe,[fixture.pathname.replace(/^\/(.:)/,'$1')],options)});
+ const settings={provider:'antigravity-acp',acpExecutable:process.execPath,acpEntry:'cli',model:'mock-gemini',contextChars:50000};
+ try{
+  const error=await runtime.run(settings,{user:'needs-verification page 1'}).then(()=>null,e=>e);
+  assert.equal(error?.code,'verification_required',error?.message);
+  assert.equal(typeof await runtime.run(settings,{user:'plain request'}),'string','the connection still works for the next request');
+ }finally{await runtime.disconnect();}
+
+ // The app-wide limiter stops sending Antigravity requests and keeps the reason.
+ const limits=providerLimiter();
+ await assert.rejects(limits.run('antigravity-acp',async()=>{throw acpServiceNotice('⚠ Verification Required');}),/要求验证账号/);
+ await assert.rejects(limits.run('antigravity-acp',async()=>'never sent'),/要求验证账号/);
+ assert.match(limits.paused('antigravity-acp'),/要求验证账号/);
+ assert.equal(limits.paused('chatgpt-plan'),null);
+
+ // Page rounds: the paused page is not counted as tried, so continuing after verification sends it again.
+ const checkpoint={total:2,pages:[]};let verified=false,sent=0;
+ const run=()=>runPageRounds({checkpoint,primary:{provider:'antigravity-acp',model:'gemini',acpExecutable:'agy.exe'},autoFallback:false,prompt:'rules',ppt:true,queue:{run:fn=>fn(),limited:()=>{}},limit:1,signal:new AbortController().signal,persist:async()=>{},notify:async()=>{},backoff:async()=>{},
+  request:async i=>{sent++;if(!verified)throw acpServiceNotice('⚠ Verification Required');return {page:i+1,status:'complete',blocks:[],uncertainties:[]};}});
+ const first=await run();
+ assert.equal(first.summary[0].status,'quota_paused');
+ assert.equal(sent,1,'the first notice stops the other pages from being sent');
+ assert.match(first.failures[0].message,/要求验证账号/);
+ verified=true;
+ const second=await run();
+ assert.deepEqual(second.missing,[],'both pages are sent again after verification');
 });
