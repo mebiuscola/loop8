@@ -1,9 +1,11 @@
 <script lang="ts">
  import {onMount} from 'svelte';
+ import Modal from '../Modal.svelte';
  import {api,type ReferenceReader,type ReferenceParagraph} from '../../lib/api';
  import {openPdf,drawPage,type PdfDoc} from '../../lib/pdf';
 
- let {projectId,reader,columns,jump,onpage,onpages}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};onpage:(n:number)=>void;onpages:(n:number)=>void}=$props();
+ let {projectId,reader,columns,jump,onpage,onpages,canRepair,repairLocked,onrepair}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};onpage:(n:number)=>void;onpages:(n:number)=>void;canRepair:boolean;repairLocked:boolean;onrepair:(index:number,restore:boolean)=>void}=$props();
+ let confirmPage=$state<number|null>(null);
 
  let scroller:HTMLElement;
  let doc=$state<PdfDoc|null>(null),pdfError=$state('');
@@ -110,7 +112,18 @@
   {@const n=g.index+1}
   {@const printed=g.paragraphs.find(p=>p.printedPage)?.printedPage}
   <section data-page={n} aria-label={'PDF 第 '+n+' 页'}>
-   <header class="pagehead">PDF 第 {n} 页{#if printed} · 印刷页 {printed}{/if}</header>
+   <header class="pagehead">
+    <span>PDF 第 {n} 页{#if printed} · 印刷页 {printed}{/if}</span>
+    {#if canRepair}
+     {@const origin=reader.pageOrigins?.[g.index]}
+     {#if origin}<span>本页文字：{origin==='mineru'?'MinerU 补识别':'PDF 自带文字'}</span>{/if}
+     {#if origin==='mineru'}
+      <button class="btn btn-quiet" disabled={repairLocked} onclick={()=>onrepair(g.index,true)}>恢复原来的文字</button>
+     {:else}
+      <button class="btn btn-quiet" disabled={repairLocked} onclick={()=>{if(reader.reusableOcrPages?.includes(g.index))onrepair(g.index,false);else confirmPage=g.index;}}>补识别本页</button>
+     {/if}
+    {/if}
+   </header>
    <div class="row" style:grid-template-columns={template}>
     {#if columns.original&&reader.pdf}
      <div class="col">
@@ -148,6 +161,13 @@
  {/if}
 </div>
 
+{#if confirmPage!==null}
+ <Modal title={'补识别 PDF 第 '+(confirmPage+1)+' 页'} onclose={()=>confirmPage=null}>
+  <p>将这一页（1 页）单独上传到 MinerU 识别，会使用 MinerU 额度。识别结果将替换本页文字，有变化的段落需要重新翻译。</p>
+  {#snippet actions()}<button class="btn btn-primary" disabled={repairLocked} onclick={()=>{if(confirmPage!==null)onrepair(confirmPage,false);confirmPage=null;}}>确认补识别</button>{/snippet}
+ </Modal>
+{/if}
+
 <style>
  .scroller{position:absolute;inset:0;overflow:auto;padding:0 var(--space-4) var(--space-6);}
  .colhead{position:sticky;top:0;z-index:2;display:grid;gap:var(--space-4);padding:var(--space-2) 0;background:var(--bg-app);border-bottom:1px solid var(--line);}
@@ -155,7 +175,7 @@
  .kind.original{color:var(--kind-original);}
  .kind.translation{color:var(--kind-translation);}
  section{padding:var(--space-3) 0 var(--space-4);border-bottom:1px solid var(--line);}
- .pagehead{margin-bottom:var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-muted);}
+ .pagehead{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-muted);}
  .row{display:grid;gap:var(--space-4);align-items:start;}
  .col{min-width:0;}
  .pdfpage{position:sticky;top:44px;min-height:240px;background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;display:grid;place-items:center;}

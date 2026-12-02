@@ -18,7 +18,7 @@ export interface AiParse{status?:string;stage?:string;error?:string;model?:strin
 export interface DeckReview{status?:string;completed?:number;total?:number;issues?:{batch?:number;kind?:string;error?:string}[];}
 export interface SourceFile{id:string;name:string;sessionId?:string;role:'bb'|'ppt'|'reading'|'srt'|'audio'|string;parseStatus?:string;progress?:string;
  /** Where a parsed Reading / BB PDF's text came from (absent for older parses and imports). */
- parseSource?:'text-layer'|'mineru';
+ parseSource?:'text-layer'|'mineru';pdfRepairSource?:'text-layer'|'mineru';
  size?:number;parsed?:boolean;error?:string;aiParse?:AiParse|null;aiTask?:Task;externalAnalysis?:string;importSummary?:unknown;}
 export type Role='bb'|'ppt'|'reading';
 /** What a page redo does again: the whole page, or only its translation or explanation. */
@@ -55,7 +55,7 @@ export interface CoursewareReader{sourceId:string;source:string;sourceHash:strin
 export interface ReferenceParagraph{key:string;pageIndex:number|null;printedPage?:string|null;kind:string;english:string;chinese:string;status:'complete'|'pending'|'blocked'|string;}
 /** A reference's own glossary, compiled by AI from its text before translating (docs/API.md). */
 export interface ReferenceTerm{english:string;chinese:string;scope?:string;pages:number[];alternatives?:string[];}
-export interface ReferenceReader{terminology?:{terms:ReferenceTerm[];status:'complete'|'partial'|string;error?:string;current:boolean}|null;sourceId:string;source:string;pdf:boolean;generated:boolean;stale:boolean;sourceChanged:boolean;needsReparse?:boolean;needsPublish?:boolean;paragraphs:ReferenceParagraph[];summary:{total:number;completed:number;blocked:number};taskStatus?:string;sourceWarnings?:{missingPages?:number[];uncertaintyCount?:number};}
+export interface ReferenceReader{pageOrigins?:Record<number,'mineru'|'pdf-text-layer'>;reusableOcrPages?:number[];terminology?:{terms:ReferenceTerm[];status:'complete'|'partial'|string;error?:string;current:boolean}|null;sourceId:string;source:string;pdf:boolean;generated:boolean;stale:boolean;sourceChanged:boolean;needsReparse?:boolean;needsPublish?:boolean;paragraphs:ReferenceParagraph[];summary:{total:number;completed:number;blocked:number};taskStatus?:string;sourceWarnings?:{missingPages?:number[];uncertaintyCount?:number};}
 export type Provider='api'|'antigravity-acp'|'chatgpt-plan';
 /** connectionId groups API models sharing an address and key (absent: the model is its own connection). */
 export interface ModelProfile{id:string;name:string;provider?:Provider;connectionId?:string;baseUrl?:string;model:string;apiKey?:string;hasApiKey?:boolean;clearApiKey?:boolean;contextChars?:number;maxOutputTokens?:number;outputTokenField?:string;visionEnabled?:boolean;acpEntry?:'cli'|'standalone';acpExecutable?:string;acpThinking?:string;}
@@ -167,7 +167,7 @@ export const api={
  analysisUrl:(id:string,sourceId:string)=>project(id)+'/analysis?source='+encodeURIComponent(sourceId),
  pptSkillUrl:()=>'/api/ppt-skill',
  /** Parses a Reading / BB PDF: its own text layer first, MinerU for scans; engine 'mineru' always uses MinerU. */
- parsePdf:(id:string,sourceId:string,engine?:'mineru')=>post<unknown>(project(id)+'/process',{mode:'reading',sourceId,...(engine?{engine}:{})}),
+ parsePdf:(id:string,sourceId:string,engine?:'mineru'|'text-layer'|'page-ocr'|'restore-page',pageIndex?:number)=>post<unknown>(project(id)+'/process',{mode:'reading',sourceId,engine,pageIndex}),
  /** pages + part: redo chosen courseware pages only; the previous result stays until the new one is saved. */
  aiParse:(id:string,sourceId:string,options:{fresh?:true;retryIssues?:true;retryFailed?:true;teachingPart?:'translation'|'explanation';pages?:number[];part?:RedoPart}={})=>post<unknown>(project(id)+'/ai-parse',{sourceId,...options}),
  aiPartial:(id:string,sourceId:string)=>request<PartialResults>(project(id)+'/ai-partial?source='+encodeURIComponent(sourceId)),

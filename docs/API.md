@@ -91,7 +91,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 ## 4. 生成任务
 
-`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, fresh?}`
+`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, pageIndex?, fresh?}`
 
 生成、PDF 解析和单独启动的 AI 解析都在后台运行。两个任务用到相同资源且至少一项要写入时，后到的任务返回 202 并排队。排队记录包含 `status:"queued"`、`stage`、`queued`、`request`、`resources`。依赖任务结束后会自动尝试启动，服务重启会恢复队列。已排队、运行或暂停的任务键再次提交时返回 400。
 
@@ -105,6 +105,12 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | `reading` | Reading / BB PDF 解析（需 `sourceId`）。先读 PDF 自带文字层，扫描件或文字损坏时交给 MinerU；`engine:"mineru"` 始终用 MinerU。完成后文件带 `parseSource`：`text-layer` 或 `mineru`（旧数据和导入的解析没有此字段） | — |
 
 使用 ACP 或 ChatGPT 订阅并立即启动时，返回值带 `acpJobId` 或 `chatgptJobId`，可用第 7 节的 jobs 接口查询和停止。排队和自动启动后的状态通过项目任务记录与事件流查询。切换或关闭网页不会结束后台生成。单次模型请求仍按连接各自的超时处理。
+
+已解析的参考文献和 BB PDF 在项目详情的 `files[].pdfRepairSource` 返回 `text-layer` 或 `mineru`，包括来自 MinerU 结果包的旧解析。其他材料省略该字段。`mode:"reading"` 支持以下操作，共用 `reading:<sourceId>` 任务和材料锁。
+
+- `engine:"text-layer"` 在本机重读文字层，或补全已有 MinerU 解析的缺字页。`files[].progress` 报告完成情况。
+- `engine:"page-ocr"` 与从 0 起的 `pageIndex` 只提交所选的 1 页到 MinerU。相同原件已有补识别结果时直接启用。
+- `engine:"restore-page"` 与 `pageIndex` 停用该页补识别结果。两种单页操作都保留其他页，译文按原有段落匹配规则复用。
 
 任务键为 `preparation`、`script:<sessionId>`、`analysis:<sessionId>`、`week`、`reference:<sourceId>`、`reading:<sourceId>`。旧数据中的 `reading` 键仍可读。每项任务可记录 `stage`（当前阶段或结束说明）、`error`、`warnings`、`failedStage`（失败时所在阶段）、`started`、`finished`、`paused`（暂停时间）、`endReason`，以及 `parallel`、`parallelTasks`（并行进度与正在处理的项目）、`parallelSummary`（上下文构建的进度汇总）。
 
@@ -143,6 +149,8 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | GET | `/api/parse-resource/:rid/(file\|native)` | 网页内解析时的临时渲染资源 |
 
 ### 参考文献
+
+阅读数据的 `pageOrigins` 按从 0 起的页号标记当前文字来源，`mineru` 表示单页补识别，`pdf-text-layer` 表示 MinerU 缺字页由文字层补全。`reusableOcrPages` 列出同一原件可直接重新启用的停用页号。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|

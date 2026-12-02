@@ -43,7 +43,7 @@ import {materialRouteConfigured} from './lib/page-rounds.mjs';
 import {testConnection,diagnosticError,MODEL_TEST_SECONDS} from './lib/diagnostics.mjs';
 import {pipeline,forgetMaterialCache} from './lib/pipeline.mjs';
 import {mapPool,semaphore,serialByKey,serialWriter} from './lib/concurrency.mjs';
-import {parseReadingPdf,parseSourceOf} from './lib/reading-parse.mjs';
+import {parseReadingPdf,parseSourceOf,repairReadingPdf,pdfRepairSource,saveReadingBase,fillArchivedPdf} from './lib/reading-parse.mjs';
 import {contentListDocument,manualDocument,materialParts,contentHash} from './lib/materials.mjs';
 import {externalPptDocument,PPT_SCHEMA} from './lib/ppt-import.mjs';
 import {pptxSlideCount} from './lib/ppt-count.mjs';
@@ -183,23 +183,48 @@ async function updateReadingProject(job,change){
  change(project,project.files.find(file=>file.id===job.sourceId));
  await putClass(project);
 }
-async function runReading(job,file,settings,force,control){
- const dir=classDir(job.id),archivePath=path.join(dir,'Parsed',file.id,'mineru_result.zip');
- let error='',parseSource='';
+const repairEngines=['text-layer','page-ocr','restore-page'];
+// Older translations can exist only in the positional model cache. Save their text-based
+// paragraph keys before clearing those slots, so moving a block cannot move its translation.
+async function keepReadingTranslations(project,file,dir){
+ const {paragraphs}=await referenceProgress(project,file,dir);
+ const dest=path.join(dir,'Parsed',file.id,'reference-translation.json');
+ const saved=await json(dest,{entries:{}});
+ let changed=false;
+ for(const {key,chinese,status,model} of paragraphs){
+  if(chinese&&!saved.entries[key]?.chinese){saved.entries[key]={chinese,status,model};changed=true;}
+ }
+ if(changed)await save(dest,saved);
+}
+async function runReading(job,file,settings,request,control){
+ const dir=classDir(job.id),folder=path.join(dir,'Parsed',file.id),input=sourcePath(dir,file.stored);
+ const onProgress=detail=>{job.progress=detail;},signal=control.requestSignal;
+ const repair=repairEngines.includes(request.engine);
+ let error='',parseSource='',progress='',publish;
  try{
-  const doc=await parseReadingPdf(settings,sourcePath(dir,file.stored),{id:file.id,name:file.name,role:file.role},detail=>{job.progress=detail;},{archivePath,force,signal:control.requestSignal});
+  if(repair){
+   ({kind:parseSource,progress,publish}=await repairReadingPdf(dir,file,settings,request,onProgress,{signal}));
+  }else{
+   const sourceHash=contentHash(await readFile(input));
+   const doc=await parseReadingPdf(settings,input,{id:file.id,name:file.name,role:file.role},onProgress,{archivePath:path.join(folder,'mineru_result.zip'),force:request.engine,signal});
+   publish=()=>saveReadingBase(folder,doc,sourceHash);
+   parseSource=parseSourceOf(doc);progress=parseSource==='text-layer'?'已读取 PDF 自带文字':'MinerU 已解析';
+  }
+  if(publish&&file.role==='reading'&&repair)await keepReadingTranslations(await getClass(job.id),file,dir);
   control.signal.throwIfAborted();
   control.publishing=true;
-  await save(path.join(dir,'Parsed',file.id,'blocks.json'),doc);
-  await forgetMaterialCache(dir,file.id);parseSource=parseSourceOf(doc);
+  if(publish){await forgetMaterialCache(dir,file.id);await publish();}
  }catch(e){error=e.message;}
  await updateReadingProject(job,(project,current)=>{
   const stopped=!!error&&control.signal.aborted;
   current.parseStatus=error?(current.parsed?'ready':stopped?'pending':'failed'):'ready';
-  current.progress=error?(stopped?'解析已停止':'解析未完成'):parseSource==='text-layer'?'已读取 PDF 自带文字':'MinerU 已解析';
-  if(stopped)delete current.error;
-  else if(error)current.error=error;
-  else{current.parsed=file.id+'/blocks.json';current.parsedAt=new Date().toISOString();current.parseSource=parseSource;delete current.error;project.materialRevision++;}
+  if(!error){
+   current.progress=progress;current.parseSource=parseSource;delete current.error;
+   if(publish){current.parsed=file.id+'/blocks.json';current.parsedAt=new Date().toISOString();project.materialRevision++;}
+  }else if(!repair){
+   current.progress=stopped?'解析已停止':'解析未完成';
+   if(stopped)delete current.error;else current.error=error;
+  }
   project.tasks||={};
   const task=project.tasks[job.taskKey]??={started:job.started,stage:'PDF 解析中'};
   if(stopped)stopTask(task,control);
@@ -260,7 +285,10 @@ for(const p of await classes()){
   if(f.parseStatus==='running'){
    const reading=p.tasks?.[taskKey('reading',f.id)]??p.tasks?.reading;
    const legacyReading=!reading&&p.status==='running'&&p.job?.mode==='reading'&&p.job.sourceId===f.id;
-   if(reading?.status==='running'||legacyReading){f.parseStatus=f.parsed?'ready':'pending';delete f.progress;}
+   if(reading?.status==='running'||legacyReading){
+    f.parseStatus=f.parsed?'ready':'pending';
+    if(!repairEngines.includes(reading?.request?.engine))delete f.progress;
+   }
   }
  }
  for(const [key,task] of Object.entries(p.tasks||{})){
@@ -354,7 +382,14 @@ function processRequest(p,input){
  const request={mode,fresh:input.fresh===true};
  if(mode==='session'||mode==='analysis')request.sessionId=input.sessionId||p.sessions.find(s=>s.srtId)?.id;
  if(['reference','reading','ai'].includes(mode))request.sourceId=input.sourceId;
- if(mode==='reading'&&input.engine==='mineru')request.engine='mineru';
+ if(mode==='reading'&&input.engine!==undefined){
+  if(!['mineru',...repairEngines].includes(input.engine))throw Error('无效的 PDF 解析方式。');
+  request.engine=input.engine;
+  if(['page-ocr','restore-page'].includes(input.engine)){
+   if(!Number.isSafeInteger(input.pageIndex)||input.pageIndex<0)throw Error('无效的 PDF 页号。');
+   request.pageIndex=input.pageIndex;
+  }
+ }
  if(mode==='reference'&&input.referenceProfileId)request.referenceProfileId=input.referenceProfileId;
  if(mode==='week')request.sessionIds=input.sessionIds===undefined?p.sessions.filter(s=>s.generation).map(s=>s.id):input.sessionIds;
  if(mode==='ai')Object.assign(request,{retryIssues:input.retryIssues===true,retryFailed:input.retryFailed===true,teachingPart:input.teachingPart,pages:input.pages,part:input.part});
@@ -367,6 +402,7 @@ async function validateRun(p,request,settings,{starting=false}={}){
  let referenceProvider,models;
  if(mode==='reading'){
   if(!file||!['reading','bb'].includes(file.role)||!/\.pdf$/i.test(file.name))throw Error('请选择 Reading 或 BB PDF。');
+  if(repairEngines.includes(request.engine)&&!await pdfRepairSource(classDir(p.id),file))throw Error('请先用 PDF 自带文字或 MinerU 解析这份材料。');
   return {file,models:[]};
  }
  if(mode==='ai'){
@@ -486,7 +522,7 @@ async function launchTask(p,key,record,settings,{file,models,referenceProvider,a
   if(interaction.signal?.aborted)abort();
   else interaction.signal?.addEventListener('abort',abort,{once:true});
   try{
-   if(reading)await runReading(reading,file,settings,request.engine,control);
+   if(reading)await runReading(reading,file,settings,request,control);
    else if(mode==='ai'){
     control.signal.throwIfAborted();
     const entry=await materialParser.start(id,sourceId,settings,{...request,origin:serverOrigin(),signal:control.requestSignal,dispatchSignal:control.signal,inputFiles:task.inputFiles,
@@ -519,7 +555,12 @@ async function launchTask(p,key,record,settings,{file,models,referenceProvider,a
   if(interactive)job=startAcpWorkflow(work,reference?task.runId:undefined);
   else if(chatgpt||reference)job=referenceTransport[transport].start(work);
   if(job)task.jobId=job.id;
-  if(reading){file.parseStatus='running';file.progress=reading.progress;delete file.error;}
+  if(reading){
+   file.parseStatus='running';
+   // A live reading job supplies its own progress to GET. Keep the accepted material's
+   // progress on disk until a repair succeeds, including across a service restart.
+   if(!repairEngines.includes(request.engine)){file.progress=reading.progress;delete file.error;}
+  }
   const saved=await saveTask(p,key,task);
   runningTasks.set(workerKey,control);
   if(reading)mineruJobs.set(readingKey(id,sourceId),reading);
@@ -604,8 +645,11 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
     try{
     await stage(p,'解析 Reading · '+f.name);const archivePath=path.join(dir,'Parsed',f.id,'mineru_result.zip');let doc;
     let archive;try{archive=await readFile(archivePath);}catch(e){if(e.code!=='ENOENT')throw e;}
-    const source={id:f.id,name:f.name,role:f.role};doc=archive?(await import('./lib/materials.mjs')).archiveDocument(archive,source):await parseReadingPdf(settings,sourcePath(dir,f.stored),source,async detail=>{f.progress=detail;await stage(p,'解析 Reading · '+f.name+' · '+detail);},{archivePath,uploadGate:gate,signal});
-    await save(path.join(dir,'Parsed',f.id,'blocks.json'),doc);await forgetMaterialCache(dir,f.id);
+    const source={id:f.id,name:f.name,role:f.role},input=sourcePath(dir,f.stored),sourceHash=contentHash(await readFile(input));
+    if(archive&&f.sha256&&f.sha256!==sourceHash)throw Error('原件已变化，不能直接复用旧 MinerU 结果包。');
+    doc=archive?await fillArchivedPdf((await import('./lib/materials.mjs')).archiveDocument(archive,source),input):await parseReadingPdf(settings,input,source,async detail=>{f.progress=detail;await stage(p,'解析 Reading · '+f.name+' · '+detail);},{archivePath,uploadGate:gate,signal});
+    signal?.throwIfAborted();
+    await saveReadingBase(path.dirname(archivePath),doc,sourceHash);await forgetMaterialCache(dir,f.id);
     f.parsed=f.id+'/blocks.json';f.parseSource=parseSourceOf(doc);f.parseStatus='ready';p.materialRevision++;await putClass(p);
     }catch(e){f.parseStatus='failed';f.error=e.message;await putClass(p);throw e;}
    })));const failed=parsed.find(r=>r.status==='rejected');if(failed&&settings.visionEnabled===false)throw failed.reason;
@@ -908,6 +952,7 @@ const server=http.createServer(async(req,res)=>{
     // Fingerprints of the materials, recomputed once after each material change (no model calls), so
     // Deep Dives can tell which material really changed (lib/workflow.mjs materialChanges).
     if(!p.weekDeletionPending&&await refreshMaterialInputs(p,dir)){const inputs=p.materialInputs;await writeProject(id,latest=>{if(latest&&latest.materialRevision===inputs.revision)latest.materialInputs=inputs;return latest;});}
+    await Promise.all(p.files.map(async f=>{const kind=await pdfRepairSource(dir,f);if(kind)f.pdfRepairSource=kind;}));
     return respond(res,200,p);
    }
    if(p.weekDeletionPending&&!['week-delete','week-delete-plan'].includes(action))throw Error('整周课程尚未删除完成，请先继续删除。');
@@ -1178,9 +1223,9 @@ const server=http.createServer(async(req,res)=>{
    if(action==='reference-reader'&&method==='GET'){
     const f=p.files.find(f=>f.id===url.searchParams.get('source')&&f.role==='reading');if(!f)throw Error('参考文献不存在。');
     const task=p.tasks?.[taskKey('reference',f.id)],settings=await config();
-    const {source,paragraphs,summary,stale,sourceChanged,needsReparse,reader}=await referenceProgress(p,f,dir,{includeCheckpoint:task?.status!=='cancelled'&&task?.status!=='paused'}),glossary=await readReferenceTerms(dir,f.id,source);
+    const {source,paragraphs,pageOrigins,reusableOcrPages,summary,stale,sourceChanged,needsReparse,reader}=await referenceProgress(p,f,dir,{includeCheckpoint:task?.status!=='cancelled'&&task?.status!=='paused'}),glossary=await readReferenceTerms(dir,f.id,source);
     const needsPublish=summary.completed>0&&summary.completed===summary.total&&(!reader||reader.summary?.blocked>0);
-    return respond(res,200,{sourceId:f.id,source:f.name,sourceWarnings:{missingPages:source.parserCoverage?.missing||[],uncertaintyCount:source.uncertainties?.length||0},pdf:/\.pdf$/i.test(f.name),generated:summary.completed>0||summary.blocked>0,stale,sourceChanged,needsReparse,needsPublish,paragraphs,summary,terminology:glossary?{terms:glossary.terms,status:glossary.status,error:glossary.error,current:glossary.current}:null,taskStatus:task?.status,taskError:task?.error,models:settings.modelProfiles.map(({id,name,model})=>({id,name,model}))});
+    return respond(res,200,{sourceId:f.id,source:f.name,pageOrigins,reusableOcrPages,sourceWarnings:{missingPages:source.parserCoverage?.missing||[],uncertaintyCount:source.uncertainties?.length||0},pdf:/\.pdf$/i.test(f.name),generated:summary.completed>0||summary.blocked>0,stale,sourceChanged,needsReparse,needsPublish,paragraphs,summary,terminology:glossary?{terms:glossary.terms,status:glossary.status,error:glossary.error,current:glossary.current}:null,taskStatus:task?.status,taskError:task?.error,models:settings.modelProfiles.map(({id,name,model})=>({id,name,model}))});
    }
    if(action==='reference-file'&&['GET','HEAD'].includes(method)){
     const f=p.files.find(f=>f.id===url.searchParams.get('source')&&f.role==='reading');if(!f)throw Error('参考文献不存在。');return serveLocalFile(req,res,dir,f,{mime:/\.pdf$/i.test(f.name)?'application/pdf':'application/octet-stream'});
