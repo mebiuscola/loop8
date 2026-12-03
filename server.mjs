@@ -662,7 +662,7 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
    const failed=await parseDecks(availableDecks.filter(f=>!busyMaterials.has(f.id)),{weeklyTermsSnapshot});
    if(failed)throw failed.reason;
   }
-  const prompts={};for(const name of ['source_normalization','class_script','translation','deep_dive','deep_dive_plan','ppt_translation','ppt_close_reading','weekly_synthesis','class_script_repair','class_script_restore','reference_translation','reference_terminology'])prompts[name]=await skill(name);
+  const prompts={};for(const name of ['source_normalization','class_script','translation','deep_dive','deep_dive_plan','ppt_translation','ppt_close_reading','weekly_synthesis','class_script_repair','class_script_restore','reference_translation','reference_terminology','page_break_check'])prompts[name]=await skill(name);
   const rootTask=mode==='session'?'classroom':mode==='analysis'?'deepDive':mode==='week'?'weeklyDeepDive':mode==='reference'?'referenceTranslation':'pptExplanation',resolved=resolveModel(settings,rootTask);
   rawModel=await pipeline(dir,{...resolved,modelProfiles:settings.modelProfiles,redactionKeys:[settings.apiKey,settings.parseApiKey,settings.fallbackApiKey]},{fresh,scope:['session','analysis'].includes(mode)?mode+':'+sessionId:mode==='reference'?'reference:'+sourceId:mode,onStatus:text=>stage(p,text),signal:requestSignal,dispatchSignal:signal});
   async function routedRequest(name,options,send){
@@ -1223,9 +1223,9 @@ const server=http.createServer(async(req,res)=>{
    if(action==='reference-reader'&&method==='GET'){
     const f=p.files.find(f=>f.id===url.searchParams.get('source')&&f.role==='reading');if(!f)throw Error('参考文献不存在。');
     const task=p.tasks?.[taskKey('reference',f.id)],settings=await config();
-    const {source,paragraphs,pageOrigins,reusableOcrPages,summary,stale,sourceChanged,needsReparse,reader}=await referenceProgress(p,f,dir,{includeCheckpoint:task?.status!=='cancelled'&&task?.status!=='paused'}),glossary=await readReferenceTerms(dir,f.id,source);
+    const {source,paragraphs,pageOrigins,reusableOcrPages,pageBreakChecks,summary,stale,sourceChanged,needsReparse,reader}=await referenceProgress(p,f,dir,{includeCheckpoint:task?.status!=='cancelled'&&task?.status!=='paused'}),glossary=await readReferenceTerms(dir,f.id,source);
     const needsPublish=summary.completed>0&&summary.completed===summary.total&&(!reader||reader.summary?.blocked>0);
-    return respond(res,200,{sourceId:f.id,source:f.name,pageOrigins,reusableOcrPages,sourceWarnings:{missingPages:source.parserCoverage?.missing||[],uncertaintyCount:source.uncertainties?.length||0},pdf:/\.pdf$/i.test(f.name),generated:summary.completed>0||summary.blocked>0,stale,sourceChanged,needsReparse,needsPublish,paragraphs,summary,terminology:glossary?{terms:glossary.terms,status:glossary.status,error:glossary.error,current:glossary.current}:null,taskStatus:task?.status,taskError:task?.error,models:settings.modelProfiles.map(({id,name,model})=>({id,name,model}))});
+    return respond(res,200,{sourceId:f.id,source:f.name,pageOrigins,reusableOcrPages,sourceWarnings:{missingPages:source.parserCoverage?.missing||[],uncertaintyCount:source.uncertainties?.length||0},pdf:/\.pdf$/i.test(f.name),generated:summary.completed>0||summary.blocked>0,stale,sourceChanged,needsReparse,needsPublish,pageBreakChecks:pageBreakChecks.length,paragraphs,summary,terminology:glossary?{terms:glossary.terms,status:glossary.status,error:glossary.error,current:glossary.current}:null,taskStatus:task?.status,taskError:task?.error,models:settings.modelProfiles.map(({id,name,model})=>({id,name,model}))});
    }
    if(action==='reference-file'&&['GET','HEAD'].includes(method)){
     const f=p.files.find(f=>f.id===url.searchParams.get('source')&&f.role==='reading');if(!f)throw Error('参考文献不存在。');return serveLocalFile(req,res,dir,f,{mime:/\.pdf$/i.test(f.name)?'application/pdf':'application/octet-stream'});
