@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {readingParagraphs,splitAtSentences,MAX} from '../lib/reading-paragraphs.mjs';
-import {referenceProgress,referenceMarkdown} from '../lib/reference-study.mjs';
+import {readingParagraphs,splitAtSentences,breakKey,MAX} from '../lib/reading-paragraphs.mjs';
+import {pageBlocks} from '../lib/pdf-text.mjs';
+import {referenceProgress,referenceMarkdown,translateReference} from '../lib/reference-study.mjs';
 import {contentHash} from '../lib/materials.mjs';
 
 // All wording is invented.
@@ -72,4 +73,81 @@ test('paragraphs that need no joining keep their keys and translations; joined o
   assert.deepEqual(summary,{total:2,completed:1,blocked:0});
   assert.match(referenceMarkdown(p.files[0],{},paragraphs),/### PDF 第 1–2 页/);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('across a page break a capital may still go on: decided from the last words, the first-line indent, or left to the model',()=>{
+ const long=end=>'The archive keeps the letters of the merchants who traded along the coast, and every one of them was written in a hurry between two voyages, '+end;
+ // Ends on "by" or a comma: runs on, whatever the next page starts with.
+ let out=readingParagraphs([unit(long('as described by'),0),unit('Marlow in his account of the river.',1)]);
+ assert.deepEqual(out.map(u=>[u.pageIndex,u.endPageIndex]),[[0,1]]);
+ assert.match(out[0].text,/described by Marlow in/);
+ assert.equal(readingParagraphs([unit(long('the harbour,'),2),unit('London among them.',3)]).length,1);
+ // Short text without a full stop (a title, a caption) stays apart.
+ assert.equal(readingParagraphs([unit('Plate 4: The harbour at dawn',4),unit('The next chapter opens.',5)]).length,2);
+ // The text layer says whether the next page's first line is indented.
+ assert.equal(readingParagraphs([unit(long('they wrote home'),6),{...unit('Every letter ends with a list of prices.',7),indent:true}]).length,2);
+ // A line at the margin means "carried over" only in a text that indents its paragraphs.
+ const indentedParagraphs=[1,2,3].map(i=>({...unit('Paragraph '+i+' of the earlier chapter ends here.',8),indent:true}));
+ assert.equal(readingParagraphs([...indentedParagraphs,unit(long('they wrote home'),8),{...unit('Every letter ends with a list of prices.',9),indent:false}]).length,4);
+ const flushParagraphs=indentedParagraphs.map(u=>({...u,indent:false}));
+ const flush=readingParagraphs([...flushParagraphs,unit(long('they wrote home'),8),{...unit('Every letter ends with a list of prices.',9),indent:false}]);
+ assert.deepEqual([flush.length,flush.checks.length],[5,1]);
+ // Otherwise the model is asked once; until then the two stay apart.
+ const units=[unit(long('the clerk named'),10),unit('Conrad as the author.',11)];
+ out=readingParagraphs(units);
+ assert.equal(out.length,2);
+ assert.equal(out.checks.length,1);
+ assert.equal(out.checks[0].key,breakKey(units[0].text,units[1].text));
+ assert.equal(out.checks[0].after,'Conrad as the author.');
+ out=readingParagraphs(units,{answers:new Map([[out.checks[0].key,'join']])});
+ assert.deepEqual([out.length,out.checks.length,out[0].endPageIndex],[1,0,11]);
+ assert.equal(readingParagraphs(units,{answers:new Map([[breakKey(units[0].text,units[1].text),'apart']])}).checks.length,0);
+ // A hyphen before a capital is kept ("Anglo-" + "Saxon").
+ assert.match(readingParagraphs([unit(long('the Anglo-'),12),unit('Saxon chronicles were copied there.',13)])[0].text,/Anglo-Saxon chronicles/);
+});
+
+test('the model is asked about undecided page breaks before translating; its answers are saved and the joined paragraph is translated whole',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'classroom-breaks-'));
+ try{
+  await mkdir(path.join(dir,'Source'));await mkdir(path.join(dir,'Parsed','r1'),{recursive:true});
+  const bytes=Buffer.from('original-r1');await writeFile(path.join(dir,'Source','Book.pdf'),bytes);
+  const p={id:'Week_Breaks',name:'Breaks',files:[{id:'r1',name:'Book.pdf',stored:'Book.pdf',role:'reading',sha256:contentHash(bytes),parsed:'r1/blocks.json',parseSource:'mineru'}],sessions:[]};
+  const first='The ledger is detailed and lists every cargo, every port and every price that the company paid for the timber it carried home from the river stations, as the clerk named';
+  const blocks=[{id:'r1:b1',type:'text',pageIndex:0,text:first},{id:'r1:b2',type:'text',pageIndex:1,text:'Conrad noted in the margin.'},
+   {id:'r1:b3',type:'text',pageIndex:1,text:'A second account, kept by the harbour master, lists the ships by the day they arrived, never by their owners or their freight or their crews, and its last pages end'},{id:'r1:b4',type:'text',pageIndex:2,text:'Chapter Three is about something else.'}];
+  await writeFile(path.join(dir,'Parsed','r1','blocks.json'),JSON.stringify({schema:'classroom.blocks.v1',source:{id:'r1',name:'Book.pdf',role:'reading'},provenance:'mineru',blocks}));
+  const before=await referenceProgress(p,p.files[0],dir);
+  assert.equal(before.pageBreakChecks.length,2);
+  assert.equal(before.paragraphs.length,4);
+  const asked=[],translated=[];
+  const model={
+   text:async(name,prompt,input)=>{
+    const data=JSON.parse(input);
+    if(name.startsWith('参考文献跨页段落检查')){asked.push(...data.items.map(i=>i.after));return JSON.stringify({answers:[{id:'1',join:true},{id:'2',join:false}]});}
+    return JSON.stringify({translations:data.items.map(i=>{translated.push(i.english);return {id:i.id,chinese:'译文'+i.id};})});
+   },
+   object:async()=>({chinese:'译文'}),
+  };
+  const settings={modelProfiles:[{id:'m',name:'M',provider:'openai-compatible',model:'m',baseUrl:'http://192.0.2.1',apiKey:'k'}],defaultModelProfile:'m',modelRoutes:{}};
+  await translateReference(p,p.files[0],settings,{dir,model,prompts:{reference_translation:'translate',reference_terminology:'',page_break_check:'check'},stage:async()=>{},putClass:async()=>{},publishResult:async()=>{}});
+  assert.deepEqual(asked,['Conrad noted in the margin.','Chapter Three is about something else.']);
+  assert(translated.includes(first+' Conrad noted in the margin.'),'joined paragraph translated whole');
+  const saved=JSON.parse(await readFile(path.join(dir,'Parsed','r1','page-breaks.json'),'utf8'));
+  assert.deepEqual(Object.values(saved.answers).sort(),['apart','join']);
+  const after=await referenceProgress(p,p.files[0],dir);
+  assert.deepEqual([after.pageBreakChecks.length,after.paragraphs.length],[0,3]);
+  // Nothing is asked again.
+  asked.length=0;
+  await translateReference(p,p.files[0],settings,{dir,model,prompts:{reference_translation:'translate',reference_terminology:'',page_break_check:'check'},stage:async()=>{},putClass:async()=>{},publishResult:async()=>{}});
+  assert.equal(asked.length,0);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('the text layer records whether a paragraph\'s first line is indented',()=>{
+ const item=(str,x,y)=>({str,transform:[1,0,0,11,x,y],width:str.length*5,hasEOL:true});
+ const lines=['There the letters stop, and the next page picks up the account of the long voyage home again.','The clerks went on writing the ledgers by hand for many years after that time.'];
+ const flush=pageBlocks([item(lines[0],60,760),item(lines[1],60,745),item(lines[0],60,730),item(lines[1],60,715)],595,842).blocks.filter(b=>b.type==='text');
+ assert.equal(flush[0].indent,false);
+ const indented=pageBlocks([item(lines[0],80,760),item(lines[1],60,745),item(lines[0],60,730),item(lines[1],60,715)],595,842).blocks.filter(b=>b.type==='text');
+ assert.equal(indented[0].indent,true);
 });

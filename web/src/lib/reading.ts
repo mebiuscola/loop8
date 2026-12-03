@@ -50,7 +50,8 @@ export function referenceStatus(project:Project,file:SourceFile,reader?:Referenc
  }
  if(reader.sourceChanged)return {kind:'stale',text:'原件已变更 · 建议更新'};
  if(reader.stale)return {kind:'stale',text:'材料有变化 · 建议更新'};
- if(total&&completed===total)return {kind:'done',text:'已翻译'};
+ // Page breaks still to be checked by the model: "补译剩余" checks them and translates what they join.
+ if(total&&completed===total)return reader.pageBreakChecks?{kind:'stopped',text:'已翻译 · '+reader.pageBreakChecks+' 处跨页段落待检查'}:{kind:'done',text:'已翻译'};
  const issue=taskIssue(task);
  if(task&&issue){
   const detail=task.endReason?referenceReason(task):issue==='stopped'&&task.status==='error'?'停止原因未记录':'';
