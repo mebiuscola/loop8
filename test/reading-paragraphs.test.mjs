@@ -151,3 +151,19 @@ test('the text layer records whether a paragraph\'s first line is indented',()=>
  const indented=pageBlocks([item(lines[0],80,760),item(lines[1],60,745),item(lines[0],60,730),item(lines[1],60,715)],595,842).blocks.filter(b=>b.type==='text');
  assert.equal(indented[0].indent,true);
 });
+
+test('a note at the foot of the page set as body text does not stop a paragraph running on to the next page',()=>{
+ const long='The archive keeps the letters of the merchants who traded along the coast, and every one of them was written in a hurry between two voyages, until a visiting scholar opened the boxes and';
+ const note='The writer teaches history at a university. This talk was given at a meeting in the spring.';
+ const out=readingParagraphs([unit(long,1),unit(note,1),unit('found a ledger nobody had read.',2),unit('A new paragraph follows.',2)]);
+ assert.deepEqual(out.map(u=>[u.text,u.pageIndex,u.endPageIndex]),[
+  [long+' found a ledger nobody had read.',1,2],
+  [note,1,undefined],
+  ['A new paragraph follows.',2,undefined]]);
+ // A short unfinished line (a title) does not reach past the note; an unfinished note is not passed over.
+ assert.equal(readingParagraphs([unit('Letters from the coast',3),unit(note,3),unit('found a ledger nobody had read.',4)]).length,3);
+ assert.equal(readingParagraphs([unit(long,5),unit('An unfinished note that goes',5),unit('on at the top of the next page.',6)]).length,2);
+ // Past a note only when the words make it certain; a capital after the note is not asked about.
+ const capital=readingParagraphs([unit(long.replace(/ and$/,' found'),7),unit(note,7),unit('Conrad among the papers.',8)]);
+ assert.deepEqual([capital.length,capital.checks.length],[3,0]);
+});
