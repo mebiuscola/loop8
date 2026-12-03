@@ -16,7 +16,10 @@
   for(const p of reader.paragraphs){if(p.pageIndex===null||p.pageIndex===undefined)loose.push(p);else{const l=byPage.get(p.pageIndex)||[];l.push(p);byPage.set(p.pageIndex,l);}}
   const lastIndex=Math.max(-1,...byPage.keys());
   const count=Math.max(doc?.numPages||0,lastIndex+1);
-  return {pages:Array.from({length:count},(_,i)=>({index:i,paragraphs:byPage.get(i)||[]})),loose};
+  // A paragraph that runs on from an earlier page is shown there; this page says where it went.
+  const carried=new Map<number,number>();
+  for(const p of reader.paragraphs)if(p.pageIndex!==null&&p.pageIndex!==undefined&&p.endPageIndex!==undefined&&p.endPageIndex>p.pageIndex)for(let i=p.pageIndex+1;i<=p.endPageIndex;i++)if(!carried.has(i))carried.set(i,p.pageIndex);
+  return {pages:Array.from({length:count},(_,i)=>({index:i,paragraphs:byPage.get(i)||[],carriedFrom:carried.get(i)})),loose};
  });
  $effect(()=>{onpages(groups.pages.length);});
 
@@ -135,15 +138,18 @@
     {/if}
     {#if columns.translation}
      <div class="col">
+      {#if g.carriedFrom!==undefined}<p class="carry">本页开头的文字接在第 {g.carriedFrom+1} 页的段落里。</p>{/if}
       {#each g.paragraphs as para (para.key)}
        <div class="para {para.kind}">
         <p class="en" lang="en">{para.english}</p>
         {#if para.chinese}<p class="zh" lang="zh-CN">{para.chinese}</p>
         {:else if para.status==='blocked'}<p class="blocked">模型过滤 · 待补译</p>
+        {:else if para.earlierChinese}<p class="zh earlier" lang="zh-CN">{para.earlierChinese}</p><p class="missing">分段时的旧译文 · 待整段重新翻译</p>
         {:else}<p class="missing">尚未翻译</p>{/if}
+        {#if para.endPageIndex!==undefined&&para.pageIndex!==null&&para.endPageIndex>para.pageIndex}<p class="carry">续至第 {para.endPageIndex+1} 页</p>{/if}
        </div>
       {:else}
-       <p class="missing">本页没有解析出正文。</p>
+       {#if g.carriedFrom===undefined}<p class="missing">本页没有解析出正文。</p>{/if}
       {/each}
      </div>
     {/if}
@@ -186,7 +192,9 @@
  .para.title,.para.heading{font-weight:var(--weight-bold);}
  .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-size:var(--text-md);color:var(--ink-700);}
  .zh{margin:0;font-size:var(--text-md);}
+ .zh.earlier{color:var(--fg-muted);}
  .missing{margin:0;font-size:var(--text-sm);color:var(--fg-subtle);}
+ .carry{margin:var(--space-1) 0 0;font-size:var(--text-sm);color:var(--fg-subtle);}
  .blocked{margin:0;font-size:var(--text-sm);color:var(--status-stopped-fg);}
  .warn{margin:var(--space-3) 0;font-size:var(--text-sm);color:var(--status-stopped-fg);}
  .empty{padding:var(--space-5) 0;color:var(--fg-muted);}

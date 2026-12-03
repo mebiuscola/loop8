@@ -154,7 +154,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/projects/:id/reference-reader?source=` | 段落、译文和进度。`stale`：已发布译文对应的原件或解析与当前不同。`sourceChanged`：已发布译文记录了原件哈希，且与当前原件哈希不同。`terminology`：本文术语表 `{terms:[{english,chinese,scope,pages,alternatives?}],status:"complete"|"partial",error,current}` 或 null（current 为 false 表示原文解析已更新，下次翻译时重新整理）。AI 整理，界面与原文、译文分开显示 |
+| GET | `/api/projects/:id/reference-reader?source=` | 段落、译文和进度。段落是阅读用的整段：被换页、脚注或图隔开的同一句已接上，超过约 2500 字符的段只在句末分开；跨页的段落在开始页返回，带 `endPageIndex`（结束页，从 0 起）。`stale`：已发布译文对应的原件或解析与当前不同。`sourceChanged`：已发布译文记录了原件哈希，且与当前原件哈希不同。`terminology`：本文术语表 `{terms:[{english,chinese,scope,pages,alternatives?}],status:"complete"|"partial",error,current}` 或 null（current 为 false 表示原文解析已更新，下次翻译时重新整理）。AI 整理，界面与原文、译文分开显示 |
 | GET/HEAD | `/api/projects/:id/reference-file?source=` | 参考文献 PDF 原件 |
 | GET | `/api/projects/:id/reading-reference?ref=` | 独立的引用查看页面（HTML） |
 | GET | `/api/projects/:id/reading-reference-data?ref=` | 引用数据 |
