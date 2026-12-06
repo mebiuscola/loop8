@@ -56,7 +56,7 @@
  // Requests started here are followed until they end so a failure can be shown; any request
  // (also from another window) keeps the view refreshing while it runs.
  type Watch={kind:JobKind;id:string;questionId:string;stage:string};
- let watching=$state<Watch[]>([]),jobErrors=$state<Record<string,string>>({});
+ let watching=$state<Watch[]>([]),jobErrors=$state<Record<string,string>>({}),findNote=$state('');
  let timer:ReturnType<typeof setInterval>|null=null;
  const busy=$derived(watching.length>0||!!view?.finding||questions.some(q=>q.running));
  $effect(()=>{if(busy&&!timer)timer=setInterval(tick,1000);else if(!busy&&timer){clearInterval(timer);timer=null;}});
@@ -70,6 +70,7 @@
      const job=await api.job(w.kind,w.id);
      if(job.status==='running'){w.stage=job.stage||'';continue;}
      if(job.status==='error')jobErrors[w.questionId]=job.message||'AI 请求失败。';
+     else if(job.status==='success'&&w.questionId==='find')findNote=(job as {result?:{message?:string}}).result?.message||job.message||'';
      else if(job.status==='cancelled')jobErrors[w.questionId]='已停止。';
     }catch{/* the job is gone (service restarted): stop following it */}
     watching=watching.filter(x=>x!==w);
@@ -92,6 +93,7 @@
  const hasBb=$derived(!!project.bbText?.trim()||project.files.some(f=>f.role==='bb'&&/\.(md|txt)$/i.test(f.name)));
  async function find(){
   actionError='';
+  findNote='';
   try{follow(await api.prepFind(project.id),'find');}catch(e){actionError=fail(e);}
  }
  // Adding a question: to a group (its id) or to the questions without a premise (null).
@@ -307,7 +309,7 @@
     <button class="btn" class:btn-primary={!!view&&!questions.length} onclick={find} disabled={!view||!hasBb}>{view?.found?'重新找题':'从课程说明找题'}</button>
    {/if}
   </div>
-  {#if jobErrors.find}<p class="note"><ErrorNote text={jobErrors.find}/></p>{/if}
+  {#if jobErrors.find}<p class="note"><ErrorNote text={jobErrors.find}/></p>{:else if findNote&&!view?.finding}<p class="note" role="status">{findNote}</p>{/if}
   {#if view&&!hasBb}
    <p class="note">还没有课程说明。先在<a href={courseHref(project.id,'overview')}>概览</a>粘贴本周 Blackboard 上的课程说明，再来找题。</p>
   {:else if view?.bbChanged}

@@ -53,3 +53,11 @@ test('finding again updates both the remarks and an unmatched reading of a known
  assert.deepEqual(state.groups[0].notes,['We will discuss these in seminar.']);
  assert.deepEqual(state.groups[0].readings.map(r=>r.sourceId),['anderson']);
 });
+
+test('a short reply without text or premise still reads: the quote without its number is the question',()=>{
+ const found=checkFoundGroups({groups:[{quote:"Read Anderson's Imagined Communities, chapter 2, and answer:",questions:[{number:'1',quote:'1. Why does print matter?'}]}],questions:[{number:'',quote:'Warm-up: What is a nation?'}]},BB);
+ assert.equal(found.groups[0].premise,"Read Anderson's Imagined Communities, chapter 2, and answer:");
+ assert.equal(found.groups[0].questions[0].text,'Why does print matter?');
+ assert.equal(found.groups[0].questions[0].found,true);
+ assert.equal(found.questions[0].text,'Warm-up: What is a nation?');
+});
