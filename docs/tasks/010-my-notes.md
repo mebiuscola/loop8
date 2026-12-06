@@ -1,0 +1,95 @@
+# 010 · 我的笔记（个人笔记层）
+
+- 状态：实现中
+- 实现路径：B（Claude 直接实现，云端）
+- 分支：`claude/project-thread-3rft8x`
+- PR：（开 PR 后填写）
+- 用户批准：2026-12-06（在决策卡上选"按方案开工"，同意改 `skills/qa.md`、`deep_dive.md`、`weekly_synthesis.md` 中关于笔记的几句）
+- 编号说明：008、009 留给"课前问题研究"，本卡用 010；被占用就顺延。
+
+## 目标（用户能感到的变化）
+
+现在应用里的内容都是原件或 AI 生成的，没有"我自己的"东西。加一层只属于我的笔记：
+
+1. **划线：** 在课件、参考文献、讲稿里选中一段文字，弹出小工具条，点"划线"就留下底色。原文和译文都能划，各自记住划在哪一边。
+2. **批注：** 同一个工具条点"批注"，在选中的文字旁写几句话。也可以不选文字，直接点段落旁的"＋笔记"，给整段写笔记。
+3. **时间点笔记：** 在讲稿里，笔记记住它对应的录音时间（例如 23:14）。听录音时点"在此刻记一笔"，就以当前播放时间记下。点笔记上的时间可以跳回去播放。
+4. **"我的笔记"面板：** 和"提问"一样从顶栏打开，列出本周全部笔记，按材料、课堂分组，可筛选"只看批注 / 只看划线"，点一条跳回原处。可以导出为 Markdown。
+5. **来源分明：** 笔记在界面上有自己的颜色和"我的笔记"标签，不会和原文、译文、AI 导读、Deep Dive 混在一起；AI 生成的内容永远不会写进笔记，笔记也永远不会被 AI 改动。
+6. **提问能用到笔记：** 提问时，同一范围里的笔记会作为"我的笔记"一起交给模型。回答引用笔记时写明"（我的笔记）"，并且不会把笔记当成讲师说的话或文献原文。提问框旁有"带上我的笔记"开关，默认打开。
+7. **Deep Dive 能用到笔记：** 生成本节或整周 Deep Dive 前有"参考我的笔记"勾选（默认勾上）。用到的地方同样标"（我的笔记）"。勾不勾都只在你点生成时起作用，不会因为你加了笔记就自动重新生成。
+
+## 原因与相关代码
+
+- 课件阅读：`web/src/components/read/CoursewareReader.svelte`，每页 `paragraphs[{english,chinese}]`（`GET /reader`）。
+- 参考文献阅读：`ReferenceReader.svelte`，段落有 `key`、`pageIndex`（`GET /reference-reader`）。
+- 讲稿：`class/ClassReader.svelte`，段落有 `startMs/endMs/cueIds`（`GET /transcript`），时间来自字幕，重新生成讲稿后不变。
+- 提问：`server.mjs` 的 `ask()`；Deep Dive：`lib/deep-dive.mjs`（`base` 输入对象）。
+
+## 做法
+
+### 数据
+
+- 每周一个文件 `data/classes/<周>/Notes/notes.json`，不放进 `project.json`：笔记是你自己的东西，单独存最安全，也不和后台任务的写入抢同一个文件。写入走同一周的写入队列，读改写串行。
+- 一条笔记：`{id, kind:"highlight"|"note", text?, color?, created, updated, anchor}`。
+- 锚点（记住笔记在哪）：
+  - 课件：`{type:"ppt", sourceId, sourceHash, pageIndex, paragraph, side:"original"|"translation", quote, prefix, suffix}`
+  - 参考文献：`{type:"reading", sourceId, sourceHash, key, pageIndex, side, quote, prefix, suffix}`
+  - 讲稿：`{type:"session", sessionId, srtId, atMs, side, quote?, prefix?, suffix?}`（整段笔记或"此刻记一笔"只有 `atMs`）
+  - 整份材料或本周的笔记：`{type:"source", sourceId}` / `{type:"week"}`
+- **找回位置：** 先按段落定位，再用 `quote`（加前后各 30 字）在段落里找原话。原件重新解析、文献重新翻译、讲稿重新生成后，段落编号可能变：按原话在同一页（讲稿按时间附近）重新找；找不到就把笔记标为"原文已变化"，仍显示在面板里、连同当时的原话，绝不丢掉。
+- 删除材料、删除一节课、删除整周时，删除计划里显示"会一并删除 N 条笔记"；只删材料或课堂时，笔记默认保留为"原处已删除"，你可以在面板里自己删。（整周删除会删掉整个周文件夹，笔记一起删除，计划里写明。）
+
+### 接口（先写进 `docs/API.md`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/projects/:id/notes` | 本周全部笔记。定位状态（找到 / 移到别处 / 原文已变化）由阅读页按当前原文算出：服务器不为列笔记去读每份材料 |
+| POST | `/api/projects/:id/notes` | 新建，返回笔记 |
+| POST | `/api/projects/:id/notes/:noteId` | 修改文字或颜色 |
+| POST | `/api/projects/:id/notes/:noteId/delete` | 体 `{confirm:true}`；界面上先确认再删 |
+| GET | `/api/projects/:id/notes-export` | 导出 Markdown（按材料和时间排序，每条带出处） |
+
+### 提问和 Deep Dive
+
+- 提问：按提问范围挑笔记（整周问时用全部，问某份材料或某页时只用那份 / 那页的），作为单独的 `userNotes` 字段交给模型，每条带出处和原话，受上下文长度限制。
+- Deep Dive：同样以 `userNotes` 单独传入，按本节 / 整周范围挑选。
+- **需要改提示词：** `skills/qa.md`、`skills/deep_dive.md`、`skills/weekly_synthesis.md` 各加两三句：`userNotes` 是学生自己的笔记，不是课堂或文献证据；引用时标"（我的笔记）"；不能据此声称讲师或文献这么说。按规则改 `skills/` 要你同意，这次批准方案就算同意这三处。
+- Deep Dive 结果记下当时用了几条笔记；笔记变化不会让 Deep Dive 显示"过时"，只在 Deep Dive 页提示"上次生成后笔记有变化"。
+
+### 界面（先用现有配色）
+
+- 另外两个讨论串在做课前问题和整体重设计，为了不冲突，本卡只做：阅读页和讲稿里的选中工具条、段落旁"＋笔记"、笔记底色和批注气泡、顶栏一个"我的笔记"按钮、右侧"我的笔记"面板（跟提问面板同一种侧栏）、提问框的开关、Deep Dive 生成前的勾选。颜色全用 `tokens.css` 变量，新增一组 `--note-*` 变量，重设计时换值即可。
+- 不改：概览页、左栏、本周页结构。概览页只在删除课堂、材料、整周的确认文字里加一句笔记数。
+
+## 范围
+
+- 可以改：`server.mjs`、新文件 `lib/notes.mjs`、`lib/deep-dive.mjs`、`lib/week-actions.mjs`（删除计划）、`web/src/`（上面列的组件和新组件 `NotesPanel.svelte`、`NoteToolbar.svelte`、`web/src/lib/notes.ts`、`web/src/lib/notes.svelte.ts`；概览页 `OverviewWorkspace.svelte`、`MaterialRow.svelte` 只改删除确认文字）、`web/src/styles/tokens.css`（只加 `--note-*`）、`skills/qa.md`、`skills/deep_dive.md`、`skills/weekly_synthesis.md`（只加关于笔记的几句）、`docs/API.md`、`docs/ARCHITECTURE.md`、`docs/STATUS.md`、`test/`、`public/next/`（构建）。
+- 不能改：`data/`、其他 `skills/`、原件处理、课前问题和重设计讨论串正在改的概览 / 左栏 / 本周页。
+
+## 固定验收测试
+
+开始实现前先写好并确认它们失败：
+
+1. `test/notes.test.mjs`（后端和定位规则）：新建、修改、删除（不带 `confirm` 被拒）、导出；同一周同时写两条不互相覆盖；段落编号变了按原话找回；原话找不到标"原文已变化"但不丢；没有 `Notes/` 的旧周正常读取（空列表）；整周删除计划写出笔记数；提问和 Deep Dive 的模型输入里笔记在单独的 `userNotes` 字段、按范围挑选，关掉开关时不带。
+2. `test/notes-browser.test.mjs`（浏览器）：在参考文献里选一段原文 → 划线 → 刷新后还在；在课件译文上写批注；在讲稿"此刻记一笔"后点笔记上的时间能跳回；"我的笔记"面板列出三条并能跳回原处。
+
+## 验收标准
+
+1. 上面 7 条目标在测试副本里逐一能操作（截图检查）。
+2. 全部测试通过；`npm run check`、`npm run build` 正常。
+3. 旧数据不需要迁移；没有笔记的周和以前完全一样。
+4. 笔记、原文、译文、AI 内容在界面上一眼能分开。
+5. 提问和 Deep Dive 的回答不会把笔记说成讲师或文献的话（用替身模型检查输入；真实模型的效果待本机验证）。
+
+## 风险与注意
+
+- 选中文字的位置在重新解析、重新翻译后会变：用原话找回，找不到就提示，不静默挪位置。
+- 笔记文字是你的私人内容：不写进日志、错误信息和测试快照。
+- 和重设计冲突：只加独立组件和小入口，不重排页面；重设计合并后再把入口挪到新位置。
+
+## 待本机验证
+
+- 用真实课程资料：在一份已翻译的文献和一节讲稿上划线、批注、时间点笔记，确认位置准确。
+- 用真实模型各问一次、生成一次 Deep Dive，看回答如何标注"（我的笔记）"（调用模型前先问你）。
+- Edge 里选中文字的工具条位置。
