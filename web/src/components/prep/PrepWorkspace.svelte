@@ -21,11 +21,14 @@
   catch(e){if(id===project.id)loadError=fail(e);}
  }
  // Reload when the week changes or its saved data changes (the summary is written with every answer change).
- $effect(()=>{const key=project.id+'|'+((project as {revision?:number}).revision??0)+'|'+JSON.stringify(project.prep??null)+'|'+(project.bbText??'').length;if(key!==loadedFor){loadedFor=key;if(!edit)load();}});
+ $effect(()=>{const key=project.id+'|'+((project as {revision?:number}).revision??0)+'|'+JSON.stringify(project.prep??null)+'|'+(project.bbText??'').length;if(key!==loadedFor){loadedFor=key;load();}});
 
  const questions=$derived(view?.questions??[]);
  const selected=$derived(questions.find(q=>q.id===rest)??questions[0]??null);
- function select(q:PrepQuestion){if(edit)void saveEdit();showQuote=false;renaming=false;router.go(courseHref(project.id,'prep',q.id));}
+ function select(q:PrepQuestion){if(edit)void saveEdit();router.go(courseHref(project.id,'prep',q.id));}
+ // Per-question panels close when another question opens.
+ let shownId='';
+ $effect(()=>{const id=selected?.id??'';if(id!==shownId){shownId=id;showQuote=false;renaming=false;menuOpen=false;rewording=null;}});
 
  // ---- requests that are running -------------------------------------------------------------
  // Requests started here are followed until they end so a failure can be shown; any request
@@ -49,7 +52,7 @@
     }catch{/* the job is gone (service restarted): stop following it */}
     watching=watching.filter(x=>x!==w);
    }
-   if(!edit)await load();
+   await load();
   }finally{ticking=false;}
  }
  function follow(started:PrepJobStart,questionId:string){
@@ -92,44 +95,82 @@
   catch(e){actionError=fail(e);}finally{deleteBusy=false;}
  }
  let showQuote=$state(false);
- const quote=$derived(selected?quoteParts(project.bbText||'',selected.quote):null);
+ const quote=$derived(selected?quoteParts(view?.courseInfo??project.bbText??'',selected.quote):null);
 
  // ---- writing the answer --------------------------------------------------------------------
  // Typing changes a local copy of the whole answer; it is saved when a box loses focus and after a
- // pause. The server marks every changed paragraph as the student's own.
- type EditPara={id?:string;english:string;chinese:string};
- let edit=$state<{questionId:string;rev:number;paragraphs:EditPara[]}|null>(null);
+ // pause. The server marks every changed paragraph as the student's own. Saves run one at a time;
+ // typing that continues during a save stays and is saved next.
+ type EditPara={key:string;id?:string;english:string;chinese:string};
+ type Edit={questionId:string;rev:number;paragraphs:EditPara[]};
+ let edit=$state<Edit|null>(null);
  let saving=$state(false),saveNote=$state('');
- let pause:ReturnType<typeof setTimeout>|null=null;
- const paragraphsOf=(q:PrepQuestion):EditPara[]=>edit?.questionId===q.id?edit.paragraphs:q.answer.paragraphs.map(p=>({id:p.id,english:p.english,chinese:p.chinese}));
+ let pause:ReturnType<typeof setTimeout>|null=null,pending:Promise<void>|null=null,again=false,keys=0;
+ const newKey=()=>'new-'+(++keys);
+ const fromSaved=(q:PrepQuestion):EditPara[]=>q.answer.paragraphs.map(p=>({key:p.id,id:p.id,english:p.english,chinese:p.chinese}));
+ const paragraphsOf=(q:PrepQuestion):EditPara[]=>edit?.questionId===q.id?edit.paragraphs:fromSaved(q);
+ const filled=(list:EditPara[])=>list.filter(p=>p.english.trim()||p.chinese.trim());
+ function isDirty(target:Edit|null){
+  if(!target)return false;
+  const saved=questions.find(q=>q.id===target.questionId)?.answer.paragraphs??[],mine=filled(target.paragraphs);
+  return mine.length!==saved.length||mine.some((p,i)=>p.english!==saved[i].english||p.chinese!==saved[i].chinese||p.id!==saved[i].id);
+ }
+ const dirty=$derived(isDirty(edit));
+ /** The local copy for question q, starting one (and saving another question's copy) when needed. */
+ function editFor(q:PrepQuestion):Edit{
+  if(edit?.questionId!==q.id){if(edit)void saveEdit();edit={questionId:q.id,rev:q.answer.rev,paragraphs:fromSaved(q)};}
+  return edit!;
+ }
  function change(q:PrepQuestion,index:number,field:'english'|'chinese',value:string){
-  if(edit?.questionId!==q.id)edit={questionId:q.id,rev:q.answer.rev,paragraphs:paragraphsOf(q).map(p=>({...p}))};
-  edit.paragraphs[index][field]=value;saveNote='';
+  const target=editFor(q);target.paragraphs[index][field]=value;saveNote='';
   if(pause)clearTimeout(pause);pause=setTimeout(()=>void saveEdit(),2500);
  }
  function addParagraph(q:PrepQuestion){
-  if(edit?.questionId!==q.id)edit={questionId:q.id,rev:q.answer.rev,paragraphs:paragraphsOf(q).map(p=>({...p}))};
-  edit.paragraphs.push({english:'',chinese:''});
-  const n=edit.paragraphs.length;setTimeout(()=>document.querySelector<HTMLTextAreaElement>(`[aria-label="第 ${n} 段英文"]`)?.focus());
+  const target=editFor(q);target.paragraphs.push({key:newKey(),english:'',chinese:''});
+  const n=target.paragraphs.length;setTimeout(()=>document.querySelector<HTMLTextAreaElement>(`[aria-label="第 ${n} 段英文"]`)?.focus());
  }
- function removeParagraph(q:PrepQuestion,index:number){
-  if(edit?.questionId!==q.id)edit={questionId:q.id,rev:q.answer.rev,paragraphs:paragraphsOf(q).map(p=>({...p}))};
-  edit.paragraphs.splice(index,1);void saveEdit();
+ function removeParagraph(q:PrepQuestion,index:number){editFor(q).paragraphs.splice(index,1);void saveEdit();}
+ function writeYourself(q:PrepQuestion){
+  if(edit&&edit.questionId!==q.id)void saveEdit();
+  edit={questionId:q.id,rev:q.answer.rev,paragraphs:[{key:newKey(),english:'',chinese:''}]};
+  setTimeout(()=>document.querySelector<HTMLTextAreaElement>('[aria-label="第 1 段英文"]')?.focus());
  }
- function writeYourself(q:PrepQuestion){edit={questionId:q.id,rev:q.answer.rev,paragraphs:[{english:'',chinese:''}]};setTimeout(()=>document.querySelector<HTMLTextAreaElement>('[aria-label="第 1 段英文"]')?.focus());}
- async function saveEdit(){
-  if(pause){clearTimeout(pause);pause=null;}
-  const current=edit;if(!current||saving)return;
-  const paragraphs=current.paragraphs.filter(p=>p.english.trim()||p.chinese.trim());
-  // Nothing typed yet in a new answer: keep the empty boxes without saving.
-  if(!paragraphs.length&&!questions.find(q=>q.id===current.questionId)?.answer.paragraphs.length)return;
+ async function persist(target:Edit){
+  const q=questions.find(x=>x.id===target.questionId);
+  if(!q){if(edit===target)edit=null;return;}
+  if(!isDirty(target))return;
+  const sent=filled(target.paragraphs).map(p=>({...p}));
   saving=true;actionError='';
-  try{await api.prepAnswer(project.id,current.questionId,current.rev,paragraphs);if(edit===current)edit=null;saveNote='已保存';await load();}
-  catch(e){actionError=fail(e);if(e instanceof ApiError&&e.status===409){edit=null;await load();}}
-  finally{saving=false;}
+  try{
+   await api.prepAnswer(project.id,target.questionId,target.rev,sent.map(({id,english,chinese})=>({id,english,chinese})));
+   saveNote='已保存';
+   await load();
+   const saved=questions.find(x=>x.id===target.questionId);
+   if(edit===target&&saved){
+    // New paragraphs get the ids the server gave them, in the order they were sent.
+    sent.forEach((p,k)=>{const local=target.paragraphs.find(x=>x.key===p.key);if(local&&!local.id&&saved.answer.paragraphs[k])local.id=saved.answer.paragraphs[k].id;});
+    target.rev=saved.answer.rev;
+    if(!isDirty(target))edit=null;
+   }
+  }catch(e){
+   actionError=fail(e);
+   if(e instanceof ApiError&&(e.status===409||e.status===404)){if(edit===target)edit=null;await load();}
+  }finally{saving=false;}
  }
+ function saveEdit():Promise<void>{
+  if(pause){clearTimeout(pause);pause=null;}
+  if(pending){again=true;return pending;}
+  const target=edit;if(!target)return Promise.resolve();
+  pending=(async()=>{
+   try{await persist(target);}finally{pending=null;}
+   if(again){again=false;if(edit)await saveEdit();}
+  })();
+  return pending;
+ }
+ /** Before a server-side change to an answer: save what was typed, then show the server's answer. */
+ async function settle(q:PrepQuestion){await saveEdit();if(edit?.questionId===q.id&&!isDirty(edit))edit=null;}
  // Leaving the page with unsaved typing asks first.
- function beforeUnload(e:BeforeUnloadEvent){if(edit){e.preventDefault();e.returnValue='';}}
+ function beforeUnload(e:BeforeUnloadEvent){if(dirty){e.preventDefault();e.returnValue='';}}
 
  // What the answer shows: paragraphs (as typed, while editing) with their open suggestions, and
  // suggested new paragraphs in place.
@@ -147,7 +188,7 @@
    const saved=p.id?q.answer.paragraphs.find(x=>x.id===p.id):undefined;
    const changed=!saved||saved.english!==p.english||saved.chinese!==p.chinese;
    const row=base.find(r=>r.kind==='paragraph'&&!!p.id&&r.paragraph.id===p.id);
-   out.push({kind:'paragraph',key:p.id||'new-'+i,index:i,source:changed?'manual':saved.source,stale:!!saved?.chineseStale&&!changed,change:row?.change,paragraph:saved});
+   out.push({kind:'paragraph',key:p.key,index:i,source:changed?'manual':saved.source,stale:!!saved?.chineseStale&&!changed,change:row?.change,paragraph:saved});
    if(p.id)out.push(...inserts(p.id));
   });
   const shown=new Set(out.map(r=>r.key));
@@ -157,28 +198,28 @@
 
  // ---- AI --------------------------------------------------------------------------------------
  async function draft(q:PrepQuestion){
-  actionError='';if(edit)await saveEdit();
+  actionError='';await settle(q);
   try{follow(await api.prepDraft(project.id,q.id),q.id);}catch(e){actionError=fail(e);}
  }
- let message=$state('');
+ let messages=$state<Record<string,string>>({});
  async function discuss(q:PrepQuestion,mode:PrepDiscussMode){
-  actionError='';if(edit)await saveEdit();
-  try{follow(await api.prepDiscuss(project.id,q.id,mode,mode==='revise'?message:undefined),q.id);if(mode==='revise')message='';}
+  actionError='';await settle(q);
+  try{follow(await api.prepDiscuss(project.id,q.id,mode,mode==='revise'?messages[q.id]:undefined),q.id);if(mode==='revise')messages[q.id]='';}
   catch(e){actionError=fail(e);}
  }
- function send(e:SubmitEvent){e.preventDefault();if(selected&&message.trim())discuss(selected,'revise');}
+ function send(e:SubmitEvent){e.preventDefault();if(selected&&messages[selected.id]?.trim())discuss(selected,'revise');}
 
  // ---- suggestions -----------------------------------------------------------------------------
  let rewording=$state<{changeId:string;english:string;chinese:string}|null>(null);
  async function decide(q:PrepQuestion,c:PrepChange,action:'accept'|'reject'|'accept-edited'){
-  actionError='';if(edit)await saveEdit();
+  actionError='';await settle(q);
   try{await api.prepChange(project.id,q.id,c.id,action,action==='accept-edited'&&rewording?{english:rewording.english,chinese:rewording.chinese}:undefined);rewording=null;await load();}
   catch(e){actionError=fail(e);await load();}
  }
 
  // ---- final, versions, export -----------------------------------------------------------------
  async function setFinal(q:PrepQuestion,final:boolean){
-  actionError='';if(edit)await saveEdit();
+  actionError='';await settle(q);
   try{await api.prepFinal(project.id,q.id,final);await load();}catch(e){actionError=fail(e);}
  }
  let versionsOpen=$state(false),preview=$state<number|null>(null);
@@ -205,7 +246,7 @@
   <div class="list-head">
    <h1>课前问题</h1>
    {#if view?.finding}
-    <span class="running" role="status">正在找题…</span><button class="btn btn-quiet" onclick={()=>stop(null)}>停止</button>
+    <span class="running" role="status">正在找题…</span><button class="btn btn-quiet" onclick={()=>stop(null)} disabled={!view.finding.jobId}>停止</button>
    {:else}
     <button class="btn" class:btn-primary={!!view&&!questions.length} onclick={find} disabled={!view||!hasBb}>{view?.found?'重新找题':'从课程说明找题'}</button>
    {/if}
@@ -274,7 +315,7 @@
     </div>
     <div class="tools">
      {#if q.answer.paragraphs.length}<span class="words">{wordCount(paras)} 词</span>{/if}
-     {#if saving}<span class="saved">正在保存…</span>{:else if edit?.questionId===q.id}<span class="saved">未保存</span>{:else if saveNote}<span class="saved">{saveNote}</span>{/if}
+     {#if saving}<span class="saved">正在保存…</span>{:else if dirty&&edit?.questionId===q.id}<span class="saved">未保存</span>{:else if saveNote}<span class="saved">{saveNote}</span>{/if}
      {#if q.answer.paragraphs.length}
       {#if q.final}<button class="btn" onclick={()=>setFinal(q,false)}>取消定稿</button>
       {:else}<button class="btn btn-primary" onclick={()=>setFinal(q,true)} disabled={q.status==='discussing'||!!q.running} title={q.status==='discussing'?'先处理完 AI 建议':''}>定稿</button>{/if}
@@ -301,7 +342,7 @@
 
    {#if showQuote}
     <blockquote class="bb">
-     {#if quote}{quote[0]}<mark>{quote[1]}</mark>{quote[2]}{:else}{project.bbText}<span class="note">（这道题的原句不在现在的课程说明里）</span>{/if}
+     {#if quote}{quote[0]}<mark>{quote[1]}</mark>{quote[2]}{:else}{view?.courseInfo??project.bbText}<span class="note">（这道题的原句不在现在的课程说明里）</span>{/if}
     </blockquote>
    {/if}
 
@@ -370,8 +411,8 @@
     {#if q.answer.paragraphs.some(p=>p.chineseStale)}<button class="btn" onclick={()=>discuss(q,'chinese')} disabled={!!q.running}>重写中文</button>{/if}
    </div>
    <form class="say" onsubmit={send}>
-    <textarea bind:value={message} rows="3" aria-label="想怎么改" placeholder="想怎么改？例如：论点集中到叙述者；压到 250 词" disabled={!q.answer.paragraphs.length}></textarea>
-    <button class="btn" disabled={!message.trim()||!q.answer.paragraphs.length||!!q.running}>发送</button>
+    <textarea value={messages[q.id]??''} oninput={e=>messages[q.id]=e.currentTarget.value} rows="3" aria-label="想怎么改" placeholder="想怎么改？例如：论点集中到叙述者；压到 250 词" disabled={!q.answer.paragraphs.length}></textarea>
+    <button class="btn" disabled={!messages[q.id]?.trim()||!q.answer.paragraphs.length||!!q.running}>发送</button>
    </form>
   {/if}
  </aside>

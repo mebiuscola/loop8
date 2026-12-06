@@ -197,7 +197,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/projects/:id/prep` | `{found, bbChanged, summary, finding, questions[]}`。`found`：上次找题时间，没找过为 null；`bbChanged`：课程说明在上次找题之后改过；`finding`：正在进行的找题请求或 null |
+| GET | `/api/projects/:id/prep` | `{courseInfo, found, bbChanged, summary, finding, questions[]}`。`courseInfo`：找题用的课程说明全文（`bbText` 加课程介绍 `.md/.txt`），界面用它高亮原句；`found`：上次找题时间，没找过为 null；`bbChanged`：课程说明在上次找题之后改过；`finding`：正在进行的找题请求或 null |
 | POST | `/api/projects/:id/prep-find` | 从课程说明（`bbText` 和用途为课程介绍的 `.md/.txt`）找题。返回 `202 {id, transport}`。同一周同时只能找一次 |
 | POST | `/api/projects/:id/prep-draft` | 体：`{questionId}`。起草，返回 `202 {id, transport}`。证据只来自本周已解析的课件和参考文献，不读课堂字幕和生成结果 |
 | POST | `/api/projects/:id/prep-discuss` | 体：`{questionId, mode, message?}`。mode ∈ `revise`（按 message 修改，必填）、`concise` 更简洁、`chinese` 重写 `chineseStale` 段的中文、`on-topic` 检查是否切题（只回意见）、`hints` 只给提示（只回意见）。返回 `202 {id, transport}`。每道题同时只能有一个 AI 请求 |

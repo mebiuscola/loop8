@@ -58,7 +58,7 @@ export interface PrepQuestion{id:string;text:string;origin:'extracted'|'manual';
  versions:{rev:number;at:string;why:'draft'|'accept'|'manual'|'restore';paragraphs:PrepParagraph[]}[];
  chat:{role:'user'|'ai';text:string;at:string;mode?:string}[];}
 export interface PrepSummary{total:number;unanswered:number;draft:number;discussing:number;final:number;bbChanged:boolean;}
-export interface PrepView{found:string|null;bbChanged:boolean;summary:PrepSummary;finding:PrepRunning|null;questions:PrepQuestion[];}
+export interface PrepView{/** The course description the questions are found in (saved text and description files). */courseInfo:string;found:string|null;bbChanged:boolean;summary:PrepSummary;finding:PrepRunning|null;questions:PrepQuestion[];}
 export type PrepDiscussMode='revise'|'concise'|'chinese'|'on-topic'|'hints';
 export interface PrepJobStart{id:string;transport:'api'|'chatgpt'|'acp';}
 
