@@ -17,6 +17,8 @@ test('Google sign-in link survives settings page switches, buttons wait for the 
  try{
   const base=await until(()=>log.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]);const post=async(url,b)=>{const r=await fetch(base+url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});assert(r.ok,await r.clone().text());return r.json();};
   await post('/api/settings',{modelProfiles:[{id:'login-test',provider:'antigravity-acp',name:'Google 登录',model:'',acpEntry:'standalone',acpExecutable:exe}],modelRoutes:{}});
+  // A Claude Agent ACP program is present (as when it ships beside the app on Windows): its sign-in waits too.
+  await post('/api/settings/editor',{section:'acp-paths',acpPaths:{claude:'C:\\Claude\\claude-agent-acp.exe'}});
   ui=await launchRenderer(base,{});await openApp(ui,'/settings');
   await waitText(ui,'Antigravity 账号','main');
   // The quiet check on opening cannot reach the model list here; that is not reported as signed out.
