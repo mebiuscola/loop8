@@ -40,6 +40,34 @@
 | GET | `/api/courses/:id/delete-plan` | `{id, name, weeks, deletable}`：删除前的影响 |
 | POST | `/api/courses/:id/delete` | 体：`{confirm:true}`。只删除没有周的课程，不删除任何一周的资料 |
 
+## 0b. 概念索引（跨周、跨课程关联，2026-12-06，卡 011）
+
+条目存在 `data/concepts.json`（`{schema:1, entries, relations, manualHits, hidden, dismissedTerms}`，文件不存在时为空）。条目类型 `type`：`person` 人物 / `concept` 概念 / `text` 文本 / `theme` 主题。`origin`：`term`（由术语表自动建）/ `manual`。
+
+**出现处**不存盘，每次按当前原文找：条目名称或别名在课件原文（`kind:"ppt"`，带 `page`）、参考文献原文（`kind:"reading"`，带 `pageIndex`、`printedPage`）、课堂讲稿（`kind:"session"`，带 `sessionId`、`session`、`atMs`、`endMs`、`speaker`：`Lecturer` / `Student` / `Unclear speaker`）里逐字出现。AI 导读、Deep Dive、译文、图片说明不算。中日韩文字按子串匹配，其他按词边界、不区分大小写；人物和文本的名称含大写字母时区分大小写。主题不自动匹配。同一页或同一段算一处，带 `count`、`matched`、`excerpt`。每处出现都带所在周：`projectId`、`weekName`、`courseId`、`course`、`week`。
+
+**归到条目**（`manual`）：用户选的一段原文，按原话找回，`status`：`found`（原处）/ `moved`（原文重新解析后在别处找到，位置字段为新位置）/ `lost`（`reason`："原文已变化"或"这一周已删除"，`anchor.quote` 保留原话）/ `unavailable`（这一周暂时读不到）。
+
+正在删除或正在提交材料结果的周暂时跳过，列在 `skippedWeeks:[{projectId, name, reason}]`。错误：条目、周、课程不存在时 `404`，其余 `400`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/concepts` | `{entries, relations, skippedWeeks}`。每个条目带 `hits`（出现处数）、`weeks`、`courses`、`crossCourse`，按周数从多到少排。读取时先按术语表补建条目：课件整课检查和参考文献术语表（只用已核对、与原件一致的）里**在 2 周以上出现**的术语，若还不是任何条目的名称或别名、也没被用户删过，就建为 `concept` 条目 |
+| POST | `/api/concepts` | 新建。体：`{type, name, aliases?, chinese?, note?}`（名称、别名 1–120 字符不换行，别名最多 30 个；`note` 最多 5000 字符）。名称和别名（不区分大小写）只能属于一个条目。返回带统计的条目 |
+| GET | `/api/concepts/:id` | `{entry, hits, hidden, manual, relations, mergedFrom, skippedWeeks}`。`hits` 是自动找到且没隐藏的出现处（每处有 `key`），`hidden` 是已隐藏的；`relations` 每条带 `direction`（`out`/`in`）和 `other` |
+| POST | `/api/concepts/:id/update` | 体：`type`、`name`、`aliases`、`chinese`、`note` 中要改的字段 |
+| POST | `/api/concepts/:id/merge` | 体：`{from}`。把条目 `from` 并入本条目：名称和别名成为本条目的别名，关系、归到条目的位置、隐藏记录都转过来 |
+| POST | `/api/concepts/:id/split` | 体：`{from}`。拆回之前并入的条目。返回 `{restored}` |
+| POST | `/api/concepts/:id/hide` | 体：`{hit, hidden}`。`hit` 为出现处的 `key`；`hidden:false` 恢复 |
+| POST | `/api/concepts/:id/hits` | 把一段原文归到条目。体：`{projectId, anchor:{kind, sourceId, quote, page?, pageIndex?, atMs?}}`（讲稿的 `sourceId` 是课堂 id）。原话必须在这份材料的当前原文里找得到，否则 `400` |
+| POST | `/api/concepts/:id/hits/:hitId/delete` | 体：`{confirm:true}` |
+| GET | `/api/concepts/:id/delete-plan` | `{id, name, relations, manualHits, mergedFrom, keeps}` |
+| POST | `/api/concepts/:id/delete` | 体：`{confirm:true}`。一并删除它的关系和归到条目的位置；之后不会再由术语表自动建回 |
+| POST | `/api/concepts/relations` | 体：`{from, to, kind, note?}`。`kind`：`related` 相关 / `author` 提出者或作者 / `contrast` 对照或反驳 / `influence` 影响或继承 / `theme` 属于主题 |
+| POST | `/api/concepts/relations/:id/delete` | 体：`{confirm:true}` |
+| GET | `/api/concepts/week/:projectId` | 本周页"和以前的联系"：`{projectId, entries:[{entry, here, elsewhere:[{projectId, weekName, courseId, course, week, count}]}]}`，只列本周出现、别的周也出现的条目 |
+| GET | `/api/concepts/course/:courseId` | 课程页"本课程的核心概念"：`{course, weeks:[{id, name, week}], rows:[{entry, cells:{周 id: 出现处数}}]}`，只列在本课程 2 周以上出现的条目 |
+
 ## 1. 每周课程（项目）
 
 | 方法 | 路径 | 说明 |
@@ -244,8 +272,10 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | POST | `/api/settings/test` | 测试 MinerU、视觉模型等。体：`{kind, settings?, task?}` |
 | GET | `/api/settings/test/:jobId` | 测试结果 |
 | POST | `/api/settings/test/:jobId/cancel` | 停止测试 |
-| POST | `/api/settings/acp-logout` | 体：`{profileId, confirm:true}` |
+| POST | `/api/settings/acp-logout` | 体：`{profileId, confirm:true}`（Antigravity 或 Claude 的模型连接） |
 | POST | `/api/acp/connect` | 体：`{action, profileId, settings?}`，action ∈ `inspect/login/text/vision` |
+
+**Claude 订阅（2026-12-06，卡 012）：** 模型连接的 `provider` 多了 `claude-acp`：通过用户电脑上的 Claude Agent ACP 程序（`claude-agent-acp.exe`，同目录要有同一压缩包里的 `claude.exe`）使用用户自己登录的 Claude Code 订阅。字段同 Antigravity：`acpEntry` 固定为 `claude`，`acpExecutable` 是 `claude-agent-acp.exe` 的绝对路径，`acpThinking` 是思考强度；随包自带时（项目文件夹的 `claude-agent-acp\claude-agent-acp.exe` 与同目录 `claude.exe` 都在），`/api/settings/editor` 返回其绝对路径 `claudeBundled`（否则为空字符串），设置页默认使用它。程序路径保存在 `acpPaths.claude`（`model` 分区的 `acpPaths:{claude:…}`；还没有 Claude 模型时用 `acp-paths` 分区：`{section:'acp-paths', acpPaths:{claude:…}}`）。`model-test` 的 `login` 对 Claude 是打开 Claude Code 自己的登录窗口（`claude-agent-acp.exe --cli auth login --claudeai`），等它结束；本应用不经手账号和令牌。`inspect`、`text/json/vision`、`acp-logout`、`/api/acp/connect` 与 Antigravity 相同。Claude 与 Antigravity 各按 `acpConcurrency` 限制同时请求数，各有自己的排队、连接和额度暂停；登录、读取模型列表、退出登录要等两者都空闲。
 | GET | `/api/chatgpt/status` | ChatGPT 订阅登录状态与用量 |
 | POST | `/api/chatgpt/login` | 体：`{reconsent?}` |
 | POST | `/api/chatgpt/disconnect` | 断开 |
