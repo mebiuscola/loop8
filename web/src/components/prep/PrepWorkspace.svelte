@@ -26,13 +26,18 @@
 
  const questions=$derived(view?.questions??[]);
  const groups=$derived(view?.groups??[]);
- // The list shows each premise with its questions, then the questions without one.
- type Section={group:PrepGroup|null;questions:PrepQuestion[]};
+ // The list follows the course description: each premise with its questions and the questions
+ // without one, in the order they appear there (same rule as prepSections in lib/prep-questions.mjs).
+ type Section={key:string;group:PrepGroup|null;questions:PrepQuestion[]};
  const sections=$derived.by(()=>{
   const ids=new Set(groups.map(g=>g.id));
-  const out:Section[]=groups.map(g=>({group:g,questions:questions.filter(q=>q.groupId===g.id)}));
-  const loose=questions.filter(q=>!q.groupId||!ids.has(q.groupId));
-  if(loose.length)out.push({group:null,questions:loose});
+  const items=[...groups.map((g,i)=>({group:g as PrepGroup|null,qs:questions.filter(q=>q.groupId===g.id),at:g.position,i})),
+   ...questions.filter(q=>!q.groupId||!ids.has(q.groupId)).map((q,i)=>({group:null as PrepGroup|null,qs:[q],at:q.position,i:1000+i}))];
+  let last=-1;const at=new Map<object,number>();
+  for(const it of [...items].sort((a,b)=>a.i-b.i)){if(it.at===null)at.set(it,last+0.5);else{at.set(it,it.at);last=it.at;}}
+  items.sort((a,b)=>at.get(a)!-at.get(b)!||a.i-b.i);
+  const out:Section[]=[];
+  for(const it of items){const prev=out.at(-1);if(!it.group&&prev&&!prev.group)prev.questions.push(...it.qs);else out.push({key:it.group?.id??'loose-'+it.qs[0].id,group:it.group,questions:[...it.qs]});}
   return out;
  });
  const groupOf=(q:PrepQuestion)=>q.groupId?groups.find(g=>g.id===q.groupId)??null:null;
@@ -308,7 +313,7 @@
    <p class="note warn" role="status">课程说明已变化 · 可重新找题（已有的答案会保留）</p>
   {/if}
   {#if loadError}<p class="note"><ErrorNote text={loadError}/></p>{/if}
-  {#each sections as section (section.group?.id??'loose')}
+  {#each sections as section (section.key)}
    {@const g=section.group}
    <section class="group" aria-label={g?'题组':'其他问题'}>
     {#if g}
@@ -328,6 +333,7 @@
        </div>
       </div>
       <p class="premise">{g.premise}</p>
+      {#if g.notes.length}<ul class="notes">{#each g.notes as n,ni (ni)}<li>{n}</li>{/each}</ul>{/if}
       {#if g.readings.length}
        <ul class="readings">
         {#each g.readings as r,ri (ri)}
@@ -392,6 +398,7 @@
     <div class="premise-head" aria-label="这道题的前提">
      <span class="tag">前提</span>
      <p class="premise">{g.premise}</p>
+     {#if g.notes.length}<ul class="notes">{#each g.notes as n,ni (ni)}<li>{n}</li>{/each}</ul>{/if}
      {#if g.readings.length}
       <ul class="readings">
        {#each g.readings as r,ri (ri)}
@@ -412,6 +419,7 @@
      {:else}
       <h2>{#if q.number}<span class="qnum">{q.number}.</span> {/if}{q.text}</h2>
      {/if}
+     {#if q.notes.length}<ul class="notes" aria-label="这道题的说明">{#each q.notes as n,ni (ni)}<li>{n}</li>{/each}</ul>{/if}
      <div class="qmeta">
       <span class="state {q.status}">{statusLabel[q.status]}</span>
       {#each questionFlags(q) as flag (flag)}<span class="flag">{flag}</span>{/each}
@@ -732,6 +740,9 @@
  .loose{font-size:var(--text-sm);color:var(--fg-muted);margin:var(--space-3) var(--space-3) 0;}
  .premise-head{margin:0 0 var(--space-3);padding:var(--space-2) var(--space-3);border-left:3px solid var(--kind-original);background:var(--bg-surface);display:flex;flex-direction:column;gap:var(--space-1);}
  .premise-head .premise{font-size:var(--text-md);}
+ .notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs);color:var(--fg-muted);font-family:var(--font-reading);}
+ .notes li::before{content:'说明 · ';color:var(--kind-original);font-family:var(--font-ui);}
+ .premise-head .notes{font-size:var(--text-sm);}
  .qnum{color:var(--fg-muted);margin-right:.3em;}
  .pick{border:0;padding:0;margin:var(--space-2) 0;display:flex;flex-direction:column;gap:var(--space-1);}
  .pick legend{font-size:var(--text-sm);color:var(--fg-muted);margin-bottom:var(--space-1);}
