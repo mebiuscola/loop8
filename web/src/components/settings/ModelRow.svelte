@@ -10,6 +10,7 @@
  async function check(kind:'text'|'json'|'vision'){
   const p=$state.snapshot(profile) as ModelProfile;
   if(p.provider==='antigravity-acp'){p.acpEntry=model.acpEntry;p.acpExecutable=model.acpExecutable;}
+  if(p.provider==='claude-acp'){p.acpEntry='claude';p.acpExecutable=model.claudeExecutable;}
   try{await test.run(()=>api.modelTest(kind,p));}catch{/* shown below */}
  }
  let confirming=$state(false);

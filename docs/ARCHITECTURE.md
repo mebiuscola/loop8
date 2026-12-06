@@ -103,6 +103,7 @@
 - 工具：智能体可用的工具由 `skills/agent_tools.md` 规定；工具调用累计超过 120 秒会停止，并以不用工具的方式重新请求一次。
 - 读取模型列表（inspect）只切换会话设置，不发请求、不耗额度；但会启动 Antigravity，属于调用外部服务。
 - 完整请求日志（设置 → 高级）在 `data/diagnostics/acp/`，只能统计时间、数量、结构。
+- **Claude 订阅（2026-12-06，卡 012）** 走同一套 ACP 代码：`provider:'claude-acp'`、`acpEntry:'claude'`，启动用户下载的 `claude-agent-acp.exe`（Zed / ACP 官方组织发布的适配器，内部运行同目录的 `claude.exe`，即用户自己登录的 Claude Code）。和 Antigravity 的不同：没有 ACP 内的登录，登录是打开 Claude Code 自己的登录窗口；启动时去掉会改用 API 密钥或云服务计费的环境变量（`ANTHROPIC_API_KEY` 等）；会话只开放网页搜索和读取网页两个工具（`session/new` 的 `_meta.claudeCode.options.tools`），其余工具请求一律拒绝；订阅额度用完时适配器返回 `errorKind:'rate_limit'`，按 `quota_exhausted` 暂停 Claude（不影响 Antigravity）。`isAcpProvider()`（`lib/acp-client.mjs`）判断两者，凡是原来写死 `antigravity-acp` 的地方都改用它。
 
 ## 6. 疑点与提示（`lib/doubts.mjs`）
 

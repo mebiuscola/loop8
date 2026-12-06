@@ -15,8 +15,8 @@
 
 <section class="card">
  <header>
-  <h2>Antigravity 完整日志</h2>
-  <p>{enabled?'已开启：':'已关闭：'}每次 Antigravity 请求的完整过程（发送的内容、思考、工具调用与结果、回复、耗时）各存一个文件，用于排查问题。日志含课程内容，只存在本机 <code>data/diagnostics/acp/</code>，不会上传。</p>
+  <h2>Antigravity / Claude 完整日志</h2>
+  <p>{enabled?'已开启：':'已关闭：'}每次 Antigravity / Claude 请求的完整过程（发送的内容、思考、工具调用与结果、回复、耗时）各存一个文件，用于排查问题。日志含课程内容，只存在本机 <code>data/diagnostics/acp/</code>，不会上传。</p>
  </header>
  {#if error}<p class="error">{error}</p>{/if}
  <div class="row"><span>{files.length} 个文件 · 共 {size(total)}</span>

@@ -43,14 +43,14 @@
   {key:'libreOfficePath',label:'LibreOffice 程序路径',type:'text',placeholder:'留空自动查找'},
  ];
  const advancedFields:Field[]=[
-  {key:'acpConcurrency',label:'Antigravity 同时请求数',type:'select',choices:[[1,'1'],[2,'2']],hint:'要超过 2，需先有 Google 官方说明。'},
+  {key:'acpConcurrency',label:'Antigravity 同时请求数',type:'select',choices:[[1,'1'],[2,'2']],hint:'要超过 2，需先有 Google 官方说明。Claude 订阅也使用这个数。'},
   {key:'chatgptConcurrency',label:'ChatGPT 同时请求数',type:'select',choices:[[1,'1'],[2,'2']],hint:'要超过 2，需先有 OpenAI 官方说明。'},
   {key:'contextConcurrency',label:'材料背景整理并发数',type:'number',min:1,max:8},
   {key:'parseConcurrency',label:'材料解析并发数',type:'number',min:1,max:4},
   {key:'chunkChars',label:'分段字符数',type:'number',min:1500,max:15000},
   {key:'structuredOutput',label:'使用结构化 JSON 输出（模型不支持时取消）',type:'checkbox'},
   {key:'compactPptImages',label:'压缩课件图片后再发送给模型',type:'checkbox'},
-  {key:'acpTrace',label:'保存 Antigravity 完整过程（排查问题用；含课程内容，只存在本机）',type:'checkbox'},
+  {key:'acpTrace',label:'保存 Antigravity / Claude 完整过程（排查问题用；含课程内容，只存在本机）',type:'checkbox'},
  ];
  const mineruTest=new JobRun();
  async function testMineru(kind:'mineru-connection'|'mineru'){
@@ -83,6 +83,7 @@
     {#if section==='services'}
      <div class="cards">
       <AccountCard kind="acp" {model}/>
+      <AccountCard kind="claude" {model}/>
       <AccountCard kind="chatgpt" {model}/>
       <ApiCard {model}/>
       <section class="card">

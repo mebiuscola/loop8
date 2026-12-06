@@ -214,8 +214,10 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | POST | `/api/settings/test` | 测试 MinerU、视觉模型等。体：`{kind, settings?, task?}` |
 | GET | `/api/settings/test/:jobId` | 测试结果 |
 | POST | `/api/settings/test/:jobId/cancel` | 停止测试 |
-| POST | `/api/settings/acp-logout` | 体：`{profileId, confirm:true}` |
+| POST | `/api/settings/acp-logout` | 体：`{profileId, confirm:true}`（Antigravity 或 Claude 的模型连接） |
 | POST | `/api/acp/connect` | 体：`{action, profileId, settings?}`，action ∈ `inspect/login/text/vision` |
+
+**Claude 订阅（2026-12-06，卡 012）：** 模型连接的 `provider` 多了 `claude-acp`：通过用户电脑上的 Claude Agent ACP 程序（`claude-agent-acp.exe`，同目录要有同一压缩包里的 `claude.exe`）使用用户自己登录的 Claude Code 订阅。字段同 Antigravity：`acpEntry` 固定为 `claude`，`acpExecutable` 是 `claude-agent-acp.exe` 的绝对路径，`acpThinking` 是思考强度；程序路径保存在 `acpPaths.claude`（`model` 分区的 `acpPaths:{claude:…}`）。`model-test` 的 `login` 对 Claude 是打开 Claude Code 自己的登录窗口（`claude-agent-acp.exe --cli auth login --claudeai`），等它结束；本应用不经手账号和令牌。`inspect`、`text/json/vision`、`acp-logout`、`/api/acp/connect` 与 Antigravity 相同。Claude 与 Antigravity 共用 `acpConcurrency` 上限，但各有自己的排队和额度暂停。
 | GET | `/api/chatgpt/status` | ChatGPT 订阅登录状态与用量 |
 | POST | `/api/chatgpt/login` | 体：`{reconsent?}` |
 | POST | `/api/chatgpt/disconnect` | 断开 |

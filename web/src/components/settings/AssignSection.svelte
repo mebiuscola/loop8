@@ -1,6 +1,6 @@
 <script lang="ts">
  import ModelPicker from './ModelPicker.svelte';
- import {TASKS,FOLLOWS,THINKING_DEFAULT,type SettingsModel} from '../../lib/settings.svelte';
+ import {TASKS,FOLLOWS,THINKING_DEFAULT,isAcpKind,type SettingsModel} from '../../lib/settings.svelte';
  let {model}:{model:SettingsModel}=$props();
  const groups=$derived(model.options());
  const empty=$derived(!groups.some(g=>g.items.length));
@@ -14,9 +14,9 @@
   const value=model.assign.modelThinking[task]||'';
   // A level saved for another model stays visible, marked, until it is changed.
   const items=value&&!choices.some(([v])=>v===value)?[...choices,[value,model.thinkingName(value,kind)+'（此模型不支持）'] as [string,string]]:choices;
-  // Antigravity: before the model list is read the levels are unknown; some models offer none.
-  const unread=kind==='acp'&&model.acpLevels(model.parts(route).model)===null;
-  return {kind,items,first,value,waiting:kind==='acp'&&!items.length,unread};
+  // Antigravity and Claude: before the model list is read the levels are unknown; some models offer none.
+  const unread=isAcpKind(kind)&&model.levelsOf(kind,model.parts(route).model)===null;
+  return {kind,items,first,value,waiting:isAcpKind(kind)&&!items.length,unread};
  }
 </script>
 
@@ -32,7 +32,7 @@
 {/snippet}
 
 {#if empty}
- <p class="notice">还没有可用的模型。先到"服务与账号"登录 Antigravity 或 ChatGPT，或添加一个 API 连接。</p>
+ <p class="notice">还没有可用的模型。先到"服务与账号"登录 Antigravity、Claude 或 ChatGPT，或添加一个 API 连接。</p>
 {/if}
 
 <div class="default">
@@ -59,7 +59,7 @@
  <label class="check"><input type="checkbox" bind:checked={model.assign.fallbackEnabled}/>主模型失败时改用备用模型重试</label>
  <div class="fallback-pick"><ModelPicker id="fallback-model" label="备用模型" value={model.pickerValue(model.assign.fallbackProfileId)} {groups} first={['','未选择']} onpick={v=>model.assign.fallbackProfileId=v}/></div>
 </div>
-<p class="hint">选择 Antigravity 或 ChatGPT 的模型后保存，会自动为它建立连接。每项功能可在模型旁单独选择思考强度：Antigravity 用账号提供的级别（刷新可用模型后出现），ChatGPT 用该模型列出的级别，API 连接按 OpenAI 兼容的 reasoning_effort 发送低/中/高（模型不支持时接口会报错，可改回"模型默认"）。没有单独选择的功能跟随默认模型或所跟随功能的设置。"整课检查""参考文献翻译"不需要深度推理，可选较低的思考强度以加快速度。</p>
+<p class="hint">选择 Antigravity、Claude 或 ChatGPT 的模型后保存，会自动为它建立连接。每项功能可在模型旁单独选择思考强度：Antigravity 和 Claude 用账号提供的级别（刷新可用模型后出现），ChatGPT 用该模型列出的级别，API 连接按 OpenAI 兼容的 reasoning_effort 发送低/中/高（模型不支持时接口会报错，可改回"模型默认"）。没有单独选择的功能跟随默认模型或所跟随功能的设置。"整课检查""参考文献翻译"不需要深度推理，可选较低的思考强度以加快速度。</p>
 
 <style>
  .notice{padding:var(--space-3);border-radius:var(--radius-sm);background:var(--status-stopped-bg);color:var(--status-stopped-fg);font-size:var(--text-sm);}

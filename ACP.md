@@ -15,6 +15,22 @@
 
 打开 Ask 提问即可。官方运行时若需要重新登录，会启动原生授权流程，并在状态区提示。回复以文字流显示；本次任务的工具权限通过官方 ACP 回调自动选择 allow_once，不持久授予 allow_always。可以随时点击“停止”。期间可以切换课程和阅读资料，回答写回原来的问答范围。
 
+## Claude 订阅（通过 Claude Code，2026-12-06）
+
+用你自己的 Claude 订阅（Pro / Max）驱动 loop8，不需要 API 密钥。走的是同一套 ACP 通道：loop8 启动 Claude Agent ACP 适配器，适配器运行你电脑上的 Claude Code，用的是 Claude Code 自己的登录。
+
+1. 从 [Claude Agent ACP 的发布页](https://github.com/agentclientprotocol/claude-agent-acp/releases) 下载 Windows x64 压缩包，完整解压到一个文件夹。里面有 `claude-agent-acp.exe` 和 `claude.exe`，两个要放在一起，不要改名。
+2. 设置 → 服务与账号 → "Claude 订阅"，填 `claude-agent-acp.exe` 的完整路径。
+3. 点"登录并读取模型"。会弹出 Claude Code 的登录窗口并打开浏览器，用你的 Claude 账号登录（已经登录过 Claude Code 时可能直接完成）。登录由 Claude Code 处理，本应用不读取账号或令牌。
+4. 在"模型分配"里给功能选 Claude 的模型（例如 Sonnet、Opus），可选思考强度，保存。
+
+须知：
+
+- 用量与你在 claude.ai、Claude Code 里的用量共用订阅额度（5 小时周期和每周上限）。额度用完时 loop8 只暂停 Claude 的请求，已完成的部分保存；额度恢复后再开始或继续。
+- 启动时去掉 `ANTHROPIC_API_KEY` 等会改用 API 计费的环境变量，确保走订阅。
+- Claude 的会话只开放网页搜索和读取网页（用于识别图片）；读写文件、终端等其他工具一律拒绝。
+- Anthropic 的条款允许用户用未修改的 Claude Code 登录自己的订阅，订阅额度按"普通个人使用"设计；loop8 只在你的电脑上、为你自己使用，不经手登录凭据。条款与额度仍由 Anthropic 决定，大批量后台任务可能很快用完额度。
+
 ## 当前边界
 
 - **点击一次启动整次任务。** PPT、文献翻译、讲稿和 Deep Dive 自动推进后续 ACP 请求，不再额外要求“确认并开始”或逐次“继续”。本次工具请求自动选择官方提供的 allow_once；没有该选项时取消该工具操作，不扩大为永久权限。仍可在任务面板停止，已完成页面和段落保留。
