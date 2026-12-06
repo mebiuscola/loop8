@@ -37,7 +37,7 @@
  const anchor=(atMs:number,side?:NoteSide):NoteAnchor=>({type:'session',sessionId,srtId:data.srtId,atMs,...(side?{side}:{})});
  const anchorText=(atMs:number,side:NoteSide)=>JSON.stringify(anchor(atMs,side));
  /** A note at the moment the recording is at now (subtitle time). */
- function noteNow(){if(!player)return;notes.editing={anchor:anchor(Math.max(0,Math.round((player.currentTime-offset)*1000)))};}
+ function noteNow(){if(!player)return;notes.request({anchor:anchor(Math.max(0,Math.round((player.currentTime-offset)*1000)))});}
 
  let scroller:HTMLElement;
  let player=$state<HTMLAudioElement>();

@@ -5,7 +5,7 @@
  import {notes} from '../../lib/notes.svelte';
  let {text,marks=[]}:{text:string;marks?:Placed[]}=$props();
  const parts=$derived(segments(text,marks));
- const open=(p:Placed)=>{notes.editing={anchor:p.note.anchor,note:p.note};};
+ const open=(p:Placed)=>{notes.request({anchor:p.note.anchor,note:p.note});};
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->{#each parts as part, i (i)}{#if part.mark}{@const m=part.mark}<mark class="note-mark {m.note.color}" class:annotated={!!m.note.text} data-note-id={m.note.id} role="button" tabindex="0" title={m.note.text?'我的批注：'+m.note.text:'我的划线 · 点击可加批注或删除'} onclick={()=>open(m)} onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(m);}}}>{part.text}</mark>{:else}{part.text}{/if}{/each}

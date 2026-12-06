@@ -17,7 +17,7 @@
     {#if onplay}<button type="button" class="time" onclick={()=>onplay(a.atMs)} title="从这里播放">▶ {clock(a.atMs)}</button>{:else}<span class="time">{clock(a.atMs)}</span>{/if}
    {/if}
    {#if p.status==='moved'}<span class="moved" title="原文重新解析、翻译或讲稿重新生成后，按笔记划下的原话找到了这里">原文有变化，已移到这里</span>{/if}
-   <button type="button" class="edit" onclick={()=>notes.editing={anchor:a,note:p.note}}>编辑</button>
+   <button type="button" class="edit" onclick={()=>notes.request({anchor:a,note:p.note})}>编辑</button>
   </div>
   {#if 'quote' in a&&a.quote&&p.start<0}<blockquote>{short(a.quote)}</blockquote>{/if}
   {#if p.note.text}<p class="text">{p.note.text}</p>{:else}<p class="bare">（只有划线）</p>{/if}

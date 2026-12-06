@@ -20,7 +20,7 @@
   catch(e){error=e instanceof ApiError?e.message:String(e);}
   finally{busy=false;}
  }
- function annotate(){if(!mark)return;notes.editing={anchor:mark.anchor};getSelection()?.removeAllRanges();mark=null;}
+ function annotate(){if(!mark)return;notes.request({anchor:mark.anchor});getSelection()?.removeAllRanges();mark=null;}
  const place=$derived.by(()=>{
   if(!mark)return '';
   const r=mark.rect,top=r.top>56?r.top-40:r.bottom+8,left=Math.min(innerWidth-170,Math.max(8,r.left+r.width/2-80));

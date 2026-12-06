@@ -11,12 +11,27 @@ class NotesStore{
  loaded=$state(false);
  error=$state('');
  editing=$state<Editing|null>(null);
+ /** Another place the user picked while the open note has unsaved words: the editor asks first. */
+ pending=$state<Editing|null>(null);
+ /** Set by the editor: the open note has words or a colour that are not saved yet. */
+ dirty=$state(false);
  private loading=0;
+
+ /** Opens the editor at a place. An empty or unchanged note switches at once; unsaved words ask first. */
+ request(e:Editing){
+  if(this.editing&&editingKey(this.editing)===editingKey(e)){this.pending=null;return;}
+  if(this.editing&&this.dirty){this.pending=e;return;}
+  this.pending=null;this.dirty=false;this.editing=e;
+ }
+ /** Closes the editor (any draft stays in this browser). */
+ close(){this.editing=null;this.pending=null;this.dirty=false;}
+ /** Goes on to the place the user picked, after the unsaved note was saved or dropped. */
+ proceed(){const next=this.pending;this.pending=null;this.dirty=false;this.editing=next;}
 
  /** Loads the notes of a week (or clears them when no week is open). */
  open(projectId:string|null){
   if(projectId===this.projectId)return;
-  this.projectId=projectId;this.list=[];this.loaded=false;this.error='';this.editing=null;
+  this.projectId=projectId;this.list=[];this.loaded=false;this.error='';this.editing=null;this.pending=null;this.dirty=false;
   if(projectId)void this.reload();
  }
  async reload(){
@@ -45,6 +60,23 @@ class NotesStore{
  forSession(sessionId:string){return this.list.filter(n=>n.anchor.type==='session'&&n.anchor.sessionId===sessionId);}
 }
 export const notes=new NotesStore();
+
+/** Which note an editor shows: an existing note by id, a new one by its place. */
+export function editingKey(e:Editing){return e.note?'note:'+e.note.id:'new:'+JSON.stringify(e.anchor);}
+
+// Unsaved words are kept in this browser only (never sent anywhere) until saved, dropped or deleted.
+const DRAFTS='classroom.next.noteDrafts',MAX_DRAFTS=50;
+export type Draft={text:string;color:NoteColor;at:number};
+function readDrafts():Record<string,Draft>{try{const v=JSON.parse(localStorage.getItem(DRAFTS)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}}
+function writeDrafts(all:Record<string,Draft>){
+ const keep=Object.entries(all).sort((a,b)=>b[1].at-a[1].at).slice(0,MAX_DRAFTS);
+ try{keep.length?localStorage.setItem(DRAFTS,JSON.stringify(Object.fromEntries(keep))):localStorage.removeItem(DRAFTS);}catch{}
+}
+export const drafts={
+ get(projectId:string,e:Editing):Draft|null{const d=readDrafts()[projectId+'|'+editingKey(e)];return d&&typeof d.text==='string'?d:null;},
+ set(projectId:string,e:Editing,text:string,color:NoteColor){const all=readDrafts();all[projectId+'|'+editingKey(e)]={text,color,at:Date.now()};writeDrafts(all);},
+ clear(projectId:string,e:Editing){const all=readDrafts(),k=projectId+'|'+editingKey(e);if(k in all){delete all[k];writeDrafts(all);}},
+};
 
 /** Reads the anchor a paragraph offers (data-note-anchor) — the place without the marked words. */
 export function anchorOf(el:Element|null):NoteAnchor|null{

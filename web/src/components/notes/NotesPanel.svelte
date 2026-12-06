@@ -44,7 +44,7 @@
   if(a.type==='source'){const f=project.files.find(f=>f.id===a.sourceId);if(f?.role==='ppt')return courseHref(project.id,'read','ppt/'+enc(f.id)+'/p/1');if(f?.role==='reading')return courseHref(project.id,'read','ref/'+enc(f.id)+'/p/1');}
   return null;
  }
- function open(n:Note){const href=hrefOf(n);if(href)router.go(href);else notes.editing={anchor:n.anchor,note:n};}
+ function open(n:Note){const href=hrefOf(n);if(href)router.go(href);else notes.request({anchor:n.anchor,note:n});}
  const short=(s:string,max=120)=>s.length>max?s.slice(0,max)+'…':s;
 </script>
 
@@ -59,7 +59,7 @@
     <option value="all">全部</option><option value="note">只看批注</option><option value="highlight">只看划线</option>
    </select>
   </label>
-  <button class="btn btn-quiet" type="button" onclick={()=>notes.editing={anchor:{type:'week'}}}>写本周笔记</button>
+  <button class="btn btn-quiet" type="button" onclick={()=>notes.request({anchor:{type:'week'}})}>写本周笔记</button>
   <a class="btn btn-quiet" href={api.notesExportUrl(project.id)} download>导出</a>
  </div>
  {#if notes.error}<p class="error"><ErrorNote text={notes.error}/></p>{/if}
@@ -74,7 +74,7 @@
        {#if 'quote' in n.anchor&&n.anchor.quote}<span class="quote">{short(n.anchor.quote)}</span>{/if}
        {#if n.text}<span class="text">{short(n.text,240)}</span>{/if}
       </button>
-      <button type="button" class="edit" onclick={()=>notes.editing={anchor:n.anchor,note:n}}>编辑</button>
+      <button type="button" class="edit" onclick={()=>notes.request({anchor:n.anchor,note:n})}>编辑</button>
      </li>
     {/each}
    </ul>

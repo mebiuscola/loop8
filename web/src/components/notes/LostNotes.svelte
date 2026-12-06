@@ -13,7 +13,7 @@
    <div class="item">
     {#if 'quote' in n.anchor&&n.anchor.quote}<blockquote>{n.anchor.quote}</blockquote>{/if}
     {#if n.text}<p>{n.text}</p>{/if}
-    <button type="button" class="btn btn-quiet" onclick={()=>notes.editing={anchor:n.anchor,note:n}}>查看或删除</button>
+    <button type="button" class="btn btn-quiet" onclick={()=>notes.request({anchor:n.anchor,note:n})}>查看或删除</button>
    </div>
   {/each}
  </details>

@@ -5,7 +5,7 @@
  let {anchor}:{anchor:NoteAnchor}=$props();
 </script>
 
-<button type="button" class="add-note" aria-label="给这段加笔记" title="给这段加笔记（也可以选中文字划线或批注）" onclick={()=>notes.editing={anchor}}>＋笔记</button>
+<button type="button" class="add-note" aria-label="给这段加笔记" title="给这段加笔记（也可以选中文字划线或批注）" onclick={()=>notes.request({anchor})}>＋笔记</button>
 
 <style>
  .add-note{position:absolute;top:0;right:0;height:22px;padding:0 var(--space-2);border:1px solid var(--note-card-line);border-radius:999px;background:var(--note-card-bg);color:var(--kind-mine);font-size:var(--text-xs);opacity:0;transition:opacity .15s;cursor:pointer;}
