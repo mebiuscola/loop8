@@ -19,7 +19,7 @@ test('a quote is found by its words and the text around it',()=>{
  const text='the scale of reading; the scale of form; the scale of reading again';
  assert.deepEqual(findQuote(text,{quote:'the scale of reading'}),{start:0,end:20});
  // The same words twice: the words around the mark decide which one.
- assert.deepEqual(findQuote(text,{quote:'the scale of reading',prefix:'form; ',suffix:' again'}),{start:40,end:60});
+ assert.deepEqual(findQuote(text,{quote:'the scale of reading',prefix:'form; ',suffix:' again'}),{start:41,end:61});
  assert.equal(findQuote(text,{quote:'not in the text'}),null);
 });
 
