@@ -3,9 +3,23 @@
  import Modal from '../Modal.svelte';
  import {api,type ReferenceReader,type ReferenceParagraph} from '../../lib/api';
  import {openPdf,drawPage,type PdfDoc} from '../../lib/pdf';
+ import NoteText from '../notes/NoteText.svelte';
+ import NoteCards from '../notes/NoteCards.svelte';
+ import LostNotes from '../notes/LostNotes.svelte';
+ import AddNote from '../notes/AddNote.svelte';
+ import {placeNotes,marksFor,type NoteAnchor,type NoteSide} from '../../lib/notes';
+ import {notes} from '../../lib/notes.svelte';
 
  let {projectId,reader,columns,jump,onpage,onpages,canRepair,repairLocked,onrepair}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};onpage:(n:number)=>void;onpages:(n:number)=>void;canRepair:boolean;repairLocked:boolean;onrepair:(index:number,restore:boolean)=>void}=$props();
  let confirmPage=$state<number|null>(null);
+
+ // 我的笔记 on this reference, found again by their words in the current paragraphs.
+ const mine=$derived(placeNotes(
+  notes.forSource(reader.sourceId).filter(n=>n.anchor.type==='reading'),
+  reader.paragraphs.flatMap(para=>[{para:para.key,side:'original' as const,text:para.english},{para:para.key,side:'translation' as const,text:para.chinese||''}]),
+  n=>n.anchor.type==='reading'?n.anchor.key:null));
+ const anchor=(para:ReferenceParagraph,side?:NoteSide):NoteAnchor=>({type:'reading',sourceId:reader.sourceId,key:para.key,pageIndex:para.pageIndex??null,side:side||'original'});
+ const anchorText=(para:ReferenceParagraph,side:NoteSide)=>JSON.stringify(anchor(para,side));
 
  let scroller:HTMLElement;
  let doc=$state<PdfDoc|null>(null),pdfError=$state('');
@@ -89,6 +103,7 @@
  {#if pdfError}<p class="warn">{pdfError}</p>{/if}
  {#if !reader.pdf&&columns.original}<p class="warn">这份参考文献没有可显示的原始 PDF，只显示文字。</p>{/if}
  {#if !shown}<p class="empty">请在上方至少勾选一栏。</p>{/if}
+ {#if columns.translation&&mine.lost.length}<LostNotes items={mine.lost}/>{/if}
  {#if reader.terminology&&columns.translation}
   {@const g=reader.terminology}
   <!-- AI-compiled from this reference only; kept apart from the original and the translation. -->
@@ -141,12 +156,14 @@
       {#if g.carriedFrom!==undefined}<p class="carry">本页开头的文字接在第 {g.carriedFrom+1} 页的段落里。</p>{/if}
       {#each g.paragraphs as para (para.key)}
        <div class="para {para.kind}">
-        <p class="en" lang="en">{para.english}</p>
-        {#if para.chinese}<p class="zh" lang="zh-CN">{para.chinese}</p>
+        <p class="en" lang="en" data-note-anchor={anchorText(para,'original')}><NoteText text={para.english} marks={marksFor(mine.placed,para.key,'original')}/></p>
+        {#if para.chinese}<p class="zh" lang="zh-CN" data-note-anchor={anchorText(para,'translation')}><NoteText text={para.chinese} marks={marksFor(mine.placed,para.key,'translation')}/></p>
         {:else if para.status==='blocked'}<p class="blocked">模型过滤 · 待补译</p>
         {:else if para.earlierChinese}<p class="zh earlier" lang="zh-CN">{para.earlierChinese}</p><p class="missing">分段时的旧译文 · 待整段重新翻译</p>
         {:else}<p class="missing">尚未翻译</p>{/if}
         {#if para.endPageIndex!==undefined&&para.pageIndex!==null&&para.endPageIndex>para.pageIndex}<p class="carry">续至第 {para.endPageIndex+1} 页</p>{/if}
+        <NoteCards items={mine.placed.filter(x=>x.para===para.key)}/>
+        <AddNote anchor={anchor(para)}/>
        </div>
       {:else}
        {#if g.carriedFrom===undefined}<p class="missing">本页没有解析出正文。</p>{/if}
@@ -161,7 +178,7 @@
   <section>
    <header class="pagehead">页码未提供</header>
    {#each groups.loose as para (para.key)}
-    <div class="para"><p class="en" lang="en">{para.english}</p>{#if para.chinese}<p class="zh">{para.chinese}</p>{:else}<p class="missing">尚未翻译</p>{/if}</div>
+    <div class="para"><p class="en" lang="en" data-note-anchor={anchorText(para,'original')}><NoteText text={para.english} marks={marksFor(mine.placed,para.key,'original')}/></p>{#if para.chinese}<p class="zh" lang="zh-CN" data-note-anchor={anchorText(para,'translation')}><NoteText text={para.chinese} marks={marksFor(mine.placed,para.key,'translation')}/></p>{:else}<p class="missing">尚未翻译</p>{/if}<NoteCards items={mine.placed.filter(x=>x.para===para.key)}/><AddNote anchor={anchor(para)}/></div>
    {/each}
   </section>
  {/if}
@@ -188,7 +205,7 @@
  .pdfpage.ready{min-height:0;}
  canvas{display:block;max-width:100%;}
  .placeholder{position:absolute;font-size:var(--text-xs);color:var(--fg-muted);}
- .para{padding:0 0 var(--space-3) var(--space-3);border-left:2px solid var(--kind-translation);margin-bottom:var(--space-3);}
+ .para{position:relative;padding:0 0 var(--space-3) var(--space-3);border-left:2px solid var(--kind-translation);margin-bottom:var(--space-3);}
  .para.title,.para.heading{font-weight:var(--weight-bold);}
  .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-size:var(--text-md);color:var(--ink-700);}
  .zh{margin:0;font-size:var(--text-md);}
