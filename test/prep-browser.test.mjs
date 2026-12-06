@@ -9,7 +9,7 @@ import os from 'node:os';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {browserExecutable,launchRenderer} from '../lib/browser-render.mjs';
 import {listenSafe} from '../lib/ports.mjs';
-import {openApp,waitFor,waitText,click,fill,text,has} from './helpers/app.mjs';
+import {openApp,go,waitFor,waitText,click,fill,text,has} from './helpers/app.mjs';
 
 const Q1='In about 200 words, find an example of a fallacy in recent media and explain why it is a fallacy.';
 const Q2='Consider: how does framing differ from lying?';
@@ -42,6 +42,8 @@ test('课前问题: find questions, draft with AI, accept a suggestion change by
   const week=await call('/api/projects',{name:'W8'});
   await call('/api/projects/'+week.id+'/bb',{text:BB});
   const prep=()=>call('/api/projects/'+week.id+'/prep');
+  // The answer is edited in place, so its words are in text boxes as well as in the page text.
+  const answerHas=(needle,options)=>waitFor(ui,`(()=>{const a=document.querySelector('[aria-label="答案"]');if(!a)return false;const t=a.innerText+'\\n'+[...a.querySelectorAll('textarea')].map(e=>e.value).join('\\n');return t.includes(${JSON.stringify(needle)});})()`,{label:'answer shows '+needle,...options});
 
   ui=await launchRenderer(base,{});
   await openApp(ui,'/w/'+week.id+'/prep');
@@ -59,7 +61,7 @@ test('课前问题: find questions, draft with AI, accept a suggestion change by
 
   // 2. Draft with AI: the answer shows each paragraph's source.
   await click(ui,'和 AI 一起起草');
-  await waitText(ui,'Draft two gives an example.','[aria-label="答案"]',{timeout:15000});
+  await answerHas('Draft two gives an example.',{timeout:15000});
   assert.match(await text(ui,'[aria-label="答案"]'),/AI 生成/);
   await waitText(ui,'草稿','[aria-label="题目清单"]');
 
@@ -96,7 +98,7 @@ test('课前问题: find questions, draft with AI, accept a suggestion change by
   await click(ui,'历史版本');
   await waitText(ui,'AI 起草','dialog');
   await click(ui,'退回到这个版本','dialog button');
-  await waitText(ui,'Draft one argues the point.','[aria-label="答案"]');
+  await answerHas('Draft one argues the point.');
   await waitText(ui,'草稿','[aria-label="题目清单"]');
 
   // 7. Write the second answer yourself.
@@ -108,7 +110,7 @@ test('课前问题: find questions, draft with AI, accept a suggestion change by
   assert.deepEqual(q.answer.paragraphs.map(p=>[p.english,p.source]),[['Framing selects; lying asserts what is false.','manual']]);
 
   // 8. The week's overview shows the questions' progress and links here.
-  await openApp(ui,'/w/'+week.id+'/overview');
+  await go(ui,'/w/'+week.id+'/overview');
   await waitText(ui,'3 道题','main');
   assert.match(await text(ui,'main'),/去课前问题/);
  }finally{await ui?.close?.();child.kill();mock.close();await rm(data,{recursive:true,force:true}).catch(()=>{});}

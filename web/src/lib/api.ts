@@ -45,7 +45,24 @@ export interface ChatMessage{role:'user'|'assistant';text:string;scope:string;fo
 export interface ProjectSummary{id:string;name:string;courseId?:string;week?:number;created?:string;status?:string;stage?:string;error?:string;tasks?:Record<string,Task>;files?:SourceFile[];sessions?:Session[];job?:{sourceId?:string};}
 export interface SessionInput{id:string;revision:number;generation?:string|null;}
 export interface Weekly{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;selectedSessionIds?:string[];availableSessionIds?:string[];knownSessionIds?:string[];sessionInputs?:SessionInput[];pendingSessionInputs?:SessionInput[];analysis?:AnalysisMeta;}
-export interface Project extends ProjectSummary{materialRevision?:number;materialInputs?:{revision:number;sources:MaterialInputs};weekly?:Weekly|null;bbText?:string;preparation?:{generation?:string;pages?:{sourceId:string}[]}|null;
+/** Pre-class questions (docs/API.md §6A). */
+export type PrepSource='ai_generated'|'ai_revised'|'manual';
+export type PrepStatus='unanswered'|'draft'|'discussing'|'final';
+export interface PrepParagraph{id:string;english:string;chinese:string;source:PrepSource;chineseStale?:boolean;rev?:number;}
+export interface PrepChange{id:string;kind:'replace'|'insert'|'delete';paragraphId?:string;after?:string|null;english?:string;chinese?:string;chineseOnly?:boolean;state:'open'|'accepted'|'edited'|'rejected';}
+export interface PrepEvidence{cite:string;sourceId:string;source:string;kind:'courseware'|'reference';pageIndex:number|null;printedPage?:string|number|null;use:string;}
+export interface PrepRunning{kind:'find'|'draft'|'discuss';jobId:string|null;transport:'api'|'chatgpt'|'acp'|null;started:string;}
+export interface PrepQuestion{id:string;text:string;origin:'extracted'|'manual';quote:string;found:boolean;inBb:boolean;final:boolean;status:PrepStatus;words:number;running:PrepRunning|null;
+ answer:{rev:number;paragraphs:PrepParagraph[]};evidence:PrepEvidence[];uncertainty:string;
+ suggestion:{id:string;baseRev:number;at:string;mode:string;instruction:string;note:string;changes:PrepChange[]}|null;
+ versions:{rev:number;at:string;why:'draft'|'accept'|'manual'|'restore';paragraphs:PrepParagraph[]}[];
+ chat:{role:'user'|'ai';text:string;at:string;mode?:string}[];}
+export interface PrepSummary{total:number;unanswered:number;draft:number;discussing:number;final:number;bbChanged:boolean;}
+export interface PrepView{found:string|null;bbChanged:boolean;summary:PrepSummary;finding:PrepRunning|null;questions:PrepQuestion[];}
+export type PrepDiscussMode='revise'|'concise'|'chinese'|'on-topic'|'hints';
+export interface PrepJobStart{id:string;transport:'api'|'chatgpt'|'acp';}
+
+export interface Project extends ProjectSummary{prep?:PrepSummary;materialRevision?:number;materialInputs?:{revision:number;sources:MaterialInputs};weekly?:Weekly|null;bbText?:string;preparation?:{generation?:string;pages?:{sourceId:string}[]}|null;
  deletionPending?:{sessionId:string;summary?:SessionDeletePlan}|null;materialDeletionPending?:({sourceId:string}&Partial<MaterialDeletePlan>)|null;weekDeletionPending?:boolean;
  lastUpload?:{kind:'reused'|'renamed'|'stored'|string;name:string;requestedName?:string};files:SourceFile[];sessions:Session[];chat?:ChatMessage[];job?:{mode:string;sessionId?:string;sourceId?:string};}
 export interface InteractiveJob{id:string;status:string;stage?:string;message?:string;}
@@ -67,7 +84,7 @@ export interface Settings{acpBundled:string;/** A test copy of the app (scripts/
 export type SettingsSave={section:'model';profile:ModelProfile;acpPaths?:Record<string,string>}|{section:'delete-model';profileId:string}|{section:'delete-connection';connectionId:string}|{section:'models';defaultProfileId:string}
  |{section:'routes';modelRoutes:Record<string,string>;modelThinking?:Record<string,string>;fallbackProfileId:string;fallbackEnabled:boolean}|{section:'mineru'|'preview'|'advanced';[key:string]:unknown};
 /** Interactive job families with their own /api/<kind>/jobs endpoints (docs/API.md §7). */
-export type JobKind='acp'|'chatgpt'|'preview';
+export type JobKind='acp'|'chatgpt'|'preview'|'prep';
 export interface TestJob{id:string;status:string;stage?:string;message?:string;transport?:'acp'|'chatgpt'|'api'|'preview';}
 /** slides: the slide images were exported by PowerPoint (docs/API.md). */
 export interface PreviewStatus{status:'ready'|'queued'|'running'|'error'|'missing'|string;slides?:boolean;generated?:string;engine?:string;pages?:number;direct?:boolean;warning?:string;error?:string;stage?:string;}
@@ -188,6 +205,20 @@ export const api={
  sessionDeletePlan:(id:string,sessionId:string)=>request<SessionDeletePlan>(project(id)+'/session-delete-plan?session='+encodeURIComponent(sessionId)),
  sessionDelete:(id:string,sessionId:string)=>post<Project>(project(id)+'/session-delete',{sessionId,confirm:true}),
  ask:(id:string,question:string,scope:string,focus:unknown=null)=>post<AskResult>(project(id)+'/ask',{question,scope,focus}),
+
+ // Pre-class questions (docs/API.md §6A).
+ prep:(id:string)=>request<PrepView>(project(id)+'/prep'),
+ prepFind:(id:string)=>post<PrepJobStart>(project(id)+'/prep-find',{}),
+ prepDraft:(id:string,questionId:string)=>post<PrepJobStart>(project(id)+'/prep-draft',{questionId}),
+ prepDiscuss:(id:string,questionId:string,mode:PrepDiscussMode,message?:string)=>post<PrepJobStart>(project(id)+'/prep-discuss',{questionId,mode,message}),
+ prepChange:(id:string,questionId:string,changeId:string,action:'accept'|'reject'|'accept-edited',edited?:{english:string;chinese:string})=>post<unknown>(project(id)+'/prep-change',{questionId,changeId,action,...edited}),
+ prepAnswer:(id:string,questionId:string,rev:number,paragraphs:{id?:string;english:string;chinese:string}[])=>post<unknown>(project(id)+'/prep-answer',{questionId,rev,paragraphs}),
+ prepQuestion:(id:string,change:{action:'add';text:string;after?:string}|{action:'edit';questionId:string;text:string}|{action:'move';questionId:string;to:number})=>post<{result:string}>(project(id)+'/prep-question',change),
+ prepFinal:(id:string,questionId:string,final:boolean)=>post<unknown>(project(id)+'/prep-final',{questionId,final}),
+ prepRestore:(id:string,questionId:string,rev:number)=>post<unknown>(project(id)+'/prep-restore',{questionId,rev}),
+ prepDeletePlan:(id:string,questionId:string)=>request<{questionId:string;text:string;status:PrepStatus;paragraphs:number;versions:number;chat:number}>(project(id)+'/prep-delete-plan?question='+encodeURIComponent(questionId)),
+ prepDelete:(id:string,questionId:string)=>post<unknown>(project(id)+'/prep-delete',{questionId,confirm:true}),
+ prepExportUrl:(id:string)=>project(id)+'/prep-export',
  job:(kind:JobKind,jobId:string)=>request<InteractiveJobView>('/api/'+kind+'/jobs/'+encodeURIComponent(jobId)),
  cancelJob:(kind:JobKind,jobId:string)=>post<unknown>('/api/'+kind+'/jobs/'+encodeURIComponent(jobId)+'/cancel',{}),
  answerPermission:(kind:JobKind,jobId:string,permissionId:string,optionId:string|null)=>post<unknown>('/api/'+kind+'/jobs/'+encodeURIComponent(jobId)+'/permission',{permissionId,optionId}),

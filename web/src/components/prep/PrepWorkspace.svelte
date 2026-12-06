@@ -1,0 +1,533 @@
+<script lang="ts">
+ // 课前问题: the questions in this week's course description and the student's answers
+ // (docs/tasks/009-prep-questions-ui.md). The model only ever suggests changes to an answer;
+ // the student accepts them one by one or edits the answer directly.
+ import {onDestroy} from 'svelte';
+ import Modal from '../Modal.svelte';
+ import ErrorNote from '../ErrorNote.svelte';
+ import {api,ApiError,type Project,type PrepView,type PrepQuestion,type PrepChange,type PrepDiscussMode,type PrepJobStart,type JobKind,type PrepSource,type PrepParagraph} from '../../lib/api';
+ import {router,courseHref} from '../../lib/router.svelte';
+ import {type AnswerRow,statusLabel,sourceLabel,versionLabel,changeLabel,questionFlags,wordCount,wordDiff,answerRows,changeOutdated,quoteParts,jobKind,formatTime} from '../../lib/prep';
+
+ let {project,rest=''}:{project:Project;rest?:string}=$props();
+ const fail=(e:unknown)=>e instanceof ApiError?e.message:String(e);
+
+ // ---- loading -------------------------------------------------------------------------------
+ let view=$state<PrepView|null>(null),loadError=$state(''),actionError=$state('');
+ let loadedFor='';
+ async function load(){
+  const id=project.id;
+  try{const next=await api.prep(id);if(id===project.id){view=next;loadError='';}}
+  catch(e){if(id===project.id)loadError=fail(e);}
+ }
+ // Reload when the week changes or its saved data changes (the summary is written with every answer change).
+ $effect(()=>{const key=project.id+'|'+((project as {revision?:number}).revision??0)+'|'+JSON.stringify(project.prep??null)+'|'+(project.bbText??'').length;if(key!==loadedFor){loadedFor=key;if(!edit)load();}});
+
+ const questions=$derived(view?.questions??[]);
+ const selected=$derived(questions.find(q=>q.id===rest)??questions[0]??null);
+ function select(q:PrepQuestion){if(edit)void saveEdit();showQuote=false;renaming=false;router.go(courseHref(project.id,'prep',q.id));}
+
+ // ---- requests that are running -------------------------------------------------------------
+ // Requests started here are followed until they end so a failure can be shown; any request
+ // (also from another window) keeps the view refreshing while it runs.
+ type Watch={kind:JobKind;id:string;questionId:string;stage:string};
+ let watching=$state<Watch[]>([]),jobErrors=$state<Record<string,string>>({});
+ let timer:ReturnType<typeof setInterval>|null=null;
+ const busy=$derived(watching.length>0||!!view?.finding||questions.some(q=>q.running));
+ $effect(()=>{if(busy&&!timer)timer=setInterval(tick,1000);else if(!busy&&timer){clearInterval(timer);timer=null;}});
+ onDestroy(()=>{if(timer)clearInterval(timer);});
+ let ticking=false;
+ async function tick(){
+  if(ticking)return;ticking=true;
+  try{
+   for(const w of [...watching]){
+    try{
+     const job=await api.job(w.kind,w.id);
+     if(job.status==='running'){w.stage=job.stage||'';continue;}
+     if(job.status==='error')jobErrors[w.questionId]=job.message||'AI 请求失败。';
+     else if(job.status==='cancelled')jobErrors[w.questionId]='已停止。';
+    }catch{/* the job is gone (service restarted): stop following it */}
+    watching=watching.filter(x=>x!==w);
+   }
+   if(!edit)await load();
+  }finally{ticking=false;}
+ }
+ function follow(started:PrepJobStart,questionId:string){
+  delete jobErrors[questionId];
+  watching=[...watching,{kind:started.transport==='acp'?'acp':'prep',id:started.id,questionId,stage:''}];
+  load();
+ }
+ const runningStage=(questionId:string)=>watching.find(w=>w.questionId===questionId)?.stage||'';
+ async function stop(q:PrepQuestion|null){
+  const running=q?q.running:view?.finding;if(!running?.jobId)return;
+  try{await api.cancelJob(jobKind(running),running.jobId);}catch(e){actionError=fail(e);}
+ }
+
+ // ---- finding and managing questions --------------------------------------------------------
+ const hasBb=$derived(!!project.bbText?.trim()||project.files.some(f=>f.role==='bb'&&/\.(md|txt)$/i.test(f.name)));
+ async function find(){
+  actionError='';
+  try{follow(await api.prepFind(project.id),'find');}catch(e){actionError=fail(e);}
+ }
+ let adding=$state(false),newText=$state('');
+ async function addQuestion(e:SubmitEvent){
+  e.preventDefault();if(!newText.trim())return;actionError='';
+  try{const r=await api.prepQuestion(project.id,{action:'add',text:newText.trim(),after:selected?.id});newText='';adding=false;await load();router.go(courseHref(project.id,'prep',r.result));}
+  catch(err){actionError=fail(err);}
+ }
+ let renaming=$state(false),renameText=$state('');
+ async function rename(e:SubmitEvent){
+  e.preventDefault();if(!selected)return;actionError='';
+  try{await api.prepQuestion(project.id,{action:'edit',questionId:selected.id,text:renameText});renaming=false;await load();}catch(err){actionError=fail(err);}
+ }
+ async function move(q:PrepQuestion,by:number){
+  const to=questions.indexOf(q)+by;if(to<0||to>=questions.length)return;
+  try{await api.prepQuestion(project.id,{action:'move',questionId:q.id,to});await load();}catch(e){actionError=fail(e);}
+ }
+ let deleting=$state<{questionId:string;text:string;paragraphs:number;versions:number;chat:number}|null>(null),deleteBusy=$state(false);
+ async function planDelete(){if(!selected)return;try{deleting=await api.prepDeletePlan(project.id,selected.id);}catch(e){actionError=fail(e);}}
+ async function confirmDelete(){
+  if(!deleting)return;deleteBusy=true;
+  try{await api.prepDelete(project.id,deleting.questionId);deleting=null;await load();router.go(courseHref(project.id,'prep'));}
+  catch(e){actionError=fail(e);}finally{deleteBusy=false;}
+ }
+ let showQuote=$state(false);
+ const quote=$derived(selected?quoteParts(project.bbText||'',selected.quote):null);
+
+ // ---- writing the answer --------------------------------------------------------------------
+ // Typing changes a local copy of the whole answer; it is saved when a box loses focus and after a
+ // pause. The server marks every changed paragraph as the student's own.
+ type EditPara={id?:string;english:string;chinese:string};
+ let edit=$state<{questionId:string;rev:number;paragraphs:EditPara[]}|null>(null);
+ let saving=$state(false),saveNote=$state('');
+ let pause:ReturnType<typeof setTimeout>|null=null;
+ const paragraphsOf=(q:PrepQuestion):EditPara[]=>edit?.questionId===q.id?edit.paragraphs:q.answer.paragraphs.map(p=>({id:p.id,english:p.english,chinese:p.chinese}));
+ function change(q:PrepQuestion,index:number,field:'english'|'chinese',value:string){
+  if(edit?.questionId!==q.id)edit={questionId:q.id,rev:q.answer.rev,paragraphs:paragraphsOf(q).map(p=>({...p}))};
+  edit.paragraphs[index][field]=value;saveNote='';
+  if(pause)clearTimeout(pause);pause=setTimeout(()=>void saveEdit(),2500);
+ }
+ function addParagraph(q:PrepQuestion){
+  if(edit?.questionId!==q.id)edit={questionId:q.id,rev:q.answer.rev,paragraphs:paragraphsOf(q).map(p=>({...p}))};
+  edit.paragraphs.push({english:'',chinese:''});
+  const n=edit.paragraphs.length;setTimeout(()=>document.querySelector<HTMLTextAreaElement>(`[aria-label="第 ${n} 段英文"]`)?.focus());
+ }
+ function removeParagraph(q:PrepQuestion,index:number){
+  if(edit?.questionId!==q.id)edit={questionId:q.id,rev:q.answer.rev,paragraphs:paragraphsOf(q).map(p=>({...p}))};
+  edit.paragraphs.splice(index,1);void saveEdit();
+ }
+ function writeYourself(q:PrepQuestion){edit={questionId:q.id,rev:q.answer.rev,paragraphs:[{english:'',chinese:''}]};setTimeout(()=>document.querySelector<HTMLTextAreaElement>('[aria-label="第 1 段英文"]')?.focus());}
+ async function saveEdit(){
+  if(pause){clearTimeout(pause);pause=null;}
+  const current=edit;if(!current||saving)return;
+  const paragraphs=current.paragraphs.filter(p=>p.english.trim()||p.chinese.trim());
+  // Nothing typed yet in a new answer: keep the empty boxes without saving.
+  if(!paragraphs.length&&!questions.find(q=>q.id===current.questionId)?.answer.paragraphs.length)return;
+  saving=true;actionError='';
+  try{await api.prepAnswer(project.id,current.questionId,current.rev,paragraphs);if(edit===current)edit=null;saveNote='已保存';await load();}
+  catch(e){actionError=fail(e);if(e instanceof ApiError&&e.status===409){edit=null;await load();}}
+  finally{saving=false;}
+ }
+ // Leaving the page with unsaved typing asks first.
+ function beforeUnload(e:BeforeUnloadEvent){if(edit){e.preventDefault();e.returnValue='';}}
+
+ // What the answer shows: paragraphs (as typed, while editing) with their open suggestions, and
+ // suggested new paragraphs in place.
+ type Row={kind:'insert';key:string;change:PrepChange}|{kind:'paragraph';key:string;index:number;source:PrepSource;stale:boolean;change?:PrepChange;paragraph?:PrepParagraph};
+ function rowsFor(q:PrepQuestion):Row[]{
+  const base=answerRows(q),out:Row[]=[];
+  const insertRows=base.filter((r):r is Extract<AnswerRow,{kind:'insert'}>=>r.kind==='insert');
+  const inserts=(after:string|null):Row[]=>insertRows.filter(r=>(r.change.after??null)===after).map(r=>({kind:'insert',key:r.change.id,change:r.change}));
+  if(edit?.questionId!==q.id){
+   for(const r of base)out.push(r.kind==='insert'?{kind:'insert',key:r.change.id,change:r.change}:{kind:'paragraph',key:r.paragraph.id,index:q.answer.paragraphs.indexOf(r.paragraph),source:r.paragraph.source,stale:!!r.paragraph.chineseStale,change:r.change,paragraph:r.paragraph});
+   return out;
+  }
+  out.push(...inserts(null));
+  edit.paragraphs.forEach((p,i)=>{
+   const saved=p.id?q.answer.paragraphs.find(x=>x.id===p.id):undefined;
+   const changed=!saved||saved.english!==p.english||saved.chinese!==p.chinese;
+   const row=base.find(r=>r.kind==='paragraph'&&!!p.id&&r.paragraph.id===p.id);
+   out.push({kind:'paragraph',key:p.id||'new-'+i,index:i,source:changed?'manual':saved.source,stale:!!saved?.chineseStale&&!changed,change:row?.change,paragraph:saved});
+   if(p.id)out.push(...inserts(p.id));
+  });
+  const shown=new Set(out.map(r=>r.key));
+  out.push(...insertRows.filter(r=>!shown.has(r.change.id)).map(r=>({kind:'insert' as const,key:r.change.id,change:r.change})));
+  return out;
+ }
+
+ // ---- AI --------------------------------------------------------------------------------------
+ async function draft(q:PrepQuestion){
+  actionError='';if(edit)await saveEdit();
+  try{follow(await api.prepDraft(project.id,q.id),q.id);}catch(e){actionError=fail(e);}
+ }
+ let message=$state('');
+ async function discuss(q:PrepQuestion,mode:PrepDiscussMode){
+  actionError='';if(edit)await saveEdit();
+  try{follow(await api.prepDiscuss(project.id,q.id,mode,mode==='revise'?message:undefined),q.id);if(mode==='revise')message='';}
+  catch(e){actionError=fail(e);}
+ }
+ function send(e:SubmitEvent){e.preventDefault();if(selected&&message.trim())discuss(selected,'revise');}
+
+ // ---- suggestions -----------------------------------------------------------------------------
+ let rewording=$state<{changeId:string;english:string;chinese:string}|null>(null);
+ async function decide(q:PrepQuestion,c:PrepChange,action:'accept'|'reject'|'accept-edited'){
+  actionError='';if(edit)await saveEdit();
+  try{await api.prepChange(project.id,q.id,c.id,action,action==='accept-edited'&&rewording?{english:rewording.english,chinese:rewording.chinese}:undefined);rewording=null;await load();}
+  catch(e){actionError=fail(e);await load();}
+ }
+
+ // ---- final, versions, export -----------------------------------------------------------------
+ async function setFinal(q:PrepQuestion,final:boolean){
+  actionError='';if(edit)await saveEdit();
+  try{await api.prepFinal(project.id,q.id,final);await load();}catch(e){actionError=fail(e);}
+ }
+ let versionsOpen=$state(false),preview=$state<number|null>(null);
+ async function restore(q:PrepQuestion,rev:number){
+  actionError='';
+  try{await api.prepRestore(project.id,q.id,rev);versionsOpen=false;await load();}catch(e){actionError=fail(e);}
+ }
+ let copied=$state(false);
+ async function copy(q:PrepQuestion){
+  try{await navigator.clipboard.writeText(q.answer.paragraphs.map(p=>p.english).join('\n\n'));copied=true;setTimeout(()=>copied=false,1500);}
+  catch{actionError='无法写入剪贴板，请手动选择文字复制。';}
+ }
+ let menuOpen=$state(false);
+
+ const pageOf=(e:PrepQuestion['evidence'][number])=>e.kind==='reference'&&e.printedPage?'第 '+e.printedPage+' 页':e.pageIndex!==null?'第 '+(e.pageIndex+1)+' 页':'';
+ const modeLabel:Record<string,string>={revise:'',concise:'更简洁',chinese:'重写中文','on-topic':'检查是否切题',hints:'只给提示',draft:'起草'};
+</script>
+
+<svelte:window onbeforeunload={beforeUnload}/>
+
+<div class="prep">
+ <!-- Questions -->
+ <aside class="list" aria-label="题目清单">
+  <div class="list-head">
+   <h1>课前问题</h1>
+   {#if view?.finding}
+    <span class="running" role="status">正在找题…</span><button class="btn btn-quiet" onclick={()=>stop(null)}>停止</button>
+   {:else}
+    <button class="btn" class:btn-primary={!!view&&!questions.length} onclick={find} disabled={!view||!hasBb}>{view?.found?'重新找题':'从课程说明找题'}</button>
+   {/if}
+  </div>
+  {#if jobErrors.find}<p class="note"><ErrorNote text={jobErrors.find}/></p>{/if}
+  {#if view&&!hasBb}
+   <p class="note">还没有课程说明。先在<a href={courseHref(project.id,'overview')}>概览</a>粘贴本周 Blackboard 上的课程说明，再来找题。</p>
+  {:else if view?.bbChanged}
+   <p class="note warn" role="status">课程说明已变化 · 可重新找题（已有的答案会保留）</p>
+  {/if}
+  {#if loadError}<p class="note"><ErrorNote text={loadError}/></p>{/if}
+  <ol>
+   {#each questions as q,i (q.id)}
+    <li>
+     <button class="item" class:on={selected?.id===q.id} onclick={()=>select(q)} aria-current={selected?.id===q.id?'true':undefined}>
+      <span class="num">{i+1}</span>
+      <span class="qtext">{q.text}</span>
+      <span class="meta">
+       <span class="state {q.status}">{statusLabel[q.status]}</span>
+       {#if q.words}<span>{q.words} 词</span>{/if}
+       {#each questionFlags(q) as flag (flag)}<span class="flag">{flag}</span>{/each}
+       {#if q.running}<span class="running">AI 正在回复</span>{/if}
+      </span>
+     </button>
+    </li>
+   {/each}
+  </ol>
+  {#if view&&view.found&&!questions.length}<p class="note">课程说明里没有找到需要回答的题目。可以手动添加。</p>{/if}
+  {#if adding}
+   <form class="add" onsubmit={addQuestion}>
+    <textarea bind:value={newText} rows="3" aria-label="新题目" placeholder="题目原文"></textarea>
+    <div class="row"><button type="button" class="btn btn-quiet" onclick={()=>{adding=false;newText='';}}>取消</button><button class="btn" disabled={!newText.trim()}>添加</button></div>
+   </form>
+  {:else if view}
+   <button class="btn btn-quiet add-btn" onclick={()=>adding=true}>＋ 添加题目</button>
+  {/if}
+ </aside>
+
+ <!-- Answer -->
+ <section class="answer" aria-label="答案">
+  {#if !view}
+   <p class="note">{loadError?'':'正在读取…'}</p>
+  {:else if !selected}
+   <div class="empty">
+    <h2>还没有题目</h2>
+    <p>点左上角"从课程说明找题"，AI 会从本周课程说明里找出要完成的问题，每道题都能在原文里对上。也可以手动添加。</p>
+   </div>
+  {:else}
+   {@const q=selected}
+   {@const paras=paragraphsOf(q)}
+   <header class="answer-head">
+    <div class="qline">
+     {#if renaming}
+      <form class="rename" onsubmit={rename}>
+       <textarea bind:value={renameText} rows="2" aria-label="题目"></textarea>
+       <div class="row"><button type="button" class="btn btn-quiet" onclick={()=>renaming=false}>取消</button><button class="btn" disabled={!renameText.trim()}>保存</button></div>
+      </form>
+     {:else}
+      <h2>{q.text}</h2>
+     {/if}
+     <div class="qmeta">
+      <span class="state {q.status}">{statusLabel[q.status]}</span>
+      {#each questionFlags(q) as flag (flag)}<span class="flag">{flag}</span>{/each}
+      {#if q.origin==='extracted'}<button class="link" onclick={()=>showQuote=!showQuote} aria-expanded={showQuote}>原文</button>{/if}
+     </div>
+    </div>
+    <div class="tools">
+     {#if q.answer.paragraphs.length}<span class="words">{wordCount(paras)} 词</span>{/if}
+     {#if saving}<span class="saved">正在保存…</span>{:else if edit?.questionId===q.id}<span class="saved">未保存</span>{:else if saveNote}<span class="saved">{saveNote}</span>{/if}
+     {#if q.answer.paragraphs.length}
+      {#if q.final}<button class="btn" onclick={()=>setFinal(q,false)}>取消定稿</button>
+      {:else}<button class="btn btn-primary" onclick={()=>setFinal(q,true)} disabled={q.status==='discussing'||!!q.running} title={q.status==='discussing'?'先处理完 AI 建议':''}>定稿</button>{/if}
+     {/if}
+     <div class="menu">
+      <button class="btn btn-quiet" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="这道题更多操作">⋯</button>
+      {#if menuOpen}
+       <div class="menu-list" role="menu">
+        <button role="menuitem" onclick={()=>{menuOpen=false;copy(q);}} disabled={!q.answer.paragraphs.length}>复制英文答案</button>
+        <a role="menuitem" href={api.prepExportUrl(project.id)} download onclick={()=>menuOpen=false}>导出本周问答（Markdown）</a>
+        <button role="menuitem" onclick={()=>{menuOpen=false;renaming=true;renameText=q.text;}} disabled={!!q.running}>改写题目</button>
+        {#if questions.indexOf(q)>0}<button role="menuitem" onclick={()=>{menuOpen=false;move(q,-1);}}>上移</button>{/if}
+        {#if questions.indexOf(q)<questions.length-1}<button role="menuitem" onclick={()=>{menuOpen=false;move(q,1);}}>下移</button>{/if}
+        <button role="menuitem" class="danger" onclick={()=>{menuOpen=false;planDelete();}} disabled={!!q.running}>删除这道题…</button>
+       </div>
+      {/if}
+     </div>
+     {#if q.versions.length}<button class="btn btn-quiet" onclick={()=>{versionsOpen=true;preview=null;}}>历史版本</button>{/if}
+    </div>
+   </header>
+   {#if copied}<p class="note" role="status">已复制英文答案。</p>{/if}
+   {#if actionError}<p class="note"><ErrorNote text={actionError}/></p>{/if}
+   {#if jobErrors[q.id]}<p class="note"><ErrorNote text={jobErrors[q.id]}/></p>{/if}
+
+   {#if showQuote}
+    <blockquote class="bb">
+     {#if quote}{quote[0]}<mark>{quote[1]}</mark>{quote[2]}{:else}{project.bbText}<span class="note">（这道题的原句不在现在的课程说明里）</span>{/if}
+    </blockquote>
+   {/if}
+
+   {#if !q.answer.paragraphs.length&&edit?.questionId!==q.id&&!q.suggestion}
+    <div class="start">
+     {#if q.running}
+      <p class="running" role="status">AI 正在起草…{runningStage(q.id)?' '+runningStage(q.id):''}</p>
+     {:else}
+      <p>还没有答案。可以让 AI 根据本周课件和参考文献起草，再一起修改；也可以自己写。</p>
+      <div class="row"><button class="btn btn-primary" onclick={()=>draft(q)}>和 AI 一起起草</button><button class="btn" onclick={()=>writeYourself(q)}>自己写</button></div>
+     {/if}
+    </div>
+   {:else}
+    <ol class="paras">
+     {#each rowsFor(q) as row (row.key)}
+      {#if row.kind==='insert'}
+       {@render suggestion(q,row.change,null)}
+      {:else}
+       {@const n=row.index+1}
+       <li class="para">
+        <span class="source {row.source}" title="这段的来源">{sourceLabel[row.source]}</span>
+        <div class="fields">
+         <textarea class="en" aria-label="第 {n} 段英文" value={paras[row.index]?.english??''} rows="3" oninput={e=>change(q,row.index,'english',e.currentTarget.value)} onblur={()=>{if(edit)void saveEdit();}} disabled={q.running?.kind==='draft'}></textarea>
+         <textarea class="zh" aria-label="第 {n} 段中文" value={paras[row.index]?.chinese??''} rows="2" placeholder="中文对照" oninput={e=>change(q,row.index,'chinese',e.currentTarget.value)} onblur={()=>{if(edit)void saveEdit();}}></textarea>
+         {#if row.stale}<small class="stale">只改了英文，中文可能未同步。</small>{/if}
+        </div>
+        <button class="btn btn-quiet x" onclick={()=>removeParagraph(q,row.index)} title="删去这一段" aria-label="删去第 {n} 段">×</button>
+        {#if row.change}{@render suggestion(q,row.change,row.paragraph??null)}{/if}
+       </li>
+      {/if}
+     {/each}
+    </ol>
+    <div class="row left"><button class="btn btn-quiet" onclick={()=>addParagraph(q)}>＋ 加一段</button>
+     {#if q.answer.paragraphs.length&&!q.running}<button class="btn btn-quiet" onclick={()=>draft(q)} title="新的初稿会作为建议，不会覆盖你的答案">让 AI 重新起草</button>{/if}
+    </div>
+    {#if q.evidence.length||q.uncertainty}
+     <section class="evidence">
+      <h3>依据 <small>（AI 起草时用到的本周材料）</small></h3>
+      {#if q.evidence.length}<ul>{#each q.evidence as e (e.cite)}<li><span class="src">{e.source}{pageOf(e)?' · '+pageOf(e):''}</span>{#if e.use}：{e.use}{/if}</li>{/each}</ul>{/if}
+      {#if q.uncertainty&&q.uncertainty!=='暂无'}<p><strong>不确定之处：</strong>{q.uncertainty}</p>{/if}
+     </section>
+    {/if}
+   {/if}
+  {/if}
+ </section>
+
+ <!-- Discussion -->
+ <aside class="talk" aria-label="讨论">
+  <h2>和 AI 讨论</h2>
+  {#if selected}
+   {@const q=selected}
+   <ol class="chat">
+    {#each q.chat as m,i (i)}
+     <li class={m.role}><span class="who">{m.role==='ai'?'AI':'我'}{m.mode&&modeLabel[m.mode]?' · '+modeLabel[m.mode]:''}</span><p>{m.text}</p></li>
+    {:else}
+     <li class="hint">{q.answer.paragraphs.length?'写下你想怎么改，AI 的修改会显示在答案里，由你逐处决定。':'先起草或自己写一个答案，再来讨论。'}</li>
+    {/each}
+   </ol>
+   {#if q.running}
+    <p class="running" role="status">AI 正在回复…{runningStage(q.id)?' '+runningStage(q.id):''} <button class="btn btn-quiet" onclick={()=>stop(q)}>停止</button></p>
+   {/if}
+   <div class="quick">
+    <button class="btn" onclick={()=>discuss(q,'concise')} disabled={!q.answer.paragraphs.length||!!q.running}>更简洁</button>
+    <button class="btn" onclick={()=>discuss(q,'on-topic')} disabled={!q.answer.paragraphs.length||!!q.running}>检查是否切题</button>
+    <button class="btn" onclick={()=>discuss(q,'hints')} disabled={!q.answer.paragraphs.length||!!q.running}>只给提示</button>
+    {#if q.answer.paragraphs.some(p=>p.chineseStale)}<button class="btn" onclick={()=>discuss(q,'chinese')} disabled={!!q.running}>重写中文</button>{/if}
+   </div>
+   <form class="say" onsubmit={send}>
+    <textarea bind:value={message} rows="3" aria-label="想怎么改" placeholder="想怎么改？例如：论点集中到叙述者；压到 250 词" disabled={!q.answer.paragraphs.length}></textarea>
+    <button class="btn" disabled={!message.trim()||!q.answer.paragraphs.length||!!q.running}>发送</button>
+   </form>
+  {/if}
+ </aside>
+</div>
+
+{#snippet suggestion(q:PrepQuestion,c:PrepChange,p:{english:string;chinese:string}|null)}
+ {@const outdated=changeOutdated(c,q)}
+ <div class="suggest {c.kind}" role="group" aria-label="AI 建议：{changeLabel[c.kind]}">
+  <span class="label">AI 建议 · {c.chineseOnly?'重写中文':changeLabel[c.kind]}</span>
+  {#if c.kind==='replace'&&p&&!c.chineseOnly}
+   <p class="en">{#each wordDiff(p.english,c.english||'') as part,i (i)}{#if part.kind==='del'}<del>{part.text}</del>{:else if part.kind==='ins'}<ins>{part.text}</ins>{:else}{part.text}{/if}{/each}</p>
+   {#if c.chinese}<p class="zh">{c.chinese}</p>{/if}
+  {:else if c.kind==='replace'}
+   <p class="zh"><ins>{c.chinese}</ins></p>
+  {:else if c.kind==='insert'}
+   <p class="en"><ins>{c.english}</ins></p>{#if c.chinese}<p class="zh"><ins>{c.chinese}</ins></p>{/if}
+  {:else}
+   <p class="en"><del>{p?.english}</del></p>
+  {/if}
+  {#if outdated}<small class="stale">这段在建议之后被你改过，只能拒绝，或改成你的话再接受。</small>{/if}
+  {#if rewording?.changeId===c.id}
+   <textarea bind:value={rewording.english} rows="3" aria-label="改成我的话（英文）"></textarea>
+   <textarea bind:value={rewording.chinese} rows="2" aria-label="改成我的话（中文）"></textarea>
+   <div class="row"><button class="btn btn-quiet" onclick={()=>rewording=null}>取消</button><button class="btn" onclick={()=>decide(q,c,'accept-edited')} disabled={!rewording.english.trim()}>确认接受</button></div>
+  {:else}
+   <div class="row">
+    <button class="btn" onclick={()=>decide(q,c,'accept')} disabled={outdated}>接受</button>
+    <button class="btn" onclick={()=>decide(q,c,'reject')}>拒绝</button>
+    {#if c.kind!=='delete'}<button class="btn btn-quiet" onclick={()=>rewording={changeId:c.id,english:c.english||'',chinese:c.chinese||''}}>改成我的话再接受</button>{/if}
+   </div>
+  {/if}
+ </div>
+{/snippet}
+
+{#if versionsOpen&&selected}
+ {@const q=selected}
+ <Modal title="历史版本" wide closeLabel="关闭" onclose={()=>versionsOpen=false}>
+  <ol class="versions">
+   {#each q.versions as v,i (v.rev)}
+    <li>
+     <div class="vhead">
+      <button class="link" onclick={()=>preview=preview===v.rev?null:v.rev} aria-expanded={preview===v.rev}>版本 {i+1} · {versionLabel[v.why]||v.why}</button>
+      <span class="time">{formatTime(v.at)} · {wordCount(v.paragraphs)} 词</span>
+      {#if v.rev===q.answer.rev}<span class="current">当前</span>{:else}<button class="btn" onclick={()=>restore(q,v.rev)}>退回到这个版本</button>{/if}
+     </div>
+     {#if preview===v.rev}<div class="vbody">{#each v.paragraphs as p (p.id)}<p>{p.english}</p>{/each}</div>{/if}
+    </li>
+   {/each}
+  </ol>
+ </Modal>
+{/if}
+
+{#if deleting}
+ <Modal title="删除这道题" onclose={()=>deleting=null} busy={deleteBusy}>
+  <p>将永久删除这道题{deleting.paragraphs?`、它的答案（${deleting.paragraphs} 段）`:''}{deleting.versions?`、${deleting.versions} 个历史版本`:''}{deleting.chat?`和 ${deleting.chat} 条讨论`:''}。课程说明本身不会改动。</p>
+  <p class="quoted">{deleting.text}</p>
+  {#snippet actions()}<button class="btn btn-danger" onclick={confirmDelete} disabled={deleteBusy}>{deleteBusy?'正在删除…':'删除'}</button>{/snippet}
+ </Modal>
+{/if}
+
+<style>
+ .prep{display:grid;grid-template-columns:280px minmax(0,1fr) 320px;height:100%;min-height:0;}
+ .list,.talk{display:flex;flex-direction:column;min-height:0;overflow:auto;background:var(--bg-surface);}
+ .list{border-right:1px solid var(--line);}
+ .talk{border-left:1px solid var(--line);padding:var(--space-3);gap:var(--space-2);}
+ .answer{overflow:auto;padding:var(--space-4) var(--space-5) var(--space-6);min-width:0;}
+ @media (max-width:1100px){
+  .prep{grid-template-columns:240px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;}
+  .list{grid-row:1 / span 2;}
+  .talk{border-left:0;border-top:1px solid var(--line);max-height:45vh;}
+ }
+ h1{font-size:var(--text-lg);}
+ h2{font-size:var(--text-lg);}
+ .talk h2{font-size:var(--text-md);}
+ h3{font-size:var(--text-sm);margin:0 0 var(--space-1);}
+ .list-head{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3);border-bottom:1px solid var(--line);}
+ .list-head h1{margin-right:auto;}
+ .list ol{list-style:none;margin:0;padding:var(--space-2);display:flex;flex-direction:column;gap:var(--space-1);}
+ .item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px var(--space-2);width:100%;text-align:left;padding:var(--space-2);border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;}
+ .item:hover{background:var(--sand-200);}
+ .item.on{background:var(--bg-raised);border-color:var(--line-strong);}
+ .num{grid-row:span 2;color:var(--fg-muted);font-size:var(--text-sm);min-width:1.4em;}
+ .qtext{font-size:var(--text-sm);display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
+ .meta,.qmeta{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-2);align-items:center;font-size:var(--text-xs);color:var(--fg-muted);}
+ .state{padding:0 var(--space-2);border-radius:999px;font-weight:var(--weight-medium);}
+ .state.unanswered{color:var(--status-idle-fg);background:var(--status-idle-bg);}
+ .state.draft{color:var(--status-running-fg);background:var(--status-running-bg);}
+ .state.discussing{color:var(--kind-analysis);background:var(--status-stale-bg);}
+ .state.final{color:var(--status-done-fg);background:var(--status-done-bg);}
+ .flag{color:var(--status-stopped-fg);}
+ .running{color:var(--status-running-fg);font-size:var(--text-sm);}
+ .note{margin:var(--space-2) var(--space-3);font-size:var(--text-sm);color:var(--fg-muted);}
+ .answer .note{margin:var(--space-2) 0;}
+ .warn{color:var(--status-stopped-fg);}
+ .add{padding:0 var(--space-3) var(--space-3);display:flex;flex-direction:column;gap:var(--space-2);}
+ .add-btn{margin:0 var(--space-3) var(--space-3);align-self:flex-start;}
+ .row{display:flex;gap:var(--space-2);justify-content:flex-end;align-items:center;flex-wrap:wrap;}
+ .row.left{justify-content:flex-start;margin-top:var(--space-2);}
+ textarea{width:100%;resize:vertical;padding:var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);}
+ .answer-head{display:flex;gap:var(--space-3);align-items:flex-start;margin-bottom:var(--space-3);}
+ .qline{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-1);}
+ .qline h2{font-family:var(--font-reading);font-weight:var(--weight-medium);line-height:1.45;white-space:pre-wrap;}
+ .rename{display:flex;flex-direction:column;gap:var(--space-2);}
+ .tools{display:flex;align-items:center;gap:var(--space-2);flex:none;}
+ .words,.saved{font-size:var(--text-xs);color:var(--fg-muted);}
+ .link{border:0;background:none;padding:0;color:var(--accent);font-size:var(--text-xs);text-decoration:underline;}
+ .bb{margin:0 0 var(--space-3);padding:var(--space-3);border-left:3px solid var(--kind-original);background:var(--bg-surface);white-space:pre-wrap;font-size:var(--text-sm);color:var(--fg-muted);max-height:240px;overflow:auto;}
+ mark{background:var(--status-stopped-bg);color:var(--fg);}
+ .start,.empty{max-width:560px;margin:var(--space-5) auto;text-align:center;color:var(--fg-muted);}
+ .start .row{justify-content:center;}
+ .paras{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-3);}
+ .para{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:var(--space-2);align-items:start;}
+ .para>.suggest{grid-column:2 / span 2;}
+ .source{font-size:var(--text-xs);padding-top:var(--space-2);color:var(--fg-muted);}
+ .source.ai_generated,.source.ai_revised{color:var(--kind-analysis);}
+ .source.manual{color:var(--fg);font-weight:var(--weight-medium);}
+ .fields{display:flex;flex-direction:column;gap:var(--space-1);}
+ .en{font-family:var(--font-reading);font-size:var(--text-md);line-height:1.6;}
+ /* Boxes grow with their text where the browser supports it. */
+ .fields textarea{field-sizing:content;min-height:3.2em;}
+ del+ins,ins+del{margin-left:2px;}
+ .zh{color:var(--kind-translation);}
+ textarea.zh{font-size:var(--text-sm);}
+ .stale{color:var(--status-stopped-fg);font-size:var(--text-xs);}
+ .x{width:28px;padding:0;justify-content:center;color:var(--fg-muted);}
+ .suggest{border:1px dashed var(--kind-analysis);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3);background:var(--status-stale-bg);display:flex;flex-direction:column;gap:var(--space-1);}
+ .paras>.suggest{margin-left:72px;}
+ .suggest .label{font-size:var(--text-xs);color:var(--kind-analysis);font-weight:var(--weight-medium);}
+ .suggest p{margin:0;white-space:pre-wrap;}
+ .suggest .row{justify-content:flex-start;}
+ del{color:var(--status-failed-fg);text-decoration:line-through;}
+ ins{text-decoration:none;background:var(--status-done-bg);color:var(--status-done-fg);}
+ .evidence{margin-top:var(--space-5);padding-top:var(--space-3);border-top:1px solid var(--line);font-size:var(--text-sm);}
+ .evidence ul{margin:0;padding-left:var(--space-4);}
+ .evidence small{color:var(--fg-muted);font-weight:normal;}
+ .src{color:var(--kind-original);font-weight:var(--weight-medium);}
+ .chat{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2);flex:1;overflow:auto;min-height:80px;}
+ .chat li{font-size:var(--text-sm);}
+ .chat p{margin:2px 0 0;white-space:pre-wrap;}
+ .chat .who{font-size:var(--text-xs);color:var(--fg-muted);}
+ .chat .ai{border-left:3px solid var(--kind-analysis);padding-left:var(--space-2);}
+ .chat .user{padding-left:var(--space-3);}
+ .chat .hint{color:var(--fg-muted);}
+ .quick{display:flex;flex-wrap:wrap;gap:var(--space-1);}
+ .say{display:flex;flex-direction:column;gap:var(--space-2);align-items:flex-end;}
+ .menu{position:relative;}
+ .menu-list{position:absolute;right:0;top:calc(100% + 4px);z-index:5;min-width:200px;display:flex;flex-direction:column;padding:var(--space-1);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-sm);box-shadow:var(--shadow-panel);}
+ .menu-list>*{text-align:left;padding:var(--space-2);border:0;background:none;border-radius:var(--radius-sm);font-size:var(--text-sm);color:var(--fg);text-decoration:none;}
+ .menu-list>*:hover:not(:disabled){background:var(--sand-200);}
+ .danger{color:var(--status-failed-fg)!important;}
+ .btn-danger{background:var(--status-failed-fg);border-color:var(--status-failed-fg);color:var(--white);}
+ .versions{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2);}
+ .vhead{display:flex;align-items:center;gap:var(--space-3);}
+ .vhead .link{font-size:var(--text-sm);}
+ .time{color:var(--fg-muted);font-size:var(--text-xs);margin-right:auto;}
+ .current{font-size:var(--text-xs);color:var(--status-done-fg);}
+ .vbody{padding:var(--space-2) var(--space-3);font-family:var(--font-reading);border-left:2px solid var(--line-strong);}
+ .quoted{font-family:var(--font-reading);color:var(--fg-muted);}
+</style>

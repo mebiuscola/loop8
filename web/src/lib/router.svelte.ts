@@ -1,9 +1,9 @@
 // Hash routes: #/w/<courseId>/<workspace>[/<rest>] and #/settings.
 // Each course remembers the last place it was viewed (IA decision Q3).
 
-export type Workspace='overview'|'read'|'class'|'deepdive';
+export type Workspace='overview'|'prep'|'read'|'class'|'deepdive';
 export const workspaces:{id:Workspace;label:string}[]=[
- {id:'overview',label:'概览'},{id:'read',label:'阅读'},{id:'class',label:'课堂'},{id:'deepdive',label:'Deep Dive'},
+ {id:'overview',label:'概览'},{id:'prep',label:'课前问题'},{id:'read',label:'阅读'},{id:'class',label:'课堂'},{id:'deepdive',label:'Deep Dive'},
 ];
 
 export type Route={page:'home'}|{page:'settings'}|{page:'course';courseId:string;workspace:Workspace;rest:string};

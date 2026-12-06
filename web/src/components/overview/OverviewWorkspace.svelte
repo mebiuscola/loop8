@@ -155,7 +155,7 @@
   <div class="box">
    <div class="bb">
     <span class="tag">BB</span>
-    <div class="name"><span class="title">课程说明（Blackboard 文字）</span><small>{project.bbText?.trim()?project.bbText.trim().slice(0,60)+(project.bbText.trim().length>60?'…':''):'可选：粘贴本周 Blackboard 上的课程说明'}</small>{#if bbLock}<small>{bbLock}</small>{/if}</div>
+    <div class="name"><span class="title">课程说明（Blackboard 文字）</span><small>{project.bbText?.trim()?project.bbText.trim().slice(0,60)+(project.bbText.trim().length>60?'…':''):'可选：粘贴本周 Blackboard 上的课程说明'}</small>{#if bbLock}<small>{bbLock}</small>{/if}{#if project.prep}<small class="prep">{project.prep.total} 道题 · {project.prep.final} 道已定稿{project.prep.bbChanged?' · 课程说明已变化':''} · <a href={courseHref(project.id,'prep')}>去课前问题</a></small>{:else if project.bbText?.trim()}<small class="prep"><a href={courseHref(project.id,'prep')}>去课前问题找题</a></small>{/if}</div>
     <StatusBadge kind={project.bbText?.trim()?'done':'idle'} text={project.bbText?.trim()?'已保存':'未填写'}/>
     <button class="btn" onclick={openBb} aria-expanded={bbOpen} disabled={!bbOpen&&(locked||!!bbLock)}>{bbOpen?'收起':project.bbText?.trim()?'编辑':'填写'}</button>
    </div>
