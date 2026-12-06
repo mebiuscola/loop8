@@ -6,15 +6,17 @@
  import ApiCard from './ApiCard.svelte';
  import AssignSection from './AssignSection.svelte';
  import JobView from './JobView.svelte';
+ import RemoteAccess from './RemoteAccess.svelte';
  import {api} from '../../lib/api';
  import {JobRun} from '../../lib/jobs.svelte';
  import {SettingsModel} from '../../lib/settings.svelte';
 
- type Section='services'|'assign'|'preview'|'advanced';
+ type Section='services'|'assign'|'preview'|'remote'|'advanced';
  const sections:[Section,string,string][]=[
   ['services','服务与账号','登录 AI 账号、添加 API 连接，以及参考文献解析用的 MinerU。'],
   ['assign','模型分配','选一个默认模型，需要时为某项功能单独指定。'],
   ['preview','原页预览','课件原页图片的生成方式。'],
+  ['remote','手机和平板','通过 Tailscale 在手机和平板上打开本应用。'],
   ['advanced','高级','并发数、分段长度等。一般不需要修改。'],
  ];
  const KEY='classroom.next.settingsSection';
@@ -24,7 +26,7 @@
  const model=new SettingsModel();
  onMount(()=>{model.load();});
 
- const dirtyOf=(s:Section)=>s==='services'?model.servicesDirty:s==='assign'?model.assignDirty:s==='preview'?model.previewDirty:model.advancedDirty;
+ const dirtyOf=(s:Section)=>s==='remote'?false:s==='services'?model.servicesDirty:s==='assign'?model.assignDirty:s==='preview'?model.previewDirty:model.advancedDirty;
  const dirty=$derived(!!model.saved&&dirtyOf(section));
  const otherDirty=$derived(model.saved?sections.filter(([id])=>id!==section&&dirtyOf(id)).map(([,label])=>label):[]);
 
@@ -101,6 +103,8 @@
      <AssignSection {model}/>
     {:else if section==='preview'}
      <FieldList fields={previewFields} draft={model.preview}/>
+    {:else if section==='remote'}
+     <RemoteAccess/>
     {:else}
      <FieldList fields={advancedFields} draft={model.advanced}/>
      <AcpTraces enabled={model.saved?.acpTrace===true}/>
@@ -108,7 +112,7 @@
    {/if}
   </div>
 
-  {#if model.saved}
+  {#if model.saved&&section!=='remote'}
    <footer class="savebar">
     <span class="state" class:warn={dirty} role="status">
      {#if model.error}<span class="error">{model.error}</span>
@@ -116,7 +120,7 @@
      {:else if otherDirty.length}{otherDirty.join('、')}有未保存的修改
      {:else}{model.message||'所有修改已保存'}{/if}
     </span>
-    <button class="btn btn-primary" onclick={()=>model.save(section)} disabled={!dirty||model.saving}>{model.saving?'正在保存…':'保存'}</button>
+    <button class="btn btn-primary" onclick={()=>{if(section!=='remote')model.save(section);}} disabled={!dirty||model.saving}>{model.saving?'正在保存…':'保存'}</button>
    </footer>
   {/if}
  </div>

@@ -6,6 +6,7 @@
 ## 通用约定
 
 - 服务只接受本机地址：Host 须为 `127.0.0.1:<端口>` 或 `localhost:<端口>`（2026-11-24 起接受 localhost），否则返回 `403`；带 `Origin` 且与 Host 不符时也返回 `403`。
+- **手机和平板（2026-12-06，卡 014）：** 服务仍只监听 `127.0.0.1`。用户在电脑上运行 `tailscale serve --bg <端口>` 后，Tailscale 把 `https://<名称>.<tailnet>.ts.net` 转发到本机，并加上请求头 `Tailscale-User-Login`（客户端自己发的同名头会被 Tailscale 删掉）。远程访问打开时（`/api/remote-access`），Host 为已允许的 ts.net 地址（可带 `:443`）、`Tailscale-User-Login` 为已允许的账号的请求被接受，`Origin` 须为 `https://<该地址>`；其余仍为 `403`。带 `Tailscale-User-*`、`X-Forwarded-*` 或 `Forwarded` 头的请求即使 Host 是本机也不当作本机请求。远程请求在服务端被拒绝（`403`，体带 `remote:true`）的操作：`/api/settings…` 和 `/api/remote-access` 的非 GET 请求、`/api/chatgpt/login|disconnect`、`/api/acp/` 下除 `jobs`、`timings` 外的全部接口（含请求日志），以及路径中任一段含 `delete` 或 `clear` 的接口（含各 `*-delete-plan`）和 `DELETE` 方法。规则在 `lib/remote-access.mjs`。
 - 请求体为 JSON（`Content-Type: application/json`），上传类接口例外（见下文）。
 - 错误统一返回 `{ "error": "中文说明" }`，HTTP 状态非 2xx。前端直接把 `error` 显示给用户。
 - `409`：材料或结果正在提交（存在 `.output-transaction.json` 或材料提交日志）。提示用户稍后重试或重启。
@@ -272,6 +273,8 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | POST | `/api/settings/test` | 测试 MinerU、视觉模型等。体：`{kind, settings?, task?}` |
 | GET | `/api/settings/test/:jobId` | 测试结果 |
 | POST | `/api/settings/test/:jobId/cancel` | 停止测试 |
+| GET | `/api/remote-access` | 手机和平板访问的设置与状态：`{enabled, hosts[], logins[], port, remote, login, lastRejected}`。`port` 是本服务的端口（设置页据此显示 `tailscale serve --bg <端口>`）；`remote` 为真表示这次请求来自手机或平板（`login` 是它的 Tailscale 账号），此时 `lastRejected` 总是 `null`；本机请求时 `lastRejected` 是最近一次因账号未被允许而拒绝的 `{host, login, at}`（只在内存中，重启清空） |
+| POST | `/api/remote-access` | 只限本机。体：`{enabled, hosts[], logins[]}`。地址须以 `.ts.net` 结尾（会去掉 `https://`、路径和 `:443`，统一小写），账号统一小写；各最多 8 个；打开时两者都不能为空。保存在 `settings.json` 的 `remoteAccess`，立即生效。返回同 GET |
 | POST | `/api/settings/acp-logout` | 体：`{profileId, confirm:true}`（Antigravity 或 Claude 的模型连接） |
 | POST | `/api/acp/connect` | 体：`{action, profileId, settings?}`，action ∈ `inspect/login/text/vision` |
 

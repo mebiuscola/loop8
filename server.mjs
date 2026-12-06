@@ -62,6 +62,7 @@ import {UNSAFE_PORTS} from './lib/ports.mjs';
 import {setAcpTraceDir,listTraces,tracePath,clearTraces} from './lib/acp-trace.mjs';
 import {migrateDoubtCounts,pageHints,deckNotes,doubtSummary,exactPages,readHintChecks,setHintCheck,checkpointFile,doubtRules} from './lib/doubts.mjs';
 import {previewService,pdfInfo} from './lib/preview.mjs';
+import {classifyRequest,normalizeRemote,remoteRefusal,validateRemote} from './lib/remote-access.mjs';
 import {listCourses,createCourse,renameCourse,courseDeletePlan,deleteCourse,checkPlacement} from './lib/courses.mjs';
 import {prepService,handlePrep,prepRoutes} from './lib/prep-work.mjs';
 import {conceptIndex,listView,entryView,entryWithStats,weekView,courseView,createEntry,updateEntry,deletePlan as conceptDeletePlan,deleteEntry,mergeEntries,splitEntry,setHidden,fileHit,deleteHit,addRelation,deleteRelation,seedFromGlossaries} from './lib/concepts.mjs';
@@ -79,6 +80,8 @@ defaults.previewEngine='auto';defaults.libreOfficePath='';defaults.visionEnabled
 Object.assign(defaults,{parseBaseUrl:'',parseModel:'',parseApiKey:'',parseConcurrency:2,compactPptImages:false,browserPath:'',fallbackEnabled:false,fallbackBaseUrl:'',fallbackModel:'',fallbackApiKey:''});
 Object.assign(defaults,{acpConcurrency:PROVIDER_LIMIT,chatgptConcurrency:PROVIDER_LIMIT});
 const config=async()=>({...defaults,...await json(path.join(DATA,'settings.json'),{})});
+// Phone/tablet access (lib/remote-access.mjs): read once at start, changed only through /api/remote-access.
+let remoteAccess=normalizeRemote((await config()).remoteAccess),lastRejected=null;
 const classDir=id=>{if(!/^Week_[\w\-\u0080-\uffff]+$/.test(id)||id.includes('..'))throw Error('无效项目 ID。');return path.join(DATA,'classes',id);};
 const projectWrites=new Map();
 function readProject(id,dir=classDir(id)){
@@ -854,9 +857,20 @@ function validateSettings(s){validateModelRouting(s);
 const server=http.createServer(async(req,res)=>{
  let releaseRequest;
  try{
-  const host=req.headers.host;if(!/^(?:127\.0\.0\.1|localhost):\d+$/i.test(host||''))return respond(res,403,{error:'只允许本机访问。'});
-  if(req.headers.origin&&req.headers.origin!==`http://${host}`)return respond(res,403,{error:'拒绝跨站请求。'});
+  // This computer, or a phone/tablet through Tailscale Serve when allowed (lib/remote-access.mjs).
+  const who=classifyRequest(req.headers,remoteAccess);
+  if(!who.ok){if(who.rejected)lastRejected={...who.rejected,at:new Date().toISOString()};return respond(res,403,{error:who.error});}
+  const host=req.headers.host;
   const url=new URL(req.url,`http://${host}`),parts=url.pathname.split('/').filter(Boolean),method=req.method;
+  if(who.remote){const refusal=remoteRefusal(method,url.pathname);if(refusal)return respond(res,403,{error:refusal,remote:true});}
+  if(url.pathname==='/api/remote-access'){
+   if(method==='POST'){
+    const next=validateRemote(normalizeRemote(await payload(req)));
+    await saveSettings({...await config(),remoteAccess:next});remoteAccess=next;
+    if(lastRejected&&next.logins.includes(lastRejected.login))lastRejected=null;
+   }else if(method!=='GET')throw Error('无效操作。');
+   return respond(res,200,{...remoteAccess,port:server.address().port,remote:who.remote,login:who.remote?who.login:'',lastRejected:who.remote?null:lastRejected});
+  }
   if(url.pathname==='/api/events'&&method==='GET'){
    res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store','Connection':'keep-alive','X-Accel-Buffering':'no'});
    res.write('retry: 3000\n\n');listeners.add(res);req.on('close',()=>listeners.delete(res));return;
