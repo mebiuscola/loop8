@@ -1,11 +1,12 @@
 <script lang="ts">
  // 课前问题: the questions in this week's course description and the student's answers
- // (docs/tasks/009-prep-questions-ui.md). The model only ever suggests changes to an answer;
+ // (docs/tasks/009-prep-questions-ui.md), grouped under their premise with the readings it names
+ // (docs/tasks/010-prep-groups.md). The model only ever suggests changes to an answer;
  // the student accepts them one by one or edits the answer directly.
  import {onDestroy} from 'svelte';
  import Modal from '../Modal.svelte';
  import ErrorNote from '../ErrorNote.svelte';
- import {api,ApiError,type Project,type PrepView,type PrepQuestion,type PrepChange,type PrepDiscussMode,type PrepJobStart,type JobKind,type PrepSource,type PrepParagraph} from '../../lib/api';
+ import {api,ApiError,type Project,type PrepView,type PrepQuestion,type PrepChange,type PrepDiscussMode,type PrepJobStart,type JobKind,type PrepSource,type PrepParagraph,type PrepGroup,type PrepReading} from '../../lib/api';
  import {router,courseHref} from '../../lib/router.svelte';
  import {type AnswerRow,statusLabel,sourceLabel,versionLabel,changeLabel,questionFlags,wordCount,wordDiff,answerRows,changeOutdated,quoteParts,jobKind,formatTime} from '../../lib/prep';
 
@@ -24,11 +25,26 @@
  $effect(()=>{const key=project.id+'|'+((project as {revision?:number}).revision??0)+'|'+JSON.stringify(project.prep??null)+'|'+(project.bbText??'').length;if(key!==loadedFor){loadedFor=key;load();}});
 
  const questions=$derived(view?.questions??[]);
+ const groups=$derived(view?.groups??[]);
+ // The list shows each premise with its questions, then the questions without one.
+ type Section={group:PrepGroup|null;questions:PrepQuestion[]};
+ const sections=$derived.by(()=>{
+  const ids=new Set(groups.map(g=>g.id));
+  const out:Section[]=groups.map(g=>({group:g,questions:questions.filter(q=>q.groupId===g.id)}));
+  const loose=questions.filter(q=>!q.groupId||!ids.has(q.groupId));
+  if(loose.length)out.push({group:null,questions:loose});
+  return out;
+ });
+ const groupOf=(q:PrepQuestion)=>q.groupId?groups.find(g=>g.id===q.groupId)??null:null;
+ const sectionOf=(q:PrepQuestion)=>sections.find(s=>s.questions.includes(q))??null;
+ const readingName=(r:PrepReading)=>r.sourceId?view?.readings.find(x=>x.sourceId===r.sourceId)?.name??null:null;
+ const readHref=(sourceId:string)=>courseHref(project.id,'read','ref/'+encodeURIComponent(sourceId)+'/p/1');
+ const premiseShort=(g:PrepGroup)=>g.premise.length>60?g.premise.slice(0,58)+'…':g.premise;
  const selected=$derived(questions.find(q=>q.id===rest)??questions[0]??null);
  function select(q:PrepQuestion){if(edit)void saveEdit();router.go(courseHref(project.id,'prep',q.id));}
  // Per-question panels close when another question opens.
  let shownId='';
- $effect(()=>{const id=selected?.id??'';if(id!==shownId){shownId=id;showQuote=false;renaming=false;menuOpen=false;rewording=null;}});
+ $effect(()=>{const id=selected?.id??'';if(id!==shownId){shownId=id;showQuote=false;renaming=false;menuOpen=false;moveOpen=false;rewording=null;}});
 
  // ---- requests that are running -------------------------------------------------------------
  // Requests started here are followed until they end so a failure can be shown; any request
@@ -72,19 +88,52 @@
   actionError='';
   try{follow(await api.prepFind(project.id),'find');}catch(e){actionError=fail(e);}
  }
- let adding=$state(false),newText=$state('');
+ // Adding a question: to a group (its id) or to the questions without a premise (null).
+ let addingTo=$state<string|null|undefined>(undefined),newText=$state('');
  async function addQuestion(e:SubmitEvent){
-  e.preventDefault();if(!newText.trim())return;actionError='';
-  try{const r=await api.prepQuestion(project.id,{action:'add',text:newText.trim(),after:selected?.id});newText='';adding=false;await load();router.go(courseHref(project.id,'prep',r.result));}
+  e.preventDefault();if(!newText.trim()||addingTo===undefined)return;actionError='';
+  const groupId=addingTo,last=sections.find(s=>(s.group?.id??null)===groupId)?.questions.at(-1);
+  try{const r=await api.prepQuestion(project.id,{action:'add',text:newText.trim(),groupId,after:last?.id});newText='';addingTo=undefined;await load();router.go(courseHref(project.id,'prep',r.result));}
   catch(err){actionError=fail(err);}
+ }
+ // Groups: a premise is written or corrected by hand, its readings chosen from this week's references.
+ let groupMenu=$state<string|null>(null);
+ let premiseEdit=$state<{groupId:string|null;text:string}|null>(null);
+ async function savePremise(e:SubmitEvent){
+  e.preventDefault();if(!premiseEdit?.text.trim())return;actionError='';
+  const {groupId,text}=premiseEdit;
+  try{await api.prepGroup(project.id,groupId?{action:'edit',groupId,premise:text.trim()}:{action:'add',premise:text.trim()});premiseEdit=null;await load();}
+  catch(err){actionError=fail(err);}
+ }
+ let readingsEdit=$state<{group:PrepGroup;chosen:string[];other:PrepReading[]}|null>(null);
+ function editReadings(g:PrepGroup){readingsEdit={group:g,chosen:g.readings.filter(r=>r.sourceId&&readingName(r)).map(r=>r.sourceId!),other:g.readings.filter(r=>!r.sourceId||!readingName(r))};}
+ async function saveReadings(){
+  if(!readingsEdit)return;actionError='';
+  const {group,chosen,other}=readingsEdit;
+  const readings=[...(view?.readings??[]).filter(r=>chosen.includes(r.sourceId)).map(r=>({text:r.name,sourceId:r.sourceId})),...other];
+  try{await api.prepGroup(project.id,{action:'readings',groupId:group.id,readings});readingsEdit=null;await load();}
+  catch(err){actionError=fail(err);}
+ }
+ let groupDeleting=$state<PrepGroup|null>(null);
+ async function deleteGroup(){
+  if(!groupDeleting)return;deleteBusy=true;
+  try{await api.prepGroup(project.id,{action:'delete',groupId:groupDeleting.id,confirm:true});groupDeleting=null;await load();}
+  catch(e){actionError=fail(e);}finally{deleteBusy=false;}
+ }
+ let moveOpen=$state(false);
+ async function moveToGroup(q:PrepQuestion,groupId:string|null){
+  actionError='';
+  try{await api.prepQuestion(project.id,{action:'group',questionId:q.id,groupId});await load();}catch(e){actionError=fail(e);}
  }
  let renaming=$state(false),renameText=$state('');
  async function rename(e:SubmitEvent){
   e.preventDefault();if(!selected)return;actionError='';
   try{await api.prepQuestion(project.id,{action:'edit',questionId:selected.id,text:renameText});renaming=false;await load();}catch(err){actionError=fail(err);}
  }
+ /** Up or down within its own group. */
+ const neighbour=(q:PrepQuestion,by:number)=>{const list=sectionOf(q)?.questions??[];return list[list.indexOf(q)+by]??null;};
  async function move(q:PrepQuestion,by:number){
-  const to=questions.indexOf(q)+by;if(to<0||to>=questions.length)return;
+  const other=neighbour(q,by);if(!other)return;const to=questions.indexOf(other);
   try{await api.prepQuestion(project.id,{action:'move',questionId:q.id,to});await load();}catch(e){actionError=fail(e);}
  }
  let deleting=$state<{questionId:string;text:string;paragraphs:number;versions:number;chat:number}|null>(null),deleteBusy=$state(false);
@@ -258,11 +307,44 @@
    <p class="note warn" role="status">课程说明已变化 · 可重新找题（已有的答案会保留）</p>
   {/if}
   {#if loadError}<p class="note"><ErrorNote text={loadError}/></p>{/if}
+  {#each sections as section (section.group?.id??'loose')}
+   {@const g=section.group}
+   <section class="group" aria-label={g?'题组':'其他问题'}>
+    {#if g}
+     <div class="premise-card">
+      <div class="premise-top">
+       <span class="tag">前提</span>
+       <span class="progress">{g.summary.final}/{g.summary.total} 已定稿</span>
+       <div class="menu">
+        <button class="btn btn-quiet small" onclick={()=>groupMenu=groupMenu===g.id?null:g.id} aria-haspopup="menu" aria-expanded={groupMenu===g.id} aria-label="题组更多操作">⋯</button>
+        {#if groupMenu===g.id}
+         <div class="menu-list" role="menu">
+          <button role="menuitem" onclick={()=>{groupMenu=null;premiseEdit={groupId:g.id,text:g.premise};}}>改写前提</button>
+          <button role="menuitem" onclick={()=>{groupMenu=null;editReadings(g);}}>指定文献</button>
+          <button role="menuitem" class="danger" onclick={()=>{groupMenu=null;groupDeleting=g;}}>删除题组…</button>
+         </div>
+        {/if}
+       </div>
+      </div>
+      <p class="premise">{g.premise}</p>
+      {#if g.readings.length}
+       <ul class="readings">
+        {#each g.readings as r,ri (ri)}
+         {@const name=readingName(r)}
+         <li>{#if name&&r.sourceId}<a href={readHref(r.sourceId)} title="打开这篇文献">{name}</a>{:else}<span class="missing">{r.text} · 本周没有上传这篇</span>{/if}</li>
+        {/each}
+       </ul>
+      {/if}
+      {#if g.origin==='extracted'&&!g.found}<span class="flag">原文中找不到</span>{:else if g.origin==='extracted'&&!g.inBb}<span class="flag">介绍里已没有</span>{/if}
+     </div>
+    {:else if groups.length}
+     <h2 class="loose">其他问题</h2>
+    {/if}
   <ol>
-   {#each questions as q,i (q.id)}
+   {#each section.questions as q,i (q.id)}
     <li>
      <button class="item" class:on={selected?.id===q.id} onclick={()=>select(q)} aria-current={selected?.id===q.id?'true':undefined}>
-      <span class="num">{i+1}</span>
+      <span class="num">{q.number||i+1}</span>
       <span class="qtext">{q.text}</span>
       <span class="meta">
        <span class="state {q.status}">{statusLabel[q.status]}</span>
@@ -274,14 +356,21 @@
     </li>
    {/each}
   </ol>
-  {#if view&&view.found&&!questions.length}<p class="note">课程说明里没有找到需要回答的题目。可以手动添加。</p>{/if}
-  {#if adding}
-   <form class="add" onsubmit={addQuestion}>
-    <textarea bind:value={newText} rows="3" aria-label="新题目" placeholder="题目原文"></textarea>
-    <div class="row"><button type="button" class="btn btn-quiet" onclick={()=>{adding=false;newText='';}}>取消</button><button class="btn" disabled={!newText.trim()}>添加</button></div>
+    {#if g}
+     {#if addingTo===g.id}{@render addForm()}{:else}<button class="btn btn-quiet add-btn" onclick={()=>{addingTo=g.id;newText='';}}>＋ 这组加一题</button>{/if}
+    {/if}
+   </section>
+  {/each}
+  {#if view&&view.found&&!questions.length&&!groups.length}<p class="note">课程说明里没有找到需要回答的题目。可以手动添加。</p>{/if}
+  {#if premiseEdit&&!premiseEdit.groupId}
+   <form class="add" onsubmit={savePremise}>
+    <textarea bind:value={premiseEdit.text} rows="3" aria-label="新题组的前提" placeholder="前提，例如：Read … and answer the following questions"></textarea>
+    <div class="row"><button type="button" class="btn btn-quiet" onclick={()=>premiseEdit=null}>取消</button><button class="btn" disabled={!premiseEdit.text.trim()}>新建题组</button></div>
    </form>
+  {/if}
+  {#if addingTo===null}{@render addForm()}
   {:else if view}
-   <button class="btn btn-quiet add-btn" onclick={()=>adding=true}>＋ 添加题目</button>
+   <div class="row left add-btn"><button class="btn btn-quiet" onclick={()=>{addingTo=null;newText='';}}>＋ 添加题目</button><button class="btn btn-quiet" onclick={()=>premiseEdit={groupId:null,text:''}}>＋ 新建题组</button></div>
   {/if}
  </aside>
 
@@ -297,6 +386,21 @@
   {:else}
    {@const q=selected}
    {@const paras=paragraphsOf(q)}
+   {@const g=groupOf(q)}
+   {#if g}
+    <div class="premise-head" aria-label="这道题的前提">
+     <span class="tag">前提</span>
+     <p class="premise">{g.premise}</p>
+     {#if g.readings.length}
+      <ul class="readings">
+       {#each g.readings as r,ri (ri)}
+        {@const name=readingName(r)}
+        <li>{#if name&&r.sourceId}<a href={readHref(r.sourceId)}>{name}</a>{:else}<span class="missing">{r.text} · 本周没有上传这篇</span>{/if}</li>
+       {/each}
+      </ul>
+     {/if}
+    </div>
+   {/if}
    <header class="answer-head">
     <div class="qline">
      {#if renaming}
@@ -305,7 +409,7 @@
        <div class="row"><button type="button" class="btn btn-quiet" onclick={()=>renaming=false}>取消</button><button class="btn" disabled={!renameText.trim()}>保存</button></div>
       </form>
      {:else}
-      <h2>{q.text}</h2>
+      <h2>{#if q.number}<span class="qnum">{q.number}.</span> {/if}{q.text}</h2>
      {/if}
      <div class="qmeta">
       <span class="state {q.status}">{statusLabel[q.status]}</span>
@@ -327,8 +431,10 @@
         <button role="menuitem" onclick={()=>{menuOpen=false;copy(q);}} disabled={!q.answer.paragraphs.length}>复制英文答案</button>
         <a role="menuitem" href={api.prepExportUrl(project.id)} download onclick={()=>menuOpen=false}>导出本周问答（Markdown）</a>
         <button role="menuitem" onclick={()=>{menuOpen=false;renaming=true;renameText=q.text;}} disabled={!!q.running}>改写题目</button>
-        {#if questions.indexOf(q)>0}<button role="menuitem" onclick={()=>{menuOpen=false;move(q,-1);}}>上移</button>{/if}
-        {#if questions.indexOf(q)<questions.length-1}<button role="menuitem" onclick={()=>{menuOpen=false;move(q,1);}}>下移</button>{/if}
+        {#if neighbour(q,-1)}<button role="menuitem" onclick={()=>{menuOpen=false;move(q,-1);}}>上移</button>{/if}
+        {#if neighbour(q,1)}<button role="menuitem" onclick={()=>{menuOpen=false;move(q,1);}}>下移</button>{/if}
+        {#each groups.filter(x=>x.id!==q.groupId) as other (other.id)}<button role="menuitem" onclick={()=>{menuOpen=false;moveToGroup(q,other.id);}}>移到：{premiseShort(other)}</button>{/each}
+        {#if q.groupId}<button role="menuitem" onclick={()=>{menuOpen=false;moveToGroup(q,null);}}>移到：其他问题</button>{/if}
         <button role="menuitem" class="danger" onclick={()=>{menuOpen=false;planDelete();}} disabled={!!q.running}>删除这道题…</button>
        </div>
       {/if}
@@ -351,7 +457,7 @@
      {#if q.running}
       <p class="running" role="status">AI 正在起草…{runningStage(q.id)?' '+runningStage(q.id):''}</p>
      {:else}
-      <p>还没有答案。可以让 AI 根据本周课件和参考文献起草，再一起修改；也可以自己写。</p>
+      <p>还没有答案。可以让 AI 根据{groupOf(q)?.readings.some(r=>readingName(r))?'指定文献和本周材料':'本周课件和参考文献'}起草，帮你读懂这道题，再一起修改；也可以自己写。</p>
       <div class="row"><button class="btn btn-primary" onclick={()=>draft(q)}>和 AI 一起起草</button><button class="btn" onclick={()=>writeYourself(q)}>自己写</button></div>
      {/if}
     </div>
@@ -378,7 +484,7 @@
     <div class="row left"><button class="btn btn-quiet" onclick={()=>addParagraph(q)}>＋ 加一段</button>
      {#if q.answer.paragraphs.length&&!q.running}<button class="btn btn-quiet" onclick={()=>draft(q)} title="新的初稿会作为建议，不会覆盖你的答案">让 AI 重新起草</button>{/if}
     </div>
-    {#if q.evidence.length||q.uncertainty}
+    {#if q.evidence.length||(q.uncertainty&&q.uncertainty!=='暂无')}
      <section class="evidence">
       <h3>依据 <small>（AI 起草时用到的本周材料）</small></h3>
       {#if q.evidence.length}<ul>{#each q.evidence as e (e.cite)}<li><span class="src">{e.source}{pageOf(e)?' · '+pageOf(e):''}</span>{#if e.use}：{e.use}{/if}</li>{/each}</ul>{/if}
@@ -411,12 +517,19 @@
     {#if q.answer.paragraphs.some(p=>p.chineseStale)}<button class="btn" onclick={()=>discuss(q,'chinese')} disabled={!!q.running}>重写中文</button>{/if}
    </div>
    <form class="say" onsubmit={send}>
-    <textarea value={messages[q.id]??''} oninput={e=>messages[q.id]=e.currentTarget.value} rows="3" aria-label="想怎么改" placeholder="想怎么改？例如：论点集中到叙述者；压到 250 词" disabled={!q.answer.paragraphs.length}></textarea>
+    <textarea value={messages[q.id]??''} oninput={e=>messages[q.id]=e.currentTarget.value} rows="3" aria-label="想怎么改" placeholder="想怎么改？例如：多讲讲这个概念在文中的位置；举一个原文的例子" disabled={!q.answer.paragraphs.length}></textarea>
     <button class="btn" disabled={!messages[q.id]?.trim()||!q.answer.paragraphs.length||!!q.running}>发送</button>
    </form>
   {/if}
  </aside>
 </div>
+
+{#snippet addForm()}
+ <form class="add" onsubmit={addQuestion}>
+  <textarea bind:value={newText} rows="3" aria-label="新题目" placeholder="题目原文"></textarea>
+  <div class="row"><button type="button" class="btn btn-quiet" onclick={()=>{addingTo=undefined;newText='';}}>取消</button><button class="btn" disabled={!newText.trim()}>添加</button></div>
+ </form>
+{/snippet}
 
 {#snippet suggestion(q:PrepQuestion,c:PrepChange,p:{english:string;chinese:string}|null)}
  {@const outdated=changeOutdated(c,q)}
@@ -462,6 +575,38 @@
     </li>
    {/each}
   </ol>
+ </Modal>
+{/if}
+
+{#if premiseEdit?.groupId}
+ <Modal title="改写前提" onclose={()=>premiseEdit=null}>
+  <form id="premise-form" onsubmit={savePremise}><textarea bind:value={premiseEdit.text} rows="4" aria-label="前提"></textarea></form>
+  {#snippet actions()}<button class="btn" form="premise-form" disabled={!premiseEdit?.text.trim()}>保存</button>{/snippet}
+ </Modal>
+{/if}
+
+{#if readingsEdit}
+ <Modal title="指定文献" onclose={()=>readingsEdit=null}>
+  <p class="quoted">{readingsEdit.group.premise}</p>
+  {#if view?.readings.length}
+   <fieldset class="pick"><legend>本周的参考文献</legend>
+    {#each view.readings as r (r.sourceId)}
+     <label><input type="checkbox" value={r.sourceId} bind:group={readingsEdit.chosen}/> {r.name}</label>
+    {/each}
+   </fieldset>
+  {:else}<p class="note">本周还没有上传参考文献。</p>{/if}
+  {#if readingsEdit.other.length}
+   <ul class="readings">{#each readingsEdit.other as r,ri (ri)}<li><span class="missing">{r.text} · 本周没有上传这篇</span> <button class="link" onclick={()=>readingsEdit&&(readingsEdit.other=readingsEdit.other.filter((_,k)=>k!==ri))}>去掉</button></li>{/each}</ul>
+  {/if}
+  {#snippet actions()}<button class="btn" onclick={saveReadings}>保存</button>{/snippet}
+ </Modal>
+{/if}
+
+{#if groupDeleting}
+ <Modal title="删除题组" onclose={()=>groupDeleting=null} busy={deleteBusy}>
+  <p>删除这个前提。{groupDeleting.summary.total?`它下面的 ${groupDeleting.summary.total} 道题会移到"其他问题"，答案、版本和讨论都不动。`:''}课程说明本身不会改动。</p>
+  <p class="quoted">{groupDeleting.premise}</p>
+  {#snippet actions()}<button class="btn btn-danger" onclick={deleteGroup} disabled={deleteBusy}>{deleteBusy?'正在删除…':'删除题组'}</button>{/snippet}
  </Modal>
 {/if}
 
@@ -571,4 +716,22 @@
  .current{font-size:var(--text-xs);color:var(--status-done-fg);}
  .vbody{padding:var(--space-2) var(--space-3);font-family:var(--font-reading);border-left:2px solid var(--line-strong);}
  .quoted{font-family:var(--font-reading);color:var(--fg-muted);}
+ .group{border-bottom:1px solid var(--line);padding-bottom:var(--space-1);}
+ .premise-card{margin:var(--space-2) var(--space-2) 0;padding:var(--space-2);border-left:3px solid var(--kind-original);background:var(--bg-raised);border-radius:var(--radius-sm);display:flex;flex-direction:column;gap:var(--space-1);}
+ .premise-top{display:flex;align-items:center;gap:var(--space-2);}
+ .premise-top .menu{margin-left:auto;}
+ .small{min-height:0;padding:0 var(--space-2);}
+ .tag{font-size:var(--text-xs);color:var(--kind-original);font-weight:var(--weight-medium);}
+ .progress{font-size:var(--text-xs);color:var(--fg-muted);}
+ .premise{margin:0;font-family:var(--font-reading);font-size:var(--text-sm);line-height:1.5;white-space:pre-wrap;}
+ .premise-card .premise{display:-webkit-box;-webkit-line-clamp:4;line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;}
+ .readings{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-2);font-size:var(--text-xs);}
+ .readings a{color:var(--kind-original);}
+ .missing{color:var(--status-stopped-fg);}
+ .loose{font-size:var(--text-sm);color:var(--fg-muted);margin:var(--space-3) var(--space-3) 0;}
+ .premise-head{margin:0 0 var(--space-3);padding:var(--space-2) var(--space-3);border-left:3px solid var(--kind-original);background:var(--bg-surface);display:flex;flex-direction:column;gap:var(--space-1);}
+ .premise-head .premise{font-size:var(--text-md);}
+ .qnum{color:var(--fg-muted);margin-right:.3em;}
+ .pick{border:0;padding:0;margin:var(--space-2) 0;display:flex;flex-direction:column;gap:var(--space-1);}
+ .pick legend{font-size:var(--text-sm);color:var(--fg-muted);margin-bottom:var(--space-1);}
 </style>

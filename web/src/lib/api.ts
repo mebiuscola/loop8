@@ -52,13 +52,16 @@ export interface PrepParagraph{id:string;english:string;chinese:string;source:Pr
 export interface PrepChange{id:string;kind:'replace'|'insert'|'delete';paragraphId?:string;after?:string|null;english?:string;chinese?:string;chineseOnly?:boolean;state:'open'|'accepted'|'edited'|'rejected';}
 export interface PrepEvidence{cite:string;sourceId:string;source:string;kind:'courseware'|'reference';pageIndex:number|null;printedPage?:string|number|null;use:string;}
 export interface PrepRunning{kind:'find'|'draft'|'discuss';jobId:string|null;transport:'api'|'chatgpt'|'acp'|null;started:string;}
-export interface PrepQuestion{id:string;text:string;origin:'extracted'|'manual';quote:string;found:boolean;inBb:boolean;final:boolean;status:PrepStatus;words:number;running:PrepRunning|null;
+export interface PrepQuestion{id:string;groupId:string|null;number:string;text:string;origin:'extracted'|'manual';quote:string;found:boolean;inBb:boolean;final:boolean;status:PrepStatus;words:number;running:PrepRunning|null;
  answer:{rev:number;paragraphs:PrepParagraph[]};evidence:PrepEvidence[];uncertainty:string;
  suggestion:{id:string;baseRev:number;at:string;mode:string;instruction:string;note:string;changes:PrepChange[]}|null;
  versions:{rev:number;at:string;why:'draft'|'accept'|'manual'|'restore';paragraphs:PrepParagraph[]}[];
  chat:{role:'user'|'ai';text:string;at:string;mode?:string}[];}
 export interface PrepSummary{total:number;unanswered:number;draft:number;discussing:number;final:number;bbChanged:boolean;}
-export interface PrepView{/** The course description the questions are found in (saved text and description files). */courseInfo:string;found:string|null;bbChanged:boolean;summary:PrepSummary;finding:PrepRunning|null;questions:PrepQuestion[];}
+export interface PrepReading{text:string;sourceId:string|null;}
+/** A premise ("Read X and answer the following questions") with the readings it names. */
+export interface PrepGroup{id:string;premise:string;quote:string;found:boolean;inBb:boolean;origin:'extracted'|'manual';readings:PrepReading[];readingsEdited?:boolean;summary:Omit<PrepSummary,'bbChanged'>;}
+export interface PrepView{/** The course description the questions are found in (saved text and description files). */courseInfo:string;found:string|null;bbChanged:boolean;summary:PrepSummary;finding:PrepRunning|null;groups:PrepGroup[];questions:PrepQuestion[];/** This week's references, for matching named readings. */readings:{sourceId:string;name:string}[];}
 export type PrepDiscussMode='revise'|'concise'|'chinese'|'on-topic'|'hints';
 export interface PrepJobStart{id:string;transport:'api'|'chatgpt'|'acp';}
 
@@ -213,7 +216,8 @@ export const api={
  prepDiscuss:(id:string,questionId:string,mode:PrepDiscussMode,message?:string)=>post<PrepJobStart>(project(id)+'/prep-discuss',{questionId,mode,message}),
  prepChange:(id:string,questionId:string,changeId:string,action:'accept'|'reject'|'accept-edited',edited?:{english:string;chinese:string})=>post<unknown>(project(id)+'/prep-change',{questionId,changeId,action,...edited}),
  prepAnswer:(id:string,questionId:string,rev:number,paragraphs:{id?:string;english:string;chinese:string}[])=>post<unknown>(project(id)+'/prep-answer',{questionId,rev,paragraphs}),
- prepQuestion:(id:string,change:{action:'add';text:string;after?:string}|{action:'edit';questionId:string;text:string}|{action:'move';questionId:string;to:number})=>post<{result:string}>(project(id)+'/prep-question',change),
+ prepQuestion:(id:string,change:{action:'add';text:string;after?:string;groupId?:string|null}|{action:'edit';questionId:string;text:string;number?:string}|{action:'move';questionId:string;to:number}|{action:'group';questionId:string;groupId:string|null})=>post<{result:string}>(project(id)+'/prep-question',change),
+ prepGroup:(id:string,change:{action:'add';premise:string}|{action:'edit';groupId:string;premise:string}|{action:'readings';groupId:string;readings:PrepReading[]}|{action:'move';groupId:string;to:number}|{action:'delete';groupId:string;confirm:true})=>post<{result:string}>(project(id)+'/prep-group',change),
  prepFinal:(id:string,questionId:string,final:boolean)=>post<unknown>(project(id)+'/prep-final',{questionId,final}),
  prepRestore:(id:string,questionId:string,rev:number)=>post<unknown>(project(id)+'/prep-restore',{questionId,rev}),
  prepDeletePlan:(id:string,questionId:string)=>request<{questionId:string;text:string;status:PrepStatus;paragraphs:number;versions:number;chat:number}>(project(id)+'/prep-delete-plan?question='+encodeURIComponent(questionId)),
