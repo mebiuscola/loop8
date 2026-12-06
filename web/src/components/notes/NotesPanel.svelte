@@ -22,12 +22,22 @@
  const shown=$derived(sorted.filter(n=>filter==='all'||n.kind===filter));
  const groups=$derived.by(()=>{
   const out:{title:string;items:Note[]}[]=[];
-  for(const n of shown){const title=noteWhere(project,n.anchor).split(' · ').slice(0,n.anchor.type==='session'?2:1).join(' · ');const last=out.at(-1);if(last?.title===title)last.items.push(n);else out.push({title,items:[n]});}
+  for(const n of shown){const title=groupOf(n);const last=out.at(-1);if(last?.title===title)last.items.push(n);else out.push({title,items:[n]});}
   return out;
  });
 
+ // The heading a note is listed under (same rule as lib/notes.mjs noteGroup).
+ function groupOf(n:Note){
+  const a=n.anchor;
+  if(a.type==='week')return '本周';
+  if(a.type==='session'){const s=project.sessions.find(s=>s.id===a.sessionId);return s?s.type+' · '+s.title:'已删除的课堂';}
+  return project.files.find(f=>f.id===a.sourceId)?.name||'已删除的材料';
+ }
+ /** Where a note opens; null when its material or class was deleted (it then opens for editing). */
  function hrefOf(n:Note){
   const a=n.anchor,enc=encodeURIComponent;
+  if('sourceId' in a&&!project.files.some(f=>f.id===a.sourceId))return null;
+  if(a.type==='session'&&!project.sessions.some(s=>s.id===a.sessionId))return null;
   if(a.type==='ppt')return courseHref(project.id,'read','ppt/'+enc(a.sourceId)+'/p/'+(a.pageIndex+1));
   if(a.type==='reading')return courseHref(project.id,'read','ref/'+enc(a.sourceId)+'/p/'+((a.pageIndex??0)+1));
   if(a.type==='session')return courseHref(project.id,'class',enc(a.sessionId)+'/t/'+a.atMs);
@@ -54,7 +64,7 @@
  </div>
  {#if notes.error}<p class="error"><ErrorNote text={notes.error}/></p>{/if}
  <div class="list">
-  {#each groups as g (g.title)}
+  {#each groups as g, gi (gi+'|'+g.title)}
    <h3>{g.title}</h3>
    <ul>
     {#each g.items as n (n.id)}

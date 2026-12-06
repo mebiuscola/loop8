@@ -23,7 +23,7 @@ import {localFontService,presentationFonts} from './lib/fonts.mjs';
 import {migrateOutputs,outputPath} from './lib/outputs.mjs';
 import {mergeProject,projectBase,rememberProject} from './lib/project-merge.mjs';
 import {weekSummary,weekJournal,pendingWeeks,pendingProject,deleteWeek,renameWeek} from './lib/week-actions.mjs';
-import {readNotes,createNote,editNote,deleteNote,notesForAsk,notesForDeepDive,notesInput,notesMarkdown,sortNotes,USER_NOTES_RULE} from './lib/notes.mjs';
+import {readNotes,notesOrNone,createNote,editNote,deleteNote,notesForAsk,notesForDeepDive,notesInput,notesKey,notesMarkdown,sortNotes,USER_NOTES_RULE} from './lib/notes.mjs';
 import {deletionPlan,deleteSession,renameSession,titledOutput} from './lib/session-actions.mjs';
 import {materialDeleteJournal,materialDeletionPlan,deleteMaterial} from './lib/material-delete.mjs';
 import {legacyReading} from './lib/reader.mjs';
@@ -688,7 +688,10 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
   // A reference is translated with its own glossary (lib/reference-terms.mjs), not the week's courseware glossary.
   model=mode==='reference'?routed:withTerminology(routed,await weeklyTerminology(p,dir),await skill('terminology'));
   const common={dir,model,prompts,stage,putClass,getClass,sessionIds,signal,busyMaterials,publishResult,taskState:p.tasks[key],existingOnly:mode!=='preparation',allowIncompleteMaterials:mode==='preparation'&&p.files.some(f=>f.role==='ppt'&&f.parsed)};
-  if(mode==='analysis'||mode==='week')common.userNotes=useNotes?notesInput(p,notesForDeepDive(await readNotes(dir),mode==='analysis'?sessionId:null)):[];
+  if(mode==='analysis'||mode==='week'){
+   const mine=useNotes?notesForDeepDive(await notesOrNone(dir),mode==='analysis'?sessionId:null):[];
+   Object.assign(common,{userNotes:notesInput(p,mine),notesKey:useNotes?notesKey(mine):null});
+  }
   if(!reference){
    const latest=await getClass(p.id),inputIds=new Set(p.tasks[key].inputFiles);
    if(latest.files.some(f=>!['srt','audio'].includes(f.role)&&!inputIds.has(f.id)))common.inputRevision=p.tasks[key].inputRevision;
@@ -778,11 +781,11 @@ async function ask(p,question,settings,{scope='week',focus=null,useNotes=true,..
  const system=await skill('qa')+'\n\n'+await skill('terminology'),weeklyTerms=await weeklyTerminology(p,dir),focusKey=JSON.stringify(focus),history=(p.chat||[]).filter(e=>(!p.materialDeletedAt||e.at>=p.materialDeletedAt)&&(e.scope||'week')===scope&&JSON.stringify(e.focus||null)===focusKey).slice(-8);
  const rawBase={question,scope,focusedEvidence,weeklyTerminology:weeklyTerms,sourceNotes:!focusFile&&context.materialRevision===p.materialRevision?context.sourceNotes:[],history,coverage:{totalPassages:pool.length,selectedPassages:0,method:'lexical retrieval; scoped source notes plus selected passages',scope,materialsChanged:context.materialRevision!==p.materialRevision}};
  // The user's own notes in this scope, as their own field (docs/tasks/010-my-notes.md).
- const userNotes=useNotes?notesInput(p,notesForAsk(p,await readNotes(dir),scope,focus)):[];
+ const userNotes=useNotes?notesInput(p,notesForAsk(p,await notesOrNone(dir),scope,focus)):[];
  if(userNotes.length)Object.assign(rawBase,{userNotes,userNotesRule:USER_NOTES_RULE});
  const base=budgetObject({remaining:(sys,user)=>settings.contextChars-sys.length-user.length-3000},system,rawBase,{query:question,fields:['sourceNotes','history',...(userNotes.length?['userNotes']:[])]});
  let available=settings.contextChars-system.length-JSON.stringify(base).length-3000;if(available<1000)throw Error('本次问题或课程摘要过长，请提高上下文字符上限或缩小问题范围。');
- if(!pool.length&&!focusedEvidence&&!userNotes.length)throw Error('请先生成预习或整理课堂，以便解析本周材料。');
+ if(!pool.length&&!focusedEvidence)throw Error('请先生成预习或整理课堂，以便解析本周材料。');
  const selected=[];for(const v of ranked){const length=JSON.stringify(v).length;if(length<=available){selected.push(v);available-=length;}}
  base.coverage.selectedPassages=selected.length;let answer=await complete(settings,system,JSON.stringify({...base,passages:selected}),{images,...interaction});interaction.signal?.throwIfAborted();if(referenceEvidence.length)answer=renderReadingCitations(answer,referenceEvidence.filter(e=>selected.some(p=>p.cite===e.cite)),p.id).text;
  const contextLabel=focusFile?(focus.kind==='page'?focusFile.name+' · 第 '+(focus.pageIndex+1)+' 页':focusFile.name+(focusFile.role==='reading'?' · 整篇参考文献':' · 整份课件')):scope==='week'?'本周课':scope==='preparation'?'本周教学材料':p.sessions.find(s=>s.id===scope)?.title;
@@ -986,11 +989,11 @@ const server=http.createServer(async(req,res)=>{
     if(noteId&&parts[5]==='delete'&&!parts[6]&&method==='POST')return respond(res,200,await deleteNote(dir,noteId,await payload(req)));
    }
    if(action==='notes-export'&&method==='GET'){
-    const name=encodeURIComponent(p.name+' · 我的笔记.md');
+    const name=encodeURIComponent(p.name+' · 我的笔记.md').replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
     res.writeHead(200,{'Content-Type':'text/markdown; charset=utf-8','Content-Disposition':"attachment; filename*=UTF-8''"+name,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
     return res.end(notesMarkdown(p,await readNotes(dir)));
    }
-   if(action==='week-delete-plan'&&method==='GET'){const pending=await weekJournal(DATA,id);return respond(res,200,pending?.summary||{...weekSummary(p),notes:(await readNotes(dir)).length});}
+   if(action==='week-delete-plan'&&method==='GET'){const pending=await weekJournal(DATA,id);return respond(res,200,pending?.summary||{...weekSummary(p),notes:(await notesOrNone(dir)).length});}
    if(action==='week-place'&&method==='POST'){const b=await payload(req),place=checkPlacement({courseId:b.courseId,week:b.week},await listCourses(DATA),await classes(),id);await writeProject(id,latest=>{if(!latest)return latest;for(const [k,v] of Object.entries(place)){if(v===null)delete latest[k];else latest[k]=v;}return latest;});return respond(res,200,await getClass(id));}
    if(action==='week-rename'&&method==='POST'){if(p.deletionPending)throw Error('请先完成课堂清理。');const b=await payload(req);return respond(res,200,await withPublication(id,()=>renameWeek(DATA,p,b.name,putClass)));}
    if(action==='week-delete'&&method==='POST'){assertDeletable(p);if(previews.busy(dir))throw Error('本周课件正在转换，请等待预览转换结束后再删除。');const b=await payload(req);if(b.confirm!==true)throw Error('请确认永久删除整周课程。');const result=await deleteWeek(DATA,p);projectWrites.delete(id);return respond(res,200,result);}
@@ -999,7 +1002,7 @@ const server=http.createServer(async(req,res)=>{
     const sourceId=url.searchParams.get('source');
     if(pendingMaterial&&pendingMaterial.sourceId!==sourceId)throw Error('请先完成另一份材料的删除。');
     // My notes on this material are kept (shown as "原处已删除"); the plan says how many.
-    return respond(res,200,{...(pendingMaterial?.summary||(await materialDeletionPlan(p,sourceId,dir)).summary),notes:(await readNotes(dir)).filter(n=>n.anchor.sourceId===sourceId).length});
+    return respond(res,200,{...(pendingMaterial?.summary||(await materialDeletionPlan(p,sourceId,dir)).summary),notes:(await notesOrNone(dir)).filter(n=>n.anchor.sourceId===sourceId).length});
    }
    if(action==='material-delete'&&method==='POST'){
     const b=await payload(req);
@@ -1189,7 +1192,7 @@ const server=http.createServer(async(req,res)=>{
      return respond(res,200,{sourceId:f.id,source:f.name,sourceHash,renderKey,previewIssue,drawnBy,review:f.aiParse?.review||null,notes,learningStale:pages.some(page=>page.learningStale),nativePageCount:/\.pptx$/i.test(f.name)?pptxSlideCount(await readFile(sourcePath(dir,f.stored))):undefined,generation,legacy:!!reader?.legacy||!!generation&&!reader,generated:learningReady||!!reader?.pages.some(page=>page.sourceId===f.id),stale:reportChanged||!learningReady&&!!a&&(a.materialRevision!==p.materialRevision||pages.some(page=>page.sourceHash&&page.sourceHash!==sourceHash)),sourceChanged:reportChanged||pages.some(page=>page.sourceHash&&page.sourceHash!==sourceHash),pages});
     }
    }
-   if(action==='session-delete-plan'&&method==='GET'){const sessionId=url.searchParams.get('session');return respond(res,200,{...(await deletionPlan(p,sessionId,dir)).summary,notes:(await readNotes(dir)).filter(n=>n.anchor.sessionId===sessionId).length});}
+   if(action==='session-delete-plan'&&method==='GET'){const sessionId=url.searchParams.get('session');return respond(res,200,{...(await deletionPlan(p,sessionId,dir)).summary,notes:(await notesOrNone(dir)).filter(n=>n.anchor.sessionId===sessionId).length});}
    if(action==='session-rename'&&method==='POST'){if(asking.has(id))throw Error('请等待本周问答完成后再重命名课堂。');const b=await payload(req);return respond(res,200,await withPublication(id,()=>renameSession(p,b.sessionId,b.title,dir,project=>putClass(project,{replaceChat:true}))));}
    if(action==='session-delete'&&method==='POST'){
     const b=await payload(req);if(b.confirm!==true)throw Error('请确认删除范围。');

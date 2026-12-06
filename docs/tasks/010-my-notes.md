@@ -1,6 +1,6 @@
 # 010 · 我的笔记（个人笔记层）
 
-- 状态：实现中
+- 状态：审查中（云端实现完成，待本机验证）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-3rft8x`
 - PR：（开 PR 后填写）
@@ -64,7 +64,7 @@
 
 ## 范围
 
-- 可以改：`server.mjs`、新文件 `lib/notes.mjs`、`lib/deep-dive.mjs`、`lib/week-actions.mjs`（删除计划）、`web/src/`（上面列的组件和新组件 `NotesPanel.svelte`、`NoteToolbar.svelte`、`web/src/lib/notes.ts`、`web/src/lib/notes.svelte.ts`；概览页 `OverviewWorkspace.svelte`、`MaterialRow.svelte` 只改删除确认文字）、`web/src/styles/tokens.css`（只加 `--note-*`）、`skills/qa.md`、`skills/deep_dive.md`、`skills/weekly_synthesis.md`（只加关于笔记的几句）、`docs/API.md`、`docs/ARCHITECTURE.md`、`docs/STATUS.md`、`test/`、`public/next/`（构建）。
+- 可以改：`server.mjs`、新文件 `lib/notes.mjs`、`lib/deep-dive.mjs`、`lib/study.mjs`（只把笔记传给 Deep Dive）、`lib/week-actions.mjs`（删除计划）、`web/src/`（上面列的组件和新组件 `NotesPanel.svelte`、`NoteToolbar.svelte`、`web/src/lib/notes.ts`、`web/src/lib/notes.svelte.ts`；概览页 `OverviewWorkspace.svelte`、`MaterialRow.svelte` 只改删除确认文字）、`web/src/styles/tokens.css`（只加 `--note-*`）、`skills/qa.md`、`skills/deep_dive.md`、`skills/weekly_synthesis.md`（只加关于笔记的几句）、`docs/API.md`、`docs/ARCHITECTURE.md`、`docs/STATUS.md`、`test/`、`public/next/`（构建）。
 - 不能改：`data/`、其他 `skills/`、原件处理、课前问题和重设计讨论串正在改的概览 / 左栏 / 本周页。
 
 ## 固定验收测试
@@ -93,3 +93,29 @@
 - 用真实课程资料：在一份已翻译的文献和一节讲稿上划线、批注、时间点笔记，确认位置准确。
 - 用真实模型各问一次、生成一次 Deep Dive，看回答如何标注"（我的笔记）"（调用模型前先问你）。
 - Edge 里选中文字的工具条位置。
+
+## 实现记录（Claude 填写）
+
+- 后端：`lib/notes.mjs`（存储、校验、按范围挑选、导出、指纹）；`server.mjs` 加 `notes` / `notes-export` 路由，提问和 Deep Dive 带 `userNotes`，三个删除计划带 `notes` 数；`lib/study.mjs`、`lib/deep-dive.mjs` 把笔记作为单独字段传给 Deep Dive 并记下 `notesUsed`、`notesKey`。
+- 提示词：`skills/qa.md`、`deep_dive.md`、`weekly_synthesis.md` 各加一段：笔记是学生自己的，不是证据，用到时标"（我的笔记）"。
+- 前端：`web/src/lib/notes.ts`（找回位置的规则，纯函数）、`notes.svelte.ts`（本周笔记、编辑状态、读取选区）；`components/notes/` 下的选中工具条、编辑框、笔记卡、找不到原处的列表、"＋笔记"、笔记面板；课件、文献、讲稿三个阅读组件接入；顶栏加"我的笔记"（和提问共用右侧栏，800px 以下按钮只留图标，否则 650px 时顶栏溢出）；提问框"带上我的笔记"、Deep Dive"参考我的笔记"；概览的删除确认写笔记数。
+- 和方案的差别：GET `/notes` 不返回定位状态，状态在阅读页按当前原文算（服务器不必为列笔记读每份材料）。
+- 固定验收测试里有一处我自己算错的期望值（第二处 "the scale of reading" 在第 41 个字符，不是 40），改正了数字，没有放宽断言。
+- 测试：云端 `node --test test/*.test.mjs`：339 项，338 通过、1 跳过（PowerPoint）；`npm run check` 0 错误 0 警告；`npm run build` 正常。用测试副本截图检查了选中工具条、编辑框、课件批注、讲稿时间点笔记、笔记面板、提问和 Deep Dive 的开关。
+
+## 审查意见（Claude 填写）
+
+### 第 1 轮
+
+- 审查方式：Claude 自查 + 独立审查（`/code-review`，不带实现上下文）。
+- 必须修改（已改，并补了 `test/notes-review.test.mjs`）：
+  1. 笔记文件损坏时三个删除计划会报错，挡住删除：改为计数时当作没有笔记（`notesOrNone`），面板仍报错。
+  2. 有一条笔记就能让提问绕过"请先解析材料"：恢复原来的检查，只有笔记不够回答。
+  3. 导出按"Lecture"一个标题把不同课堂混在一起：改按材料名、课堂"类型 · 标题"分组，面板同规则。
+  4. 面板分组 key 可能重复导致渲染报错：改用序号。
+  5. 材料或课堂删除后点笔记会打开不存在的页面：改为打开编辑框。
+  6. "之后笔记有变化"的判断会漏（删一条加一条）：改为比较笔记指纹 `notesKey`。
+  7. 导出文件名里的撇号等字符没转义：已转义。
+  8. `lib/study.mjs` 不在范围清单里：已补进范围；`docs/STATUS.md`、`ARCHITECTURE.md` 已更新。
+- 未改：周删除未完成时写笔记（已被原有的 `weekDeletionPending` 检查挡住）。
+- 结论：通过，待本机验证。

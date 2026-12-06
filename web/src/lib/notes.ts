@@ -98,3 +98,10 @@ export function noteWhere(p:{files:{id:string;name:string}[];sessions:{id:string
  const s=p.sessions.find(s=>s.id===a.sessionId);
  return [s?s.type+' · '+s.title:'已删除的课堂',clock(a.atMs),side].filter(Boolean).join(' · ');
 }
+
+/** Which notes a Deep Dive read (same rule as lib/notes.mjs notesKey), to tell whether they changed since. */
+export function notesKey(notes:Note[]){
+ let h=0x811c9dc5;
+ for(const c of notes.map(n=>n.id+'@'+n.updated).sort().join('|')){h^=c.charCodeAt(0);h=Math.imul(h,0x01000193)>>>0;}
+ return notes.length+':'+h.toString(16);
+}

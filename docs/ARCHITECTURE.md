@@ -10,6 +10,8 @@
 
 **课程（2026-12-06，`lib/courses.mjs`）：** 不同周的同一门课用 `data/courses.json` 的课程清单加每周 `project.json` 里的 `courseId`、`week` 归在一起。归属只是标签：不改周的 `id` 和文件夹，链接、记住的位置和任务都不受影响。`week-place` 直接用 `writeProject` 改这两个字段，不加修订号。没有这两个字段的旧周显示在"未归类"；左栏的"按名称自动归类"在前端按名字猜课程和周次（`web/src/lib/courses.ts`），先列出计划，用户确认后才调用接口。
 
+**我的笔记（2026-12-06，`lib/notes.mjs`，卡 010）：** 用户自己的划线和批注存在每周的 `Notes/notes.json`，不进 `project.json`，也不参与 `writeProject` 的合并：同一周的笔记写入在 `updateNotes` 里排队（读最新 → 改 → 写回）。笔记只由用户写，模型只读。位置记两样：结构位置（课件页和段落序号、文献段落 `key`、讲稿的字幕时间 `atMs`）和划下的原话 `quote` 及前后各 30 字。阅读页用 `web/src/lib/notes.ts` 的 `placeNotes` 按原话重新找位置（先原段落，再按距离找同一材料的其他段落），找不到就列在"原文已变化"，从不丢弃；讲稿笔记总留在它的时间点。坏掉的笔记文件不挡删除、提问和 Deep Dive（`notesOrNone` 当作没有笔记），只在笔记面板报错。提问和 Deep Dive 把范围内的笔记作为单独的 `userNotes` 字段交给模型（`notesForAsk` / `notesForDeepDive`），提示词要求标"（我的笔记）"、不当证据；只有笔记没有材料时提问仍要求先解析材料。Deep Dive 记下 `notesUsed` 和 `notesKey`（读到的笔记 id 与修改时间的指纹，前后端同一算法），笔记变化只提示、不算过时。
+
 | 位置 | 内容 | 能否重建 |
 |---|---|---|
 | `project.json` | 这一周的状态：材料列表（`files`）、各材料解析进度（`aiParse`）、任务（`tasks`）、课堂、修订号（`revision` / `materialRevision`） | 否 |

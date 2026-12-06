@@ -38,7 +38,7 @@ export interface PartialResults{source:string;role:string;requiresComplete:boole
 export interface SessionAudio{fileId:string;srtId:string|null;srtHash:string|null;offsetMs:number;}
 /** Fingerprints of what the course context read from each material (lib/material-inputs.mjs). */
 export type MaterialInputs=Record<string,{name:string;role:string;hash:string}>;
-export interface AnalysisMeta{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;scriptGeneration?:string;outputRevision?:number;centralQuestion?:string;citationIssues?:unknown[];/** 我的笔记 given to the model for this Deep Dive. */notesUsed?:number;}
+export interface AnalysisMeta{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;scriptGeneration?:string;outputRevision?:number;centralQuestion?:string;citationIssues?:unknown[];/** 我的笔记 given to the model for this Deep Dive, and which notes were read (null: turned off). */notesUsed?:number;notesKey?:string|null;}
 export interface Session{id:string;type:'Lecture'|'Seminar'|'Other'|string;title:string;date?:string;revision:number;srtId?:string;generation?:string;generated?:string;materialRevision?:number;materialInputs?:MaterialInputs;outputRevision?:number;analysis?:AnalysisMeta;artifactStatus?:{script?:string;deepDive?:string};analysisError?:string;audio?:SessionAudio;}
 export interface TranscriptParagraph{id:string;chapter:string;speaker:'Lecturer'|'Student'|'Unclear speaker';startMs:number;endMs:number;cueIds:number[];english:string;chinese:string;corrections:string[];}
 export interface TranscriptAudio extends SessionAudio{name:string;url:string;matched:boolean;}

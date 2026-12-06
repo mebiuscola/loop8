@@ -12,6 +12,7 @@
  import {store} from '../../lib/store.svelte';
  import {askContext} from '../../lib/ask-context.svelte';
  import {notes} from '../../lib/notes.svelte';
+ import {notesKey} from '../../lib/notes';
  import {scriptStale} from '../../lib/classroom';
  import {sessionAnalysis,sessionDiveStatus,weekDiveStatus,weeklyAnalysis,shortDate} from '../../lib/deepdive';
  import {isActive,taskStage,taskWord} from '../../lib/task-controls';
@@ -84,9 +85,9 @@
  const scopeNotes=$derived(notes.list.filter(n=>!session||n.anchor.type!=='session'||n.anchor.sessionId===session.id));
  const meta=$derived(session?session.analysis:project.weekly?.analysis);
  const notesUsed=$derived(meta?.notesUsed??0);
- const generatedAt=$derived(session?session.analysis?.generated||session.generated:project.weekly?.generated);
  // Notes are never a reason to call a Deep Dive outdated; this only says they changed since.
- const notesChanged=$derived(result.available&&notes.loaded&&!!generatedAt&&(scopeNotes.some(n=>n.updated>generatedAt!)||scopeNotes.length<notesUsed));
+ // The notes this Deep Dive read are remembered as a key (lib/notes.mjs notesKey); a different key now means they changed.
+ const notesChanged=$derived(result.available&&notes.loaded&&!!meta?.notesKey&&meta.notesKey!==notesKey(scopeNotes));
  let starting=$state(false),actionError=$state('');
  async function generate(){
   starting=true;actionError='';menuOpen=false;
@@ -171,12 +172,12 @@
    </div>
   {/if}
 
-  {#if actionError||active&&taskStage(task)||citationIssues||session&&result.available&&scriptStale(project,session)||result.available&&(notesUsed||notesChanged)}
+  {#if actionError||active&&taskStage(task)||citationIssues||session&&result.available&&scriptStale(project,session)||result.available&&(notesUsed||notesChanged||meta?.notesKey===null&&scopeNotes.length)}
    <div class="notes">
     {#if actionError}<ErrorNote text={actionError}/>{/if}
     {#if active&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
     {#if session&&result.available&&scriptStale(project,session)}<span class="note">这节课的讲稿需要先更新，之后才能更新本节 Deep Dive。<a href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂更新讲稿</a></span>{/if}
-    {#if result.available&&(notesUsed||notesChanged)}<span class="note mine">{notesUsed?'生成时参考了 '+notesUsed+' 条我的笔记。':'生成时没有参考我的笔记。'}{notesChanged?' 之后笔记有变化，需要时可重新生成。':''}</span>{/if}
+    {#if result.available&&(notesUsed||notesChanged||meta?.notesKey===null&&scopeNotes.length)}<span class="note mine">{notesUsed?'生成时参考了 '+notesUsed+' 条我的笔记。':'生成时没有参考我的笔记。'}{notesChanged?' 之后笔记有变化，需要时可重新生成。':''}</span>{/if}
     {#if citationIssues&&result.available}<span class="note">有 {citationIssues} 处引用未能在提供的原文中核对，文中标为"来源待核对"。</span>{/if}
    </div>
   {/if}
