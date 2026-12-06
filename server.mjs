@@ -63,6 +63,7 @@ import {setAcpTraceDir,listTraces,tracePath,clearTraces} from './lib/acp-trace.m
 import {migrateDoubtCounts,pageHints,deckNotes,doubtSummary,exactPages,readHintChecks,setHintCheck,checkpointFile,doubtRules} from './lib/doubts.mjs';
 import {previewService,pdfInfo} from './lib/preview.mjs';
 import {listCourses,createCourse,renameCourse,courseDeletePlan,deleteCourse,checkPlacement} from './lib/courses.mjs';
+import {prepService,handlePrep,prepRoutes} from './lib/prep-work.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url)),DATA=process.env.CLASSROOM_DATA||path.join(ROOT,'data');
 const TEST_COPY=process.env.CLASSROOM_TEST_COPY==='1';
@@ -148,6 +149,8 @@ const chatgptJobs=interactiveJobs({label:'ChatGPT',starting:'准备 ChatGPT 请�
 const chatgptBatchJobs=interactiveJobs({label:'ChatGPT',starting:'准备 ChatGPT 生成任务',abandonMs:0});
 const referenceJobs=interactiveJobs({label:'文献翻译',starting:'准备参考文献翻译',abandonMs:0});
 const referenceTransport={acp:acpJobs,chatgpt:chatgptBatchJobs,api:referenceJobs};
+// Pre-class question requests keep running when the page is closed (abandonMs 0), like generation.
+const prepJobs=interactiveJobs({label:'课前问题',starting:'准备课前问题请求',abandonMs:0});
 const usesChatGPT=profiles=>profiles.some(profile=>profile.provider==='chatgpt-plan');
 async function checkModelConnections(profiles){
  for(const profile of profiles){
@@ -163,6 +166,8 @@ function modelJobInteraction(job,model){
 function startAcpWorkflow(work,sessionGroup){
  return acpJobs.start(options=>acpInteraction.run({...options,acquire:acpPool.acquire,sessionGroup},()=>work(options)));
 }
+const prepWork=prepService({complete,skill,config,getClass,startAcp:work=>startAcpWorkflow(work),jobs:{api:prepJobs,chatgpt:prepJobs},interaction:modelJobInteraction,
+ saveSummary:(id,summary)=>writeProject(id,latest=>latest&&({...latest,prep:summary}))});
 const acpAccount=work=>providerRequests.exclusive('antigravity-acp',async()=>{await acpPool.close();return work();});
 function startAcpAccount(settings,action){
  const started=Promise.withResolvers();
@@ -828,8 +833,8 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/chatgpt/login'&&method==='POST')return respond(res,200,await chatgptPlan.start({reconsent:(await payload(req)).reconsent===true}));
   if(url.pathname==='/api/chatgpt/disconnect'&&method==='POST')return respond(res,200,await chatgptPlan.disconnect());
   if(url.pathname==='/api/chatgpt/models'&&method==='GET')return respond(res,200,await chatgptPlan.models());
-  if(parts[0]==='api'&&['chatgpt','preview'].includes(parts[1])&&parts[2]==='jobs'&&parts[3]){
-   const jobs=parts[1]==='preview'?previewJobs:chatgptBatchJobs.has(parts[3])?chatgptBatchJobs:chatgptJobs;
+  if(parts[0]==='api'&&['chatgpt','preview','prep'].includes(parts[1])&&parts[2]==='jobs'&&parts[3]){
+   const jobs=parts[1]==='prep'?prepJobs:parts[1]==='preview'?previewJobs:chatgptBatchJobs.has(parts[3])?chatgptBatchJobs:chatgptJobs;
    if(method==='GET'&&parts.length===4)return respond(res,200,jobs.get(parts[3]));
    if(method==='POST'&&parts.length===5&&parts[4]==='cancel')return respond(res,200,jobs.cancel(parts[3]));
   }
@@ -1095,7 +1100,11 @@ const server=http.createServer(async(req,res)=>{
     if(!generation||generation!==session.generation)throw Error('没有这个讲稿版本。');
     try{const timeline=await loadTranscript(dir,session,p.files,generation),file=p.files.find(f=>f.id===session.audio?.fileId&&f.sessionId===session.id&&f.role==='audio');return respond(res,200,{available:true,...timeline,audio:file?{...session.audio,name:file.name,url:`/api/projects/${encodeURIComponent(id)}/audio?id=${encodeURIComponent(file.id)}`,matched:session.audio.srtId===timeline.srtId&&session.audio.srtHash===timeline.srtHash}:null});}catch(e){return respond(res,200,{available:false,message:e.message});}
    }
-   if(action==='bb'&&method==='POST'){const b=await payload(req);if(typeof b.text!=='string')throw Error('课程介绍应为文字。');if(b.text===(p.bbText??''))return respond(res,200,p);assertEditable(p,['bb']);p.bbText=b.text;p.revision++;p.materialRevision++;await atomic(path.join(dir,'Source','BB_Info.md'),b.text);await putClass(p);return respond(res,200,p);}
+   if(prepRoutes.includes(action)){
+    if(p.deletionPending||p.weekDeletionPending)throw Error('这一周正在清理，请稍后再试。');
+    if(await handlePrep(prepWork,{action,method,p,dir,url,res,respond,payload:()=>payload(req)}))return;
+   }
+   if(action==='bb'&&method==='POST'){const b=await payload(req);if(typeof b.text!=='string')throw Error('课程介绍应为文字。');if(b.text===(p.bbText??''))return respond(res,200,p);assertEditable(p,['bb']);p.bbText=b.text;p.revision++;p.materialRevision++;await atomic(path.join(dir,'Source','BB_Info.md'),b.text);await putClass(p);await prepWork.summary(p,dir);return respond(res,200,await getClass(id));}
    if(action==='upload'&&method==='POST'){
     const name=originalName(decodeURIComponent(req.headers['x-file-name']||'')),role=req.headers['x-file-role'];
     const allowed={bb:['.md','.txt','.pdf'],ppt:['.ppt','.pptx','.pdf'],reading:['.pdf'],srt:['.srt']};if(!allowed[role]?.includes(path.extname(name).toLowerCase()))throw Error('材料类型与扩展名不匹配。');
@@ -1104,7 +1113,7 @@ const server=http.createServer(async(req,res)=>{
     const placed=await storeSource(p,dir,{name,role,session,bytes});p.lastUpload={kind:placed.kind,name:placed.name,requestedName:name};
     if(placed.existing){if(session&&session.srtId!==placed.existing.id){session.srtId=placed.existing.id;session.revision++;p.revision++;if(session.audio&&!session.audio.srtId){session.audio.srtId=placed.existing.id;session.audio.srtHash=digest(bytes);}}await putClass(p);return respond(res,201,p);}
     const fid=randomUUID(),f={id:fid,name:placed.name,originalName:name,stored:placed.stored,sha256:placed.sha256,role,...(session?{sessionId:session.id}:{}),size:bytes.length,parseStatus:role==='ppt'?'awaiting-json':role==='reading'||role==='bb'&&/\.pdf$/i.test(name)?'pending':'ready'};p.files.push(f);p.revision++;if(session){session.srtId=fid;session.revision++;if(session.audio&&!session.audio.srtId){session.audio.srtId=fid;session.audio.srtHash=digest(bytes);}}else p.materialRevision++;await putClass(p);
-    if(role==='ppt')startSlides(dir,f,await config());return respond(res,201,p);
+    if(role==='ppt')startSlides(dir,f,await config());if(role==='bb')await prepWork.summary(p,dir);return respond(res,201,p);
    }
    if(action==='parsed'&&method==='POST'){
     const f=p.files.find(f=>f.id===url.searchParams.get('source'));if(!f||!(['ppt','reading'].includes(f.role)||f.role==='bb'&&/\.pdf$/i.test(f.name)))throw Error('请选择原始 PPT、Reading 或 BB PDF。');
@@ -1262,7 +1271,7 @@ const server=http.createServer(async(req,res)=>{
   // Standalone pages' scripts and styles: page rendering (parse-render, pptx-frame) and the citation viewer.
   if(method==='GET'&&['/parse-render.js','/render-audit.js','/pptx-frame.js','/reading-reference.js','/reading-reference.css'].includes(url.pathname)){const file=url.pathname.slice(1);res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css':'text/javascript','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; object-src 'none'; frame-src 'self'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'});return res.end(await readFile(path.join(ROOT,'public',file)));}
   respond(res,404,{error:'未找到页面。'});
- }catch(e){respond(res,400,{error:e.message});}finally{releaseRequest?.();if(!['GET','HEAD'].includes(req.method)&&/^\/api\/(projects|courses)(\/|$)/.test(req.url||''))broadcast({type:'list'});}
+ }catch(e){respond(res,[404,409].includes(e.status)?e.status:400,{error:e.message});}finally{releaseRequest?.();if(!['GET','HEAD'].includes(req.method)&&/^\/api\/(projects|courses)(\/|$)/.test(req.url||''))broadcast({type:'list'});}
 });
 server.requestTimeout=0;
 const port=Number(process.env.PORT||4317);
@@ -1273,7 +1282,7 @@ for(const event of ['SIGINT','SIGTERM'])process.once(event,async()=>{
  const guard=setTimeout(()=>process.exit(0),4000);guard.unref();
  const controls=[...runningTasks.values()];
  for(const control of controls)if(!control.publishing)control.cancel('service_interrupted');
- await Promise.all([previewJobs.close(),acpJobs.close(),chatgptJobs.close(),chatgptBatchJobs.close(),referenceJobs.close(),...controls.map(control=>control.done)]);
+ await Promise.all([previewJobs.close(),prepJobs.close(),acpJobs.close(),chatgptJobs.close(),chatgptBatchJobs.close(),referenceJobs.close(),...controls.map(control=>control.done)]);
  await acpPool.close();await acpRuntime.disconnect();process.exit(0);
 });
 // A random port (PORT=0, used by the tests) that browsers and fetch refuse (lib/ports.mjs) is drawn again.
