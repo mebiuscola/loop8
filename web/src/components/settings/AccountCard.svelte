@@ -19,6 +19,9 @@
  // ---- Antigravity ----
  // Sign-in state is shared (lib/acp-account) so it survives switching settings pages.
  const account=$derived(kind==='claude'?claudeAccount:acpAccount),job=$derived(account.job),quiet=$derived(account.quiet);
+ // The backend makes an account action wait for any Antigravity or Claude account action under way
+ // (they share one program pool), so both cards' sign-in and sign-out buttons wait too.
+ const accountsBusy=$derived(acpAccount.busy||claudeAccount.busy);
  let showPath=$state(false);
  // The backend signs in and lists models as two steps: "login" only authenticates
  // (reusing a valid sign-in), "inspect" opens a session and reads the model list.
@@ -117,11 +120,11 @@
   {/if}
   {/if}
   <div class="actions">
-   <button class="btn btn-primary" type="button" disabled={job.state.running||quiet.state.running||!program} onclick={signIn}>{acpStatus==='ok'?'刷新可用模型':acpStatus==='needLogin'?'重新登录':'登录并读取模型'}</button>
+   <button class="btn btn-primary" type="button" disabled={accountsBusy||!program} onclick={signIn}>{acpStatus==='ok'?'刷新可用模型':acpStatus==='needLogin'?'重新登录':'登录并读取模型'}</button>
    {#if inUse.length}
     {#if confirmLogout}
      <span class="confirm">退出后，所有 {name} 模型都需要重新登录才能使用。<button class="btn" type="button" onclick={logout}>确定退出</button><button class="btn btn-quiet" type="button" onclick={()=>confirmLogout=false}>取消</button></span>
-    {:else}<button class="btn btn-quiet" type="button" disabled={account.busy} onclick={()=>confirmLogout=true}>退出登录</button>{/if}
+    {:else}<button class="btn btn-quiet" type="button" disabled={accountsBusy} onclick={()=>confirmLogout=true}>退出登录</button>{/if}
    {/if}
   </div>
   {#if claude&&acpStatus!=='ok'}<p class="muted small">点"{acpStatus==='needLogin'?'重新登录':'登录并读取模型'}"会弹出 Claude Code 的登录窗口，在窗口和浏览器中用你的 Claude 账号完成登录；已登录过 Claude Code 时可能直接完成。登录由 Claude Code 自己处理，本应用不读取账号或令牌。</p>{/if}
