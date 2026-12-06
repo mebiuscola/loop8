@@ -166,7 +166,7 @@ function modelJobInteraction(job,model){
 function startAcpWorkflow(work,sessionGroup){
  return acpJobs.start(options=>acpInteraction.run({...options,acquire:acpPool.acquire,sessionGroup},()=>work(options)));
 }
-const prepWork=prepService({complete,skill,config,getClass,startAcp:work=>startAcpWorkflow(work),jobs:{api:prepJobs,chatgpt:prepJobs},interaction:modelJobInteraction,
+const prepWork=prepService({complete,skill,config,getClass,startAcp:work=>startAcpWorkflow(work),acpJobs,jobs:{api:prepJobs,chatgpt:prepJobs},interaction:modelJobInteraction,
  saveSummary:(id,summary)=>writeProject(id,latest=>latest&&({...latest,prep:summary}))});
 const acpAccount=work=>providerRequests.exclusive('antigravity-acp',async()=>{await acpPool.close();return work();});
 function startAcpAccount(settings,action){
@@ -978,7 +978,7 @@ const server=http.createServer(async(req,res)=>{
    if(action==='week-delete-plan'&&method==='GET'){const pending=await weekJournal(DATA,id);return respond(res,200,pending?.summary||weekSummary(p));}
    if(action==='week-place'&&method==='POST'){const b=await payload(req),place=checkPlacement({courseId:b.courseId,week:b.week},await listCourses(DATA),await classes(),id);await writeProject(id,latest=>{if(!latest)return latest;for(const [k,v] of Object.entries(place)){if(v===null)delete latest[k];else latest[k]=v;}return latest;});return respond(res,200,await getClass(id));}
    if(action==='week-rename'&&method==='POST'){if(p.deletionPending)throw Error('请先完成课堂清理。');const b=await payload(req);return respond(res,200,await withPublication(id,()=>renameWeek(DATA,p,b.name,putClass)));}
-   if(action==='week-delete'&&method==='POST'){assertDeletable(p);if(previews.busy(dir))throw Error('本周课件正在转换，请等待预览转换结束后再删除。');const b=await payload(req);if(b.confirm!==true)throw Error('请确认永久删除整周课程。');const result=await deleteWeek(DATA,p);projectWrites.delete(id);return respond(res,200,result);}
+   if(action==='week-delete'&&method==='POST'){assertDeletable(p);if(previews.busy(dir))throw Error('本周课件正在转换，请等待预览转换结束后再删除。');const b=await payload(req);if(b.confirm!==true)throw Error('请确认永久删除整周课程。');prepWork.cancelWeek(id);const result=await deleteWeek(DATA,p);projectWrites.delete(id);return respond(res,200,result);}
    if(p.deletionPending&&!['session-delete','session-delete-plan'].includes(action))throw Error('有课堂删除尚未完成，请先继续清理。');
    if(action==='material-delete-plan'&&method==='GET'){
     const sourceId=url.searchParams.get('source');
@@ -992,7 +992,11 @@ const server=http.createServer(async(req,res)=>{
     assertDeletable(p,['material:'+b.sourceId,'output:reference:'+b.sourceId,...(plan.prunePreparation?['output:preparation']:[])]);
     if(previews.busy(dir))throw Error('本周课件正在转换，请等待预览转换结束。');
     if(await materialCommitPending(dir))throw Error('材料结果尚未提交完成，请重启软件完成恢复后再删除。');
-    return respond(res,200,syncWeekState(await withPublication(id,()=>processMaterial(dir,b.sourceId,'删除材料',()=>deleteMaterial(p,b.sourceId,dir,putClass,deletionOptions(p))))));
+    const removedBb=p.files.some(f=>f.id===b.sourceId&&f.role==='bb');
+    const removed=syncWeekState(await withPublication(id,()=>processMaterial(dir,b.sourceId,'删除材料',()=>deleteMaterial(p,b.sourceId,dir,putClass,deletionOptions(p)))));
+    // A deleted course-description text changes what the questions were found in.
+    if(removedBb&&await prepWork.summary(p,dir).catch(()=>null))return respond(res,200,syncWeekState(await getClass(id)));
+    return respond(res,200,removed);
    }
    if(['ppt-page-preview','chatgpt-ppt-page'].includes(action)&&method==='POST'){
     providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
@@ -1113,7 +1117,7 @@ const server=http.createServer(async(req,res)=>{
     const placed=await storeSource(p,dir,{name,role,session,bytes});p.lastUpload={kind:placed.kind,name:placed.name,requestedName:name};
     if(placed.existing){if(session&&session.srtId!==placed.existing.id){session.srtId=placed.existing.id;session.revision++;p.revision++;if(session.audio&&!session.audio.srtId){session.audio.srtId=placed.existing.id;session.audio.srtHash=digest(bytes);}}await putClass(p);return respond(res,201,p);}
     const fid=randomUUID(),f={id:fid,name:placed.name,originalName:name,stored:placed.stored,sha256:placed.sha256,role,...(session?{sessionId:session.id}:{}),size:bytes.length,parseStatus:role==='ppt'?'awaiting-json':role==='reading'||role==='bb'&&/\.pdf$/i.test(name)?'pending':'ready'};p.files.push(f);p.revision++;if(session){session.srtId=fid;session.revision++;if(session.audio&&!session.audio.srtId){session.audio.srtId=fid;session.audio.srtHash=digest(bytes);}}else p.materialRevision++;await putClass(p);
-    if(role==='ppt')startSlides(dir,f,await config());if(role==='bb')await prepWork.summary(p,dir);return respond(res,201,p);
+    if(role==='ppt')startSlides(dir,f,await config());if(role==='bb'){await prepWork.summary(p,dir);return respond(res,201,await getClass(id));}return respond(res,201,p);
    }
    if(action==='parsed'&&method==='POST'){
     const f=p.files.find(f=>f.id===url.searchParams.get('source'));if(!f||!(['ppt','reading'].includes(f.role)||f.role==='bb'&&/\.pdf$/i.test(f.name)))throw Error('请选择原始 PPT、Reading 或 BB PDF。');
@@ -1271,7 +1275,7 @@ const server=http.createServer(async(req,res)=>{
   // Standalone pages' scripts and styles: page rendering (parse-render, pptx-frame) and the citation viewer.
   if(method==='GET'&&['/parse-render.js','/render-audit.js','/pptx-frame.js','/reading-reference.js','/reading-reference.css'].includes(url.pathname)){const file=url.pathname.slice(1);res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css':'text/javascript','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; object-src 'none'; frame-src 'self'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'});return res.end(await readFile(path.join(ROOT,'public',file)));}
   respond(res,404,{error:'未找到页面。'});
- }catch(e){respond(res,[404,409].includes(e.status)?e.status:400,{error:e.message});}finally{releaseRequest?.();if(!['GET','HEAD'].includes(req.method)&&/^\/api\/(projects|courses)(\/|$)/.test(req.url||''))broadcast({type:'list'});}
+ }catch(e){respond(res,[404,409].includes(e.httpStatus)?e.httpStatus:400,{error:e.message});}finally{releaseRequest?.();if(!['GET','HEAD'].includes(req.method)&&/^\/api\/(projects|courses)(\/|$)/.test(req.url||''))broadcast({type:'list'});}
 });
 server.requestTimeout=0;
 const port=Number(process.env.PORT||4317);
