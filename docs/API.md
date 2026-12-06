@@ -217,7 +217,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 从本周课程说明里找出要完成的题目，起草英文答案（逐段附中文对照），和 AI 讨论修改，也可以手改。数据存在周文件夹 `Prep/questions.json`；旧周没有这个文件时就是没有题目。
 
 **题目对象：** `{id, text, origin:"extracted"|"manual", quote, found, inBb, final, status, words, running, answer:{rev, paragraphs:[{id, english, chinese, source, chineseStale, rev}]}, evidence:[{cite, sourceId, source, kind:"courseware"|"reference", pageIndex, printedPage, use}], uncertainty, suggestion, versions:[{rev, at, why:"draft"|"accept"|"manual"|"restore", paragraphs}], chat:[{role:"user"|"ai", text, at, mode?}]}`。
-- **题组（卡 010，2026-12-06）：** `groups[]` 每项 `{id, premise, quote, found, inBb, origin, readings:[{text, sourceId}], readingsEdited, summary}`：`premise` 是前提（如 "Read X and answer the following questions"），和题目一样逐字核对；`readings` 是前提点名的文献，`sourceId` 为本周参考文献的 id，对不上时为 null（界面显示"本周没有上传这篇"）；`summary` 是这组题的状态计数。题目多 `groupId`（null 表示"其他问题"）和 `number`（原编号，如 `1`、`a`）。`Prep/questions.json` 为 `schema: 2`；更早的数据读出来是空的（用户决定清掉，不迁移）。
+- **题组（卡 010，2026-12-06）：** `groups[]` 每项 `{id, premise, quote, found, inBb, origin, readings:[{text, sourceId}], readingsEdited, summary}`：`premise` 是前提（如 "Read X and answer the following questions"），和题目一样逐字核对；`readings` 是前提点名的文献，`sourceId` 为本周参考文献的 id，对不上时为 null（界面显示"本周没有上传这篇"）；`summary` 是这组题的状态计数。题目多 `groupId`（null 表示"其他问题"）和 `number`（原编号，如 `1`、`a`）。`Prep/questions.json` 为 `schema: 2`；更早的数据读出来是空的（用户决定清掉，不迁移）；下次写入时旧文件改名为 `Prep/questions.v1.json` 留着，不覆盖。
 - `quote` 是题目在课程说明里的原句；`found` 为假表示原句在课程说明里找不到（模型可能编了题），界面要提示核对。`inBb` 为假表示课程说明改过之后原句已经没有了（题目不删除）。
 - `status`：`unanswered` 未作答 / `draft` 草稿 / `discussing` 讨论中（有未处理的建议）/ `final` 已定稿。`words` 是英文字数。`running`：正在进行的 AI 请求 `{kind:"draft"|"discuss", jobId, transport, started}`，没有时为 null。
 - 段落 `source`：`ai_generated` AI 生成、`ai_revised` AI 修改、`manual` 我改过。`chineseStale` 为真表示只改了英文、中文可能没跟上。
@@ -233,6 +233,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | POST | `/api/projects/:id/prep-change` | 体：`{questionId, changeId, action:"accept"|"reject"|"accept-edited", english?, chinese?}`。段落在建议之后被改过时 `accept` 返回 409，只能拒绝或 `accept-edited`（用给的文字，来源 `manual`） |
 | POST | `/api/projects/:id/prep-answer` | 体：`{questionId, rev, paragraphs:[{id?, english, chinese}]}`。整份保存，`rev` 不是最新返回 409。文字变了的段落来源变 `manual`，任何修改都取消定稿 |
 | POST | `/api/projects/:id/prep-question` | 体：`{action:"add", text, after?, groupId?, number?}` / `{action:"edit", questionId, text, number?}` / `{action:"group", questionId, groupId}`（移到别的题组，null 为"其他问题"）/ `{action:"split", questionId, parts:[…]}` / `{action:"merge", questionId, otherId, text?}` / `{action:"move", questionId, to}` |
+| GET | `/api/projects/:id/prep-group-delete-plan?group=` | 删除题组前的影响 `{groupId, premise, questions, answered}` |
 | POST | `/api/projects/:id/prep-group` | 体：`{action:"add", premise}` / `{action:"edit", groupId, premise}` / `{action:"readings", groupId, readings:[{text, sourceId}]}` / `{action:"move", groupId, to}` / `{action:"delete", groupId, confirm:true}`。删除题组不删题：题目移到"其他问题"，答案不动 |
 | POST | `/api/projects/:id/prep-final` | 体：`{questionId, final}`。没有答案或有未处理的建议时不能定稿 |
 | POST | `/api/projects/:id/prep-restore` | 体：`{questionId, rev}`。退回某个版本，本身记一个新版本 |

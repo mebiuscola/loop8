@@ -40,7 +40,7 @@
  const readingName=(r:PrepReading)=>r.sourceId?view?.readings.find(x=>x.sourceId===r.sourceId)?.name??null:null;
  const readHref=(sourceId:string)=>courseHref(project.id,'read','ref/'+encodeURIComponent(sourceId)+'/p/1');
  const premiseShort=(g:PrepGroup)=>g.premise.length>60?g.premise.slice(0,58)+'…':g.premise;
- const selected=$derived(questions.find(q=>q.id===rest)??questions[0]??null);
+ const selected=$derived(questions.find(q=>q.id===rest)??sections[0]?.questions[0]??null);
  function select(q:PrepQuestion){if(edit)void saveEdit();router.go(courseHref(project.id,'prep',q.id));}
  // Per-question panels close when another question opens.
  let shownId='';
@@ -114,10 +114,11 @@
   try{await api.prepGroup(project.id,{action:'readings',groupId:group.id,readings});readingsEdit=null;await load();}
   catch(err){actionError=fail(err);}
  }
- let groupDeleting=$state<PrepGroup|null>(null);
+ let groupDeleting=$state<{groupId:string;premise:string;questions:number;answered:number}|null>(null);
+ async function planGroupDelete(g:PrepGroup){try{groupDeleting=await api.prepGroupDeletePlan(project.id,g.id);}catch(e){actionError=fail(e);}}
  async function deleteGroup(){
   if(!groupDeleting)return;deleteBusy=true;
-  try{await api.prepGroup(project.id,{action:'delete',groupId:groupDeleting.id,confirm:true});groupDeleting=null;await load();}
+  try{await api.prepGroup(project.id,{action:'delete',groupId:groupDeleting.groupId,confirm:true});groupDeleting=null;await load();}
   catch(e){actionError=fail(e);}finally{deleteBusy=false;}
  }
  let moveOpen=$state(false);
@@ -321,7 +322,7 @@
          <div class="menu-list" role="menu">
           <button role="menuitem" onclick={()=>{groupMenu=null;premiseEdit={groupId:g.id,text:g.premise};}}>改写前提</button>
           <button role="menuitem" onclick={()=>{groupMenu=null;editReadings(g);}}>指定文献</button>
-          <button role="menuitem" class="danger" onclick={()=>{groupMenu=null;groupDeleting=g;}}>删除题组…</button>
+          <button role="menuitem" class="danger" onclick={()=>{groupMenu=null;planGroupDelete(g);}}>删除题组…</button>
          </div>
         {/if}
        </div>
@@ -433,8 +434,8 @@
         <button role="menuitem" onclick={()=>{menuOpen=false;renaming=true;renameText=q.text;}} disabled={!!q.running}>改写题目</button>
         {#if neighbour(q,-1)}<button role="menuitem" onclick={()=>{menuOpen=false;move(q,-1);}}>上移</button>{/if}
         {#if neighbour(q,1)}<button role="menuitem" onclick={()=>{menuOpen=false;move(q,1);}}>下移</button>{/if}
-        {#each groups.filter(x=>x.id!==q.groupId) as other (other.id)}<button role="menuitem" onclick={()=>{menuOpen=false;moveToGroup(q,other.id);}}>移到：{premiseShort(other)}</button>{/each}
-        {#if q.groupId}<button role="menuitem" onclick={()=>{menuOpen=false;moveToGroup(q,null);}}>移到：其他问题</button>{/if}
+        {#each groups.filter(x=>x.id!==q.groupId) as other (other.id)}<button role="menuitem" onclick={()=>{menuOpen=false;moveToGroup(q,other.id);}} disabled={!!q.running}>移到：{premiseShort(other)}</button>{/each}
+        {#if q.groupId}<button role="menuitem" onclick={()=>{menuOpen=false;moveToGroup(q,null);}} disabled={!!q.running}>移到：其他问题</button>{/if}
         <button role="menuitem" class="danger" onclick={()=>{menuOpen=false;planDelete();}} disabled={!!q.running}>删除这道题…</button>
        </div>
       {/if}
@@ -604,7 +605,7 @@
 
 {#if groupDeleting}
  <Modal title="删除题组" onclose={()=>groupDeleting=null} busy={deleteBusy}>
-  <p>删除这个前提。{groupDeleting.summary.total?`它下面的 ${groupDeleting.summary.total} 道题会移到"其他问题"，答案、版本和讨论都不动。`:''}课程说明本身不会改动。</p>
+  <p>删除这个前提。{groupDeleting.questions?`它下面的 ${groupDeleting.questions} 道题${groupDeleting.answered?`（${groupDeleting.answered} 道有答案）`:''}会移到"其他问题"，答案、版本和讨论都不动。`:''}课程说明本身不会改动。</p>
   <p class="quoted">{groupDeleting.premise}</p>
   {#snippet actions()}<button class="btn btn-danger" onclick={deleteGroup} disabled={deleteBusy}>{deleteBusy?'正在删除…':'删除题组'}</button>{/snippet}
  </Modal>

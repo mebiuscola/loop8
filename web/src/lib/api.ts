@@ -218,6 +218,7 @@ export const api={
  prepAnswer:(id:string,questionId:string,rev:number,paragraphs:{id?:string;english:string;chinese:string}[])=>post<unknown>(project(id)+'/prep-answer',{questionId,rev,paragraphs}),
  prepQuestion:(id:string,change:{action:'add';text:string;after?:string;groupId?:string|null}|{action:'edit';questionId:string;text:string;number?:string}|{action:'move';questionId:string;to:number}|{action:'group';questionId:string;groupId:string|null})=>post<{result:string}>(project(id)+'/prep-question',change),
  prepGroup:(id:string,change:{action:'add';premise:string}|{action:'edit';groupId:string;premise:string}|{action:'readings';groupId:string;readings:PrepReading[]}|{action:'move';groupId:string;to:number}|{action:'delete';groupId:string;confirm:true})=>post<{result:string}>(project(id)+'/prep-group',change),
+ prepGroupDeletePlan:(id:string,groupId:string)=>request<{groupId:string;premise:string;questions:number;answered:number}>(project(id)+'/prep-group-delete-plan?group='+encodeURIComponent(groupId)),
  prepFinal:(id:string,questionId:string,final:boolean)=>post<unknown>(project(id)+'/prep-final',{questionId,final}),
  prepRestore:(id:string,questionId:string,rev:number)=>post<unknown>(project(id)+'/prep-restore',{questionId,rev}),
  prepDeletePlan:(id:string,questionId:string)=>request<{questionId:string;text:string;status:PrepStatus;paragraphs:number;versions:number;chat:number}>(project(id)+'/prep-delete-plan?question='+encodeURIComponent(questionId)),

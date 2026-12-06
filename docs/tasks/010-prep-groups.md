@@ -1,6 +1,6 @@
 # 010 · 课前问题按前提分组
 
-- 状态：实现中
+- 状态：审查通过，PR 待用户合并
 - 实现路径：B（Claude 在云端直接实现）
 - 分支：`claude/project-thread-iyjpai`
 - 用户批准：2026-12-06（"思考一下怎么改进"之后的方案；用户补充：不会有字数要求，主要用来辅助预习；不用考虑旧数据，清理掉就行；同意改找题、起草、讨论三个提示词）
@@ -23,7 +23,7 @@ Blackboard 上的题目通常带一个前提，例如"Read X's essay and answer 
 
 ## 数据
 
-`Prep/questions.json` 换成 `schema: 2`：`groups[]`（`id, premise, quote, found, inBb, origin, readings:[{text, sourceId}]`）和 `questions[]`（多 `groupId`、`number`）。读到 `schema` 不是 2 的旧文件时当作空的（用户决定清掉旧数据），下次写入时覆盖。
+`Prep/questions.json` 换成 `schema: 2`：`groups[]`（`id, premise, quote, found, inBb, origin, readings:[{text, sourceId}]`）和 `questions[]`（多 `groupId`、`number`）。读到 `schema` 不是 2 的旧文件时当作空的（用户决定清掉旧数据）；下次写入时旧文件改名为 `questions.v1.json` 留着（审查后加的保险，不读它）。
 
 ## 固定验收测试
 
@@ -46,4 +46,27 @@ Blackboard 上的题目通常带一个前提，例如"Read X's essay and answer 
 
 ## 实现记录
 
+- 实现路径 B（Claude 在云端直接实现，2026-12-06）。先写 `test/prep-groups.test.mjs` 并确认改动前失败，再实现。浏览器验收测试 `test/prep-groups-browser.test.mjs` 与界面同时写成；写成后改过一处测试本身的错误（"⋯"按钮要按选择器找，不能按 aria-label 文字找），没改验收内容。
+- 后端：`lib/prep-questions.mjs` 换成 `schema: 2`，加 `checkFoundGroups`、`newGroup`、`editGroups`、`groupDeletePlan`，`mergeFound` 同时接受题组和旧的平铺格式，`prepView` 带每组计数，`prepMarkdown` 按题组分节。`lib/prep-work.mjs`：找题把本周参考文献编成 R1… 交给模型；起草、讨论带上前提、点名文献、同组题目，`gatherEvidence` 加 `focus` 让点名文献的段落排在最前；新接口 `prep-group`、`prep-group-delete-plan`；`GET /prep` 多返回 `readings`。
+- 提示词：`prep_questions.md` 按"题组 → 前提 → 题目"返回；`prep_answer.md` 改成帮助预习（讲清题意、点名文献里对应的论点和关键段落、课上可以提的问题，约 120–250 词），去掉字数要求；`prep_revise.md` 知道前提和同组题目。
+- 前端：左栏按题组分块（前提卡片、点名文献链接到阅读页、"本周没有上传这篇"、进度、⋯ 菜单：改写前提 / 指定文献 / 删除题组），"其他问题"放最后；答案上方显示前提；题目菜单"移到：…"；上移下移只在组内；"＋ 这组加一题"、"＋ 新建题组"。
+- 结果：`npm run check` 0 错误；云端全部测试 359 通过、1 跳过（PowerPoint）；截图检查了 1440px 和 1000px（讨论栏移到答案下方）。
+
 ## 审查意见
+
+独立审查（`/code-review`，2026-12-06）找到 10 处，处理如下：
+
+1. 旧数据下次写入时被直接覆盖 → 改名为 `questions.v1.json` 留着（用户已决定不迁移，这只是保险）。
+2. 旧周的概览仍显示旧的题数 → 打开课前问题页时刷新摘要。
+3. 删除题组后重新找题，题目不回到重建的组 → 已知题目没有组（或组已删除）时归回找到的组；手动移过的题不动（`groupMoved`）。
+4. 同一次找题里两个措辞相同的前提被并成一组 → 只和找题之前已有的组匹配，每个旧组一次只匹配一次。
+5. 题组数到上限时整组题目丢失 → 超过上限的题作为"其他问题"加入。
+6. 讨论时检索依据没带前提 → 和起草一样带上前提。
+7. 没选题时打开的是存储顺序第一题，不是列表第一题 → 改为列表第一题。
+8. AI 回复中"移到：…"可点但会报错 → 回复中禁用。
+9. 删除题组没有 `*-plan` → 加 `prep-group-delete-plan`，界面先显示影响再确认。
+10. 本卡实现记录和审查意见为空 → 已补。
+
+3、4、5、1 的情形补了测试 `test/prep-groups-rules.test.mjs`。
+
+待本机验证：用真实课程说明和用户的模型找题、起草一次（要先问用户）；Edge 下的显示。
