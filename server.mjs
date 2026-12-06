@@ -6,7 +6,7 @@ import {registerReadingReferences} from './lib/reading-references.mjs';
 import {renderReadingCitations} from './lib/deep-dive.mjs';
 import {resolveModel,mergeModelProfiles,validateModelRouting,publicProfiles,taskForStage,migrateModelSettings,acpPathsForSettings,setAcpPaths,shareConnection,connectionOf} from './lib/model-routing.mjs';
 import {acpInteraction} from './lib/acp-interaction.mjs';
-import {acpRuntime,createAcpPool,acpTimings,describeAcpTiming} from './lib/acp-client.mjs';
+import {acpRuntime,createAcpPool,acpTimings,describeAcpTiming,isAcpProvider} from './lib/acp-client.mjs';
 import {interactiveJobs} from './lib/acp-jobs.mjs';
 import {inspectRecognition,learningFreshness} from './lib/ppt-quality.mjs';
 import {PPT_CONTENT_SCHEMA,draftToPage,normalizePptDraft} from './lib/ppt-response.mjs';
@@ -134,6 +134,7 @@ const providerRequests=providerLimiter(),acpPool=createAcpPool(PROVIDER_LIMIT);
 function configureProviderRequests(settings){
  acpPool.configure(normalizeConcurrency(settings.acpConcurrency));
  providerRequests.configure('antigravity-acp',settings.acpConcurrency);
+ providerRequests.configure('claude-acp',settings.acpConcurrency);
  providerRequests.configure('chatgpt-plan',settings.chatgptConcurrency);
 }
 configureProviderRequests(await config());
@@ -164,10 +165,12 @@ function modelJobInteraction(job,model){
 function startAcpWorkflow(work,sessionGroup){
  return acpJobs.start(options=>acpInteraction.run({...options,acquire:acpPool.acquire,sessionGroup},()=>work(options)));
 }
-const acpAccount=work=>providerRequests.exclusive('antigravity-acp',async()=>{await acpPool.close();return work();});
+// Account actions close the shared ACP pool, so they wait for both ACP providers to be idle.
+const allAcpIdle=work=>providerRequests.exclusive('antigravity-acp',()=>providerRequests.exclusive('claude-acp',work));
+const acpAccount=work=>allAcpIdle(async()=>{await acpPool.close();return work();});
 function startAcpAccount(settings,action){
  const started=Promise.withResolvers();
- providerRequests.exclusive('antigravity-acp',async()=>{
+ allAcpIdle(async()=>{
   const finished=Promise.withResolvers();
   const job=acpJobs.start(async options=>{
    try{await acpPool.close();return await acpRuntime.run(settings,{...options,action});}
@@ -414,7 +417,7 @@ async function validateRun(p,request,settings,{starting=false}={}){
   if(part!==undefined&&!['all','translation','explanation'].includes(part))throw Error('无效的重做内容。');
   if(pages&&(!file.aiParse?.total||pages.some(n=>n>file.aiParse.total)))throw Error('请选择这份课件中存在的页面。');
   const models=parseModels(settings,file);
-  const fallback=settings.fallbackProfileId&&settings.modelProfiles.find(p=>p.id===settings.fallbackProfileId&&p.provider==='antigravity-acp');
+  const fallback=settings.fallbackProfileId&&settings.modelProfiles.find(p=>p.id===settings.fallbackProfileId&&isAcpProvider(p.provider));
   await checkModelConnections(models);
   return {file,models,acpFallback:!!fallback&&(retryIssues||settings.fallbackEnabled&&!usesChatGPT(models))};
  }
@@ -508,7 +511,7 @@ async function launchTask(p,key,record,settings,{file,models,referenceProvider,a
  const {request}=record,{mode,sourceId}=request,id=p.id,dir=classDir(id),workerKey=readingKey(id,key);
  const control=taskController(),ready=Promise.withResolvers(),done=Promise.withResolvers(),reference=mode==='reference';
  control.done=done.promise;
- const interactive=acpFallback||models.some(model=>model.provider==='antigravity-acp'),chatgpt=usesChatGPT(models);
+ const interactive=acpFallback||models.some(model=>isAcpProvider(model.provider)),chatgpt=usesChatGPT(models);
  const transport=interactive?'acp':chatgpt?'chatgpt':'api';
  const stage=mode==='reading'?'PDF 解析中':mode==='ai'?'准备 AI 解析':reference?'准备参考文献翻译':'准备处理';
  const {queued,beforeQueue,resume,...task}=record;
@@ -878,22 +881,27 @@ const server=http.createServer(async(req,res)=>{
      const p=b.profile;if(!p?.id)throw Error('模型编号无效。');
      s.modelProfiles=mergeModelProfiles(s,{modelProfiles:[...s.modelProfiles.filter(x=>x.id!==p.id),p]});
      s.modelProfiles=shareConnection(s.modelProfiles,s.modelProfiles.find(x=>x.id===p.id),p);
-     if(p.provider==='antigravity-acp'&&b.acpPaths!==undefined)setAcpPaths(s,b.acpPaths);
+     if(isAcpProvider(p.provider)&&b.acpPaths!==undefined)setAcpPaths(s,b.acpPaths);
     }
+    // A program path typed before any model of that account is chosen (e.g. Claude's).
+    else if(b.section==='acp-paths')setAcpPaths(s,b.acpPaths);
     // delete-model removes one model; delete-connection removes every model of an API connection.
     else if(b.section==='delete-model'||b.section==='delete-connection'){const gone=new Set(b.section==='delete-model'?[b.profileId]:s.modelProfiles.filter(p=>(!p.provider||p.provider==='api')&&connectionOf(p)===b.connectionId).map(p=>p.id));s.modelProfiles=s.modelProfiles.filter(p=>!gone.has(p.id));if(gone.has(s.defaultProfileId))s.defaultProfileId='';if(gone.has(s.fallbackProfileId)){s.fallbackProfileId='';s.fallbackEnabled=false;}for(const task of Object.keys(s.modelRoutes))if(gone.has(s.modelRoutes[task]))s.modelRoutes[task]='';}
     else {const allowed={models:['defaultProfileId'],routes:['modelRoutes','modelThinking','fallbackProfileId','fallbackEnabled'],mineru:['mineruToken','clearMineruToken','mineruLanguage','uploadConcurrency'],preview:['previewEngine','browserPath','libreOfficePath'],advanced:['contextConcurrency','parseConcurrency','acpConcurrency','chatgptConcurrency','compactPptImages','chunkChars','structuredOutput','acpTrace']}[b.section];if(!allowed)throw Error('无效设置分类。');s=mergeSettings(s,Object.fromEntries(allowed.filter(k=>Object.hasOwn(b,k)).map(k=>[k,b[k]])));}
     await saveSettings(s);
    }else if(method!=='GET')throw Error('无效设置操作。');
    const bundled=path.join(ROOT,'agy-acp-server','agy_acp_server.exe'),acpBundled=await access(bundled).then(()=>bundled,()=>'');
-   return respond(res,200,{...s,testCopy:TEST_COPY,acpBundled,acpPaths:acpPathsForSettings(s),modelProfiles:publicProfiles(s),apiKey:undefined,parseApiKey:undefined,fallbackApiKey:undefined,mineruKey:undefined,mineruToken:undefined,hasMineruToken:!!s.mineruToken});
+   // Claude Agent ACP shipped beside the app (claude-agent-acp\claude-agent-acp.exe with its claude.exe).
+   const claudeDir=path.join(ROOT,'claude-agent-acp'),claudeExe=path.join(claudeDir,'claude-agent-acp.exe');
+   const claudeBundled=await Promise.all([access(claudeExe),access(path.join(claudeDir,'claude.exe'))]).then(()=>claudeExe,()=>'');
+   return respond(res,200,{...s,testCopy:TEST_COPY,acpBundled,claudeBundled,acpPaths:acpPathsForSettings(s),modelProfiles:publicProfiles(s),apiKey:undefined,parseApiKey:undefined,fallbackApiKey:undefined,mineruKey:undefined,mineruToken:undefined,hasMineruToken:!!s.mineruToken});
   }
   if(url.pathname==='/api/settings/acp-logout'&&method==='POST'){
    const input=await payload(req);
-   if(input.confirm!==true)throw Error('请先确认退出共享的 Antigravity 账号。');
+   if(input.confirm!==true)throw Error('请先确认退出共享的账号。');
    const settings=await config();
-   const selected=settings.modelProfiles.find(p=>p.provider==='antigravity-acp'&&p.id===input.profileId);
-   if(!selected)throw Error('请先保存并选择 Antigravity 模型连接。');
+   const selected=settings.modelProfiles.find(p=>isAcpProvider(p.provider)&&p.id===input.profileId);
+   if(!selected)throw Error('请先保存并选择要退出的 Antigravity 或 Claude 模型连接。');
    const profile={...selected,acpExecutable:acpPathsForSettings(settings)[selected.acpEntry]||selected.acpExecutable};
    return respond(res,200,await acpAccount(()=>acpRuntime.run(profile,{action:'logout'})));
   }
@@ -912,7 +920,7 @@ const server=http.createServer(async(req,res)=>{
      return {message};
     }),transport:'chatgpt'});
    }
-   if(selected.provider==='antigravity-acp'){
+   if(isAcpProvider(selected.provider)){
     if(!['ai','text','json','vision','inspect','login'].includes(b.kind))throw Error('无效 ACP 测试类型。');
     if(['inspect','login'].includes(b.kind)){
      const job=await startAcpAccount(selected,b.kind);return respond(res,202,{...job,transport:'acp'});
@@ -940,7 +948,7 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/acp/connect'&&method==='POST'){
    providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
    const b=await payload(req);if(!['inspect','login','text','vision'].includes(b.action))throw Error('无效 ACP 操作。');
-   const s=mergeSettings(await config(),b.settings||{});validateSettings(s);const profile=s.modelProfiles.find(p=>p.id===b.profileId&&p.provider==='antigravity-acp');if(!profile)throw Error('请选择 ACP 连接。');
+   const s=mergeSettings(await config(),b.settings||{});validateSettings(s);const profile=s.modelProfiles.find(p=>p.id===b.profileId&&isAcpProvider(p.provider));if(!profile)throw Error('请选择 ACP 连接。');
    const selected=resolveModel({...s,modelRoutes:{...s.modelRoutes,qa:profile.id}},'qa');
    if(['inspect','login'].includes(b.action))return respond(res,202,await startAcpAccount(selected,b.action));
    return respond(res,202,startAcpWorkflow(async options=>{
@@ -956,7 +964,7 @@ const server=http.createServer(async(req,res)=>{
    providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
    const b=await payload(req);if(!['ai','vision','fallback-vision','mineru','mineru-connection'].includes(b.kind))throw Error('无效测试类型。');
    let s=mergeSettings(await config(),b.settings||{});validateSettings(s);if(b.task){s=resolveModel(s,b.task);s={...s,parseBaseUrl:s.baseUrl,parseModel:s.model,parseApiKey:s.apiKey};}
-   if(s.provider==='antigravity-acp')throw Error('请使用 ACP 连接内的交互式测试按钮。');
+   if(isAcpProvider(s.provider))throw Error('请使用 ACP 连接内的交互式测试按钮。');
    if((s.provider!=='chatgpt-plan'||b.kind.startsWith('mineru'))&&[...diagnostics.values()].some(j=>j.status==='running'))throw Error('已有连接测试正在进行，请等待结束。');
    for(const [id,j] of diagnostics)if(j.status!=='running')diagnostics.delete(id);
    const job={id:randomUUID(),kind:b.kind,status:'running',stage:'准备测试',started:Date.now(),updated:Date.now(),limitSeconds:b.kind==='mineru'?120:60};diagnostics.set(job.id,job);
@@ -1038,7 +1046,7 @@ const server=http.createServer(async(req,res)=>{
     const s=await config(),selected=resolveModel(s,'pptPreview');
     await checkModelConnections([selected]);
     if(selected.visionEnabled===false)throw Error('单页 PPT 试解析需要图片输入，请在该模型设置中启用或选择支持图片的模型。');
-    const transport=selected.provider==='chatgpt-plan'?'chatgpt':selected.provider==='antigravity-acp'?'acp':'preview';
+    const transport=selected.provider==='chatgpt-plan'?'chatgpt':isAcpProvider(selected.provider)?'acp':'preview';
     assertMaterialAvailable(dir,file.id);
      const work=async job=>{
       const interaction={...job,...modelJobInteraction(job,selected.model)};
@@ -1243,7 +1251,7 @@ const server=http.createServer(async(req,res)=>{
       return respond(res,202,{chatgptJobId:job.id});
      }catch(error){pending.delete(key);if(!pending.size)asking.delete(id);throw error;}
     }
-    if(selected.provider==='antigravity-acp'){
+    if(isAcpProvider(selected.provider)){
      try{
       const job=startAcpWorkflow(async interaction=>{try{return await ask(p,b.question,settings,{scope,focus,...interaction});}finally{pending.delete(key);if(!pending.size)asking.delete(id);}});
       return respond(res,202,{acpJobId:job.id});

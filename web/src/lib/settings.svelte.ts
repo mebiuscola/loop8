@@ -3,12 +3,16 @@
 // automatically when one is chosen, so the user thinks in accounts, not connections.
 import {api,ApiError,type Settings,type ModelProfile,type SettingsSave} from './api';
 
-export type AccountKind='acp'|'chatgpt';
+export type AccountKind='acp'|'claude'|'chatgpt';
+/** Accounts reached through an ACP program on this computer (Antigravity; Claude through Claude Code). */
+export const isAcpKind=(kind:string):kind is 'acp'|'claude'=>kind==='acp'||kind==='claude';
+/** The account's name in labels ("Claude · Sonnet"). */
+export const KIND_NAMES:Record<AccountKind,string>={acp:'Antigravity',claude:'Claude',chatgpt:'ChatGPT'};
 /** thinking: levels a ChatGPT model lists (when its model list gives them). */
 export interface AccountModel{modelId:string;name?:string;thinking?:string[];defaultThinking?:string;
  /** Antigravity: the levels this model offers, read with the model list ([] = none; absent = not read yet). */
  thinkingLevels?:ThinkingLevel[];}
-export const NEW_PREFIX='new:';            // value of a model not yet saved as a profile: "new:acp:<modelId>[#<thinking>]"
+export const NEW_PREFIX='new:';            // value of a model not yet saved as a profile: "new:acp:<modelId>[#<thinking>]" (acp, claude or chatgpt)
 /** A thinking level Antigravity offers (read with the model list). */
 export interface ThinkingLevel{value:string;name:string;}
 /** Functions that use another function's model, and its thinking level, until they have their own (lib/model-routing.mjs FOLLOWS). */
@@ -26,7 +30,7 @@ export const TASKS:[string,[string,string][]][]=[
 
 const CACHE='classroom.next.accountModels',LEVELS='classroom.next.acpThinkingLevels';
 const readLevels=():ThinkingLevel[]=>{try{const v=JSON.parse(localStorage.getItem(LEVELS)||'[]');return Array.isArray(v)?v:[];}catch{return [];}};
-const readCache=():Record<AccountKind,AccountModel[]>=>{try{return {acp:[],chatgpt:[],...JSON.parse(localStorage.getItem(CACHE)||'{}')};}catch{return {acp:[],chatgpt:[]};}};
+const readCache=():Record<AccountKind,AccountModel[]>=>{try{return {acp:[],claude:[],chatgpt:[],...JSON.parse(localStorage.getItem(CACHE)||'{}')};}catch{return {acp:[],claude:[],chatgpt:[]};}};
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const comparable=({apiKey:_k,clearApiKey:_c,hasApiKey:_h,...rest}:ModelProfile)=>rest;
 const slug=(s:string)=>s.replace(/[^\w-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'model';
@@ -40,7 +44,7 @@ const advancedFields=(s:Settings)=>({
 export const connectionOf=(p:ModelProfile)=>p.connectionId||p.id;
 /** Fields of an API connection, kept the same on all of its models. */
 export const CONNECTION_FIELDS=['name','baseUrl','outputTokenField','apiKey','clearApiKey'] as const;
-export function providerOf(p:ModelProfile):AccountKind|'api'{return p.provider==='antigravity-acp'?'acp':p.provider==='chatgpt-plan'?'chatgpt':'api';}
+export function providerOf(p:ModelProfile):AccountKind|'api'{return p.provider==='antigravity-acp'?'acp':p.provider==='claude-acp'?'claude':p.provider==='chatgpt-plan'?'chatgpt':'api';}
 
 export class SettingsModel{
  saved=$state<Settings|null>(null);
@@ -50,6 +54,7 @@ export class SettingsModel{
  /** Thinking levels Antigravity offers, from the last model list it returned. */
  thinkingLevels=$state<ThinkingLevel[]>(readLevels());
  acpPath=$state('');                       // draft of the ACP program path ('' = use the detected one)
+ claudePath=$state('');                    // draft of the claude-agent-acp.exe path ('' = the saved one)
  assign=$state({defaultId:'',modelRoutes:{} as Record<string,string>,modelThinking:{} as Record<string,string>,fallbackProfileId:'',fallbackEnabled:false});
  mineru=$state<Record<string,any>>({});
  preview=$state<Record<string,any>>({});
@@ -68,7 +73,7 @@ export class SettingsModel{
   const unsaved=keepUnsaved?this.profiles.filter(p=>!s.modelProfiles.some(x=>x.id===p.id)):[];
   this.saved=s;
   this.profiles=[...s.modelProfiles.map(p=>this.withDefaults(p)),...unsaved];
-  this.acpPath='';
+  this.acpPath='';this.claudePath='';
   this.assign={defaultId:s.defaultProfileId,modelRoutes:{...s.modelRoutes},modelThinking:{...(s.modelThinking||{})},fallbackProfileId:s.fallbackProfileId,fallbackEnabled:s.fallbackEnabled};
   this.mineru={mineruToken:'',clearMineruToken:false,mineruLanguage:s.mineruLanguage,uploadConcurrency:s.uploadConcurrency};
   this.preview={previewEngine:s.previewEngine,browserPath:s.browserPath,libreOfficePath:s.libreOfficePath};
@@ -80,10 +85,14 @@ export class SettingsModel{
  get acpExecutable(){const s=this.saved;if(!s)return '';return this.acpPath||s.acpPaths.standalone||s.acpPaths.cli||s.acpBundled||'';}
  get acpEntry():'cli'|'standalone'{return /(^|\\)agy\.exe$/i.test(this.acpExecutable)?'cli':'standalone';}
  get acpSource(){const s=this.saved;if(!s)return '';if(this.acpPath)return '手动指定（未保存）';if(s.acpPaths.standalone||s.acpPaths.cli)return this.acpExecutable===s.acpBundled?'随包自带':'手动指定';return s.acpBundled?'随包自带':'';}
+ /** The Claude Agent ACP program: the typed path, else the saved one, else the one shipped with the app. */
+ get claudeExecutable(){return this.claudePath||this.saved?.acpPaths.claude||this.saved?.claudeBundled||'';}
+ get claudeSource(){const s=this.saved;if(!s)return '';if(this.claudePath)return '手动指定（未保存）';if(s.acpPaths.claude)return s.acpPaths.claude===s.claudeBundled?'随包自带':'手动指定';return s.claudeBundled?'随包自带':'';}
  /** A connection object used to sign in / read models; not saved. */
  accountProbe(kind:AccountKind):ModelProfile{
   const existing=this.profiles.find(p=>providerOf(p)===kind);
   if(kind==='acp')return {...(existing?$state.snapshot(existing) as ModelProfile:{id:'antigravity-account',name:'Antigravity',model:''}),provider:'antigravity-acp',acpEntry:this.acpEntry,acpExecutable:this.acpExecutable};
+  if(kind==='claude')return {...(existing?$state.snapshot(existing) as ModelProfile:{id:'claude-account',name:'Claude',model:''}),provider:'claude-acp',acpEntry:'claude',acpExecutable:this.claudeExecutable};
   return existing?$state.snapshot(existing) as ModelProfile:{id:'chatgpt-account',name:'ChatGPT',provider:'chatgpt-plan',model:''};
  }
  setThinkingLevels(levels:ThinkingLevel[]){
@@ -102,7 +111,7 @@ export class SettingsModel{
   const saved=this.saved;if(!saved)return groups;
   const ofKind=(k:AccountKind|'api')=>saved.modelProfiles.filter(p=>providerOf(p)===k);
   groups.push({label:'API 连接',items:ofKind('api').map(p=>[p.id,p.name+' · '+p.model])});
-  for(const [kind,label] of [['acp','Antigravity 账号'],['chatgpt','ChatGPT 订阅']] as [AccountKind,string][]){
+  for(const [kind,label] of [['acp','Antigravity 账号'],['claude','Claude 订阅'],['chatgpt','ChatGPT 订阅']] as [AccountKind,string][]){
    // One entry per model; for Antigravity the thinking level is picked separately (withThinking).
    const items:[string,string][]=[],seen=new Set<string>();
    for(const p of [...ofKind(kind).filter(p=>!p.acpThinking),...ofKind(kind)])if(!seen.has(p.model)){seen.add(p.model);items.push([p.id,this.accountModels[kind].find(m=>m.modelId===p.model)?.name||p.model]);}
@@ -121,16 +130,21 @@ export class SettingsModel{
  }
  /** The entry of the model picker that stands for this value (one per Antigravity model). */
  pickerValue(value:string){
-  const {kind,model}=this.parts(value);if(kind!=='acp')return value;
-  for(const g of this.options())for(const [v] of g.items)if(this.parts(v).kind==='acp'&&this.parts(v).model===model)return v;
+  const {kind,model}=this.parts(value);if(!isAcpKind(kind))return value;
+  for(const g of this.options())for(const [v] of g.items)if(this.parts(v).kind===kind&&this.parts(v).model===model)return v;
   return value;
  }
  // ---- thinking level per function (any kind of model) ----
- thinkingName(level:string,kind:string='acp'){return (kind==='acp'?[...this.accountModels.acp.flatMap(m=>m.thinkingLevels||[]),...this.thinkingLevels].find(l=>l.value===level)?.name:'')||LEVEL_NAMES[level]||level;}
+ thinkingName(level:string,kind:string='acp'){return (kind==='acp'?[...this.accountModels.acp.flatMap(m=>m.thinkingLevels||[]),...this.thinkingLevels].find(l=>l.value===level)?.name:kind==='claude'?this.accountModels.claude.flatMap(m=>m.thinkingLevels||[]).find(l=>l.value===level)?.name:'')||LEVEL_NAMES[level]||level;}
  /** Antigravity: the levels a model offers, or null when the model list has not been read with levels yet. */
  acpLevels(model:string):ThinkingLevel[]|null{
-  const own=this.accountModels.acp.find(m=>m.modelId===model)?.thinkingLevels;
+  return this.levelsOf('acp',model);
+ }
+ /** An ACP account's levels for a model, or null when not read yet (Antigravity: older lists kept one list for all models). */
+ levelsOf(kind:'acp'|'claude',model:string):ThinkingLevel[]|null{
+  const own=this.accountModels[kind].find(m=>m.modelId===model)?.thinkingLevels;
   if(Array.isArray(own))return own;
+  if(kind==='claude')return null;
   // Lists read by older versions kept one list for all models.
   return this.thinkingLevels.length?this.thinkingLevels:null;
  }
@@ -151,7 +165,7 @@ export class SettingsModel{
  /** Levels the model behind a value offers: Antigravity's list, a ChatGPT model's list, or low/medium/high for API models. */
  thinkingChoices(value:string):[string,string][]{
   const {kind,model}=this.parts(value);
-  if(kind==='acp')return (this.acpLevels(model)||[]).map(l=>[l.value,l.name]);
+  if(isAcpKind(kind))return (this.levelsOf(kind,model)||[]).map(l=>[l.value,l.name]);
   if(kind==='chatgpt'){const listed=this.accountModels.chatgpt.find(m=>m.modelId===model)?.thinking;return (listed?.length?listed:API_LEVELS).map(v=>[v,this.thinkingName(v,kind)]);}
   if(kind==='api')return API_LEVELS.map(v=>[v,this.thinkingName(v,kind)]);
   return [];
@@ -159,10 +173,10 @@ export class SettingsModel{
  setThinking(task:string,level:string){const next={...this.assign.modelThinking};if(level)next[task]=level;else delete next[task];this.assign.modelThinking=next;}
  labelOf(value:string){
   if(!value)return '';
-  const think=this.parts(value).thinking,suffix=think?' · 思考 '+this.thinkingName(think):'';
-  if(value.startsWith(NEW_PREFIX)){const {kind,model}=this.parts(value);return (kind==='acp'?'Antigravity · ':'ChatGPT · ')+(this.accountModels[kind as AccountKind]?.find(m=>m.modelId===model)?.name||model)+suffix;}
+  const think=this.parts(value).thinking,suffix=think?' · 思考 '+this.thinkingName(think,this.parts(value).kind):'';
+  if(value.startsWith(NEW_PREFIX)){const {kind,model}=this.parts(value);return KIND_NAMES[kind as AccountKind]+' · '+(this.accountModels[kind as AccountKind]?.find(m=>m.modelId===model)?.name||model)+suffix;}
   const p=this.saved?.modelProfiles.find(x=>x.id===value);if(!p)return '';
-  const kind=providerOf(p);return kind==='api'?(this.saved!.modelProfiles.filter(x=>providerOf(x)==='api'&&connectionOf(x)===connectionOf(p)).length>1?p.name+' · '+p.model:p.name):(kind==='acp'?'Antigravity · ':'ChatGPT · ')+(this.accountModels[kind].find(m=>m.modelId===p.model)?.name||p.model)+suffix;
+  const kind=providerOf(p);return kind==='api'?(this.saved!.modelProfiles.filter(x=>providerOf(x)==='api'&&connectionOf(x)===connectionOf(p)).length>1?p.name+' · '+p.model:p.name):KIND_NAMES[kind]+' · '+(this.accountModels[kind].find(m=>m.modelId===p.model)?.name||p.model)+suffix;
  }
  /** What a task actually uses after defaults. */
  actual(task:string):string{
@@ -178,7 +192,7 @@ export class SettingsModel{
  }
  get servicesDirty(){
   const s=this.saved;if(!s)return false;
-  return this.profiles.some(p=>this.profileDirty(p))||!!this.acpPath||this.mineruDirty;
+  return this.profiles.some(p=>this.profileDirty(p))||!!this.acpPath||!!this.claudePath||this.mineruDirty;
  }
  get mineruDirty(){const s=this.saved!,m=this.mineru;return !!m.mineruToken||!!m.clearMineruToken||m.mineruLanguage!==s.mineruLanguage||Number(m.uploadConcurrency)!==s.uploadConcurrency;}
  get assignDirty(){const s=this.saved;if(!s)return false;return !same(this.assign,{defaultId:s.defaultProfileId,modelRoutes:s.modelRoutes,modelThinking:s.modelThinking||{},fallbackProfileId:s.fallbackProfileId,fallbackEnabled:s.fallbackEnabled});}
@@ -192,6 +206,7 @@ export class SettingsModel{
   const out=$state.snapshot(p) as ModelProfile;
   if(!out.apiKey)delete out.apiKey;
   if(out.provider==='antigravity-acp'){out.acpEntry=this.acpEntry;out.acpExecutable=this.acpExecutable;return this.send({section:'model',profile:out,acpPaths:this.acpPaths()});}
+  if(out.provider==='claude-acp'){out.acpEntry='claude';out.acpExecutable=this.claudeExecutable;return this.send({section:'model',profile:out,acpPaths:{claude:this.claudeExecutable}});}
   return this.send({section:'model',profile:out});
  }
  /** Turns "new:acp:<model>" into a saved profile and returns its id. */
@@ -199,10 +214,12 @@ export class SettingsModel{
   if(!value.startsWith(NEW_PREFIX))return value;
   const {kind,model:modelId,thinking}=this.parts(value);
   const existing=this.saved!.modelProfiles.find(p=>providerOf(p)===kind&&p.model===modelId&&(p.acpThinking||'')===thinking);if(existing)return existing.id;
-  const name=(kind==='acp'?'Antigravity · ':'ChatGPT · ')+(this.accountModels[kind as AccountKind].find(m=>m.modelId===modelId)?.name||modelId)+(thinking?' · 思考 '+this.thinkingName(thinking):'');
-  let id=(kind==='acp'?'acp-':'chatgpt-')+slug(modelId+(thinking?'-'+thinking:''));while(this.saved!.modelProfiles.some(p=>p.id===id))id+='-2';
+  const name=KIND_NAMES[kind as AccountKind]+' · '+(this.accountModels[kind as AccountKind].find(m=>m.modelId===modelId)?.name||modelId)+(thinking?' · 思考 '+this.thinkingName(thinking,kind):'');
+  let id=(kind==='acp'?'acp-':kind==='claude'?'claude-':'chatgpt-')+slug(modelId+(thinking?'-'+thinking:''));while(this.saved!.modelProfiles.some(p=>p.id===id))id+='-2';
   const profile:ModelProfile=kind==='acp'
    ?{id,name,provider:'antigravity-acp',model:modelId,...(thinking?{acpThinking:thinking}:{}),acpEntry:this.acpEntry,acpExecutable:this.acpExecutable,contextChars:180000,visionEnabled:true}
+   :kind==='claude'
+   ?{id,name,provider:'claude-acp',model:modelId,...(thinking?{acpThinking:thinking}:{}),acpEntry:'claude',acpExecutable:this.claudeExecutable,contextChars:180000,visionEnabled:true}
    :{id,name,provider:'chatgpt-plan',model:modelId,contextChars:180000,visionEnabled:true};
   await this.saveProfile(profile);
   return id;
@@ -212,13 +229,13 @@ export class SettingsModel{
  private settle(section:'services'|'assign'|'preview'|'advanced'){
   const services=section==='services';
   const profiles=services?[]:this.profiles.filter(p=>this.profileDirty(p)).map(p=>$state.snapshot(p) as ModelProfile);
-  const acpPath=services?'':this.acpPath,mineru=services?null:$state.snapshot(this.mineru);
+  const acpPath=services?'':this.acpPath,claudePath=services?'':this.claudePath,mineru=services?null:$state.snapshot(this.mineru);
   const assign=section==='assign'?null:$state.snapshot(this.assign);
   const preview=section==='preview'?null:$state.snapshot(this.preview);
   const advanced=section==='advanced'?null:$state.snapshot(this.advanced);
   this.adopt(this.saved!);
   for(const p of profiles){const i=this.profiles.findIndex(x=>x.id===p.id);if(i>=0)this.profiles[i]=p;else this.profiles.push(p);}
-  this.acpPath=acpPath;
+  this.acpPath=acpPath;this.claudePath=claudePath;
   if(mineru)this.mineru=mineru;
   if(assign)this.assign=assign;
   if(preview)this.preview=preview;
@@ -231,7 +248,9 @@ export class SettingsModel{
   try{
    if(section==='services'){
     // A changed ACP program applies to every Antigravity model.
-    for(const p of this.profiles)if(this.profileDirty(p)||(this.acpPath&&providerOf(p)==='acp'))await this.saveProfile(p);
+    for(const p of this.profiles)if(this.profileDirty(p)||(this.acpPath&&providerOf(p)==='acp')||(this.claudePath&&providerOf(p)==='claude'))await this.saveProfile(p);
+    // The Claude program is saved even before any Claude model is chosen.
+    if(this.claudePath&&!this.saved.modelProfiles.some(p=>providerOf(p)==='claude'))await this.send({section:'acp-paths',acpPaths:{claude:this.claudePath}});
     if(this.mineruDirty){const m=$state.snapshot(this.mineru);if(!m.mineruToken)delete m.mineruToken;if(!m.clearMineruToken)delete m.clearMineruToken;m.uploadConcurrency=Number(m.uploadConcurrency);await this.send({section:'mineru',...m});}
    }else if(section==='assign'){
     const a=$state.snapshot(this.assign);

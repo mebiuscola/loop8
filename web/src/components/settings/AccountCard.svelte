@@ -1,14 +1,16 @@
 <script lang="ts">
- // An account-based service (Antigravity or ChatGPT): sign in once, then its models can be chosen anywhere.
+ // An account-based service (Antigravity, Claude or ChatGPT): sign in once, then its models can be chosen anywhere.
+ // Claude runs through Claude Code on this computer (claude-agent-acp.exe): its sign-in is Claude Code's own.
  import {onMount} from 'svelte';
  import JobView from './JobView.svelte';
  import ModelRow from './ModelRow.svelte';
  import {api,ApiError,type ChatgptStatus} from '../../lib/api';
- import {acpAccount,acpErrorStatus} from '../../lib/acp-account.svelte';
- import {providerOf,type AccountKind,type SettingsModel} from '../../lib/settings.svelte';
+ import {acpAccount,claudeAccount,acpErrorStatus} from '../../lib/acp-account.svelte';
+ import {providerOf,isAcpKind,KIND_NAMES,type AccountKind,type SettingsModel} from '../../lib/settings.svelte';
 
  let {kind,model}:{kind:AccountKind;model:SettingsModel}=$props();
- const acp=$derived(kind==='acp');
+ const acp=$derived(isAcpKind(kind)),claude=$derived(kind==='claude'),name=$derived(KIND_NAMES[kind]);
+ const program=$derived(claude?model.claudeExecutable:model.acpExecutable);
  // Sorted by name so the list does not reorder after a save.
  const inUse=$derived(model.profiles.filter(p=>providerOf(p)===kind&&model.saved?.modelProfiles.some(x=>x.id===p.id)).sort((a,b)=>(a.name||'').localeCompare(b.name||'')));
  const available=$derived(model.accountModels[kind]);
@@ -16,7 +18,7 @@
 
  // ---- Antigravity ----
  // Sign-in state is shared (lib/acp-account) so it survives switching settings pages.
- const account=acpAccount,job=account.job,quiet=account.quiet;
+ const account=$derived(kind==='claude'?claudeAccount:acpAccount),job=$derived(account.job),quiet=$derived(account.quiet);
  let showPath=$state(false);
  // The backend signs in and lists models as two steps: "login" only authenticates
  // (reusing a valid sign-in), "inspect" opens a session and reads the model list.
@@ -27,25 +29,25 @@
  async function silentCheck(){
   account.status='checking';account.problem='';
   try{
-   const result:any=await quiet.run(()=>api.modelTest('inspect',model.accountProbe('acp')));
-   if(Array.isArray(result?.models))model.setAccountModels('acp',result.models);
-   model.setThinkingLevels(result?.thinking?.options||[]);
+   const result:any=await quiet.run(()=>api.modelTest('inspect',model.accountProbe(kind)));
+   if(Array.isArray(result?.models))model.setAccountModels(kind,result.models);
+   if(kind==='acp')model.setThinkingLevels(result?.thinking?.options||[]);
    account.status='ok';
   }catch(e){failed(e);}
  }
  async function signIn(){
   try{
-   if(account.status!=='ok'){await job.run(()=>api.modelTest('login',model.accountProbe('acp')));account.status='ok';account.problem='';}
-   const result:any=await job.run(()=>api.modelTest('inspect',model.accountProbe('acp')));
+   if(account.status!=='ok'){await job.run(()=>api.modelTest('login',model.accountProbe(kind)));account.status='ok';account.problem='';}
+   const result:any=await job.run(()=>api.modelTest('inspect',model.accountProbe(kind)));
    const models=Array.isArray(result?.models)?result.models:[];
-   model.setAccountModels('acp',models);model.setThinkingLevels(result?.thinking?.options||[]);account.status='ok';account.problem='';
-   job.state.message=models.length?'已登录，读取到 '+models.length+' 个可用模型。现在可以在"模型分配"中选择它们。':'已登录，但 Antigravity 没有返回可用模型。请稍后点"刷新可用模型"重试。';
+   model.setAccountModels(kind,models);if(kind==='acp')model.setThinkingLevels(result?.thinking?.options||[]);account.status='ok';account.problem='';
+   job.state.message=models.length?'已登录，读取到 '+models.length+' 个可用模型。现在可以在"模型分配"中选择它们。':'已登录，但 '+name+' 没有返回可用模型。请稍后点"刷新可用模型"重试。';
   }catch(e){if(account.status!=='ok')failed(e);/* the message is shown by JobView */}
  }
  let confirmLogout=$state(false),logoutMessage=$state('');
  async function logout(){
   confirmLogout=false;logoutMessage='正在退出…';
-  try{const r=await api.acpLogout(inUse[0].id);logoutMessage=r?.message||'已退出登录。';model.setAccountModels('acp',[]);account.status='needLogin';account.problem='';}
+  try{const r=await api.acpLogout(inUse[0].id);logoutMessage=r?.message||'已退出登录。';model.setAccountModels(kind,[]);account.status='needLogin';account.problem='';}
   catch(e){logoutMessage=(e as Error).message;}
  }
 
@@ -65,8 +67,8 @@
  }
  async function readChatModels(){try{model.setAccountModels('chatgpt',(await api.chatgptModels()).models);chatError='';}catch(e){chatError=(e as Error).message;}}
  async function disconnect(){try{await api.chatgptDisconnect();model.setAccountModels('chatgpt',[]);await refresh();}catch(e){chatError=(e as Error).message;}}
- // Only check when Antigravity has been used before, so a fresh install starts nothing.
- onMount(()=>{if(!acp)refresh();else if(account.status==='unknown'&&!model.saved?.testCopy&&!account.busy&&model.acpExecutable&&(inUse.length||available.length))silentCheck();});
+ // Only check when the account has been used before, so a fresh install starts nothing.
+ onMount(()=>{if(!acp)refresh();else if(account.status==='unknown'&&!model.saved?.testCopy&&!account.busy&&program&&(inUse.length||available.length))silentCheck();});
  const acpLabel=$derived(
   acpStatus==='checking'?'正在确认登录…':
   acpStatus==='ok'?'已登录 · 可用模型 '+available.length+' 个':
@@ -78,8 +80,8 @@
 <section class="card">
  <header>
   <div>
-   <h2>{acp?'Antigravity 账号':'ChatGPT 订阅'}</h2>
-   <p>{acp?'用你的 Google 账号登录 Antigravity，不需要 API 密钥；用量由 Antigravity 账号计算，额度请到 Antigravity 查看。':'用你的 ChatGPT 账号授权，按订阅额度使用。'}</p>
+   <h2>{kind==='acp'?'Antigravity 账号':claude?'Claude 订阅':'ChatGPT 订阅'}</h2>
+   <p>{kind==='acp'?'用你的 Google 账号登录 Antigravity，不需要 API 密钥；用量由 Antigravity 账号计算，额度请到 Antigravity 查看。':claude?'通过这台电脑上的 Claude Code 使用你的 Claude 订阅（Pro / Max），不需要 API 密钥；用量与你平时用 Claude 共用订阅额度。':'用你的 ChatGPT 账号授权，按订阅额度使用。'}</p>
   </div>
   {#if acp}
    <span class="state" class:ok={acpStatus==='ok'} class:warn={acpStatus==='needLogin'||acpStatus==='error'} title={acpProblem||undefined}>{acpLabel}</span>
@@ -89,6 +91,19 @@
  </header>
 
  {#if acp}
+  {#if claude}
+  <div class="line">
+   <span class="muted">程序：{model.claudeExecutable?model.claudeSource||'已设置':'未找到随包的 claude-agent-acp.exe'}</span>
+   {#if model.claudeExecutable}<button class="btn btn-quiet" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>{/if}
+  </div>
+  {#if showPath||!model.claudeExecutable}
+   <label class="path">
+    <span>Claude Agent ACP 程序完整路径（claude-agent-acp.exe）</span>
+    <input type="text" bind:value={model.claudePath} placeholder={model.claudeExecutable||'C:\\…\\claude-agent-acp.exe'} spellcheck="false"/>
+    <small>留空使用{model.saved?.claudeBundled?'随包自带的程序':'已保存的路径'}。也可以从 <a href="https://github.com/agentclientprotocol/claude-agent-acp/releases" target="_blank" rel="noopener noreferrer">Claude Agent ACP 的发布页</a> 下载 Windows 压缩包，完整解压，claude-agent-acp.exe 要和同一包里的 claude.exe 放在同一文件夹。</small>
+   </label>
+  {/if}
+  {:else}
   <div class="line">
    <span class="muted">程序：{model.acpExecutable?model.acpSource||'已设置':'未找到随包的 agy_acp_server.exe'}</span>
    <button class="btn btn-quiet" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>
@@ -100,15 +115,17 @@
     <small>留空使用{model.saved?.acpBundled?'随包自带的程序':'已保存的路径'}。独立版需与同版本 localharness_external.exe 放在同一文件夹。</small>
    </label>
   {/if}
+  {/if}
   <div class="actions">
-   <button class="btn btn-primary" type="button" disabled={job.state.running||quiet.state.running||!model.acpExecutable} onclick={signIn}>{acpStatus==='ok'?'刷新可用模型':acpStatus==='needLogin'?'重新登录':'登录并读取模型'}</button>
+   <button class="btn btn-primary" type="button" disabled={job.state.running||quiet.state.running||!program} onclick={signIn}>{acpStatus==='ok'?'刷新可用模型':acpStatus==='needLogin'?'重新登录':'登录并读取模型'}</button>
    {#if inUse.length}
     {#if confirmLogout}
-     <span class="confirm">退出后，所有 Antigravity 模型都需要重新登录才能使用。<button class="btn" type="button" onclick={logout}>确定退出</button><button class="btn btn-quiet" type="button" onclick={()=>confirmLogout=false}>取消</button></span>
+     <span class="confirm">退出后，所有 {name} 模型都需要重新登录才能使用。<button class="btn" type="button" onclick={logout}>确定退出</button><button class="btn btn-quiet" type="button" onclick={()=>confirmLogout=false}>取消</button></span>
     {:else}<button class="btn btn-quiet" type="button" disabled={account.busy} onclick={()=>confirmLogout=true}>退出登录</button>{/if}
    {/if}
   </div>
-  {#if acpStatus==='needLogin'}<p class="muted small">Antigravity 的登录已失效，点"重新登录"在浏览器中完成授权。</p>
+  {#if claude&&acpStatus!=='ok'}<p class="muted small">点"{acpStatus==='needLogin'?'重新登录':'登录并读取模型'}"会弹出 Claude Code 的登录窗口，在窗口和浏览器中用你的 Claude 账号完成登录；已登录过 Claude Code 时可能直接完成。登录由 Claude Code 自己处理，本应用不读取账号或令牌。</p>{/if}
+  {#if acpStatus==='needLogin'}<p class="muted small">{name} 的登录已失效，点"重新登录"{claude?'，在弹出的窗口中重新登录':'在浏览器中完成授权'}。</p>
   {:else if acpStatus==='error'}<p class="error small">无法确认登录：{acpProblem}</p>{/if}
   {#if logoutMessage}<p class="muted small">{logoutMessage}</p>{/if}
   <JobView job={job.state}/>
@@ -129,7 +146,7 @@
    {#each inUse as p (p.id)}<ModelRow profile={p} {model} label={nameOf(p.model)}/>{/each}
   </div>
  {:else if available.length}
-  <p class="muted small">到"模型分配"中为功能选择 {acp?'Antigravity':'ChatGPT'} 模型后，会出现在这里。</p>
+  <p class="muted small">到"模型分配"中为功能选择 {name} 模型后，会出现在这里。</p>
  {/if}
 </section>
 
