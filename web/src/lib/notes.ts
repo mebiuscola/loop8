@@ -1,5 +1,5 @@
 // 我的笔记: types and the rules for finding a note's place again in the current text
-// (docs/tasks/010-my-notes.md). Pure functions, also used by test/notes.test.mjs.
+// (docs/tasks/015-my-notes.md). Pure functions, also used by test/notes.test.mjs.
 
 export type NoteSide='original'|'translation';
 export type NoteColor='yellow'|'green'|'blue'|'pink';

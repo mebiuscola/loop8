@@ -6,7 +6,7 @@ import {registerReadingReferences} from './lib/reading-references.mjs';
 import {renderReadingCitations} from './lib/deep-dive.mjs';
 import {resolveModel,mergeModelProfiles,validateModelRouting,publicProfiles,taskForStage,migrateModelSettings,acpPathsForSettings,setAcpPaths,shareConnection,connectionOf} from './lib/model-routing.mjs';
 import {acpInteraction} from './lib/acp-interaction.mjs';
-import {acpRuntime,createAcpPool,acpTimings,describeAcpTiming} from './lib/acp-client.mjs';
+import {acpRuntime,createAcpPool,acpTimings,describeAcpTiming,isAcpProvider} from './lib/acp-client.mjs';
 import {interactiveJobs} from './lib/acp-jobs.mjs';
 import {inspectRecognition,learningFreshness} from './lib/ppt-quality.mjs';
 import {PPT_CONTENT_SCHEMA,draftToPage,normalizePptDraft} from './lib/ppt-response.mjs';
@@ -64,6 +64,8 @@ import {setAcpTraceDir,listTraces,tracePath,clearTraces} from './lib/acp-trace.m
 import {migrateDoubtCounts,pageHints,deckNotes,doubtSummary,exactPages,readHintChecks,setHintCheck,checkpointFile,doubtRules} from './lib/doubts.mjs';
 import {previewService,pdfInfo} from './lib/preview.mjs';
 import {listCourses,createCourse,renameCourse,courseDeletePlan,deleteCourse,checkPlacement} from './lib/courses.mjs';
+import {prepService,handlePrep,prepRoutes} from './lib/prep-work.mjs';
+import {conceptIndex,listView,entryView,entryWithStats,weekView,courseView,createEntry,updateEntry,deletePlan as conceptDeletePlan,deleteEntry,mergeEntries,splitEntry,setHidden,fileHit,deleteHit,addRelation,deleteRelation,seedFromGlossaries} from './lib/concepts.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url)),DATA=process.env.CLASSROOM_DATA||path.join(ROOT,'data');
 const TEST_COPY=process.env.CLASSROOM_TEST_COPY==='1';
@@ -134,6 +136,7 @@ const providerRequests=providerLimiter(),acpPool=createAcpPool(PROVIDER_LIMIT);
 function configureProviderRequests(settings){
  acpPool.configure(normalizeConcurrency(settings.acpConcurrency));
  providerRequests.configure('antigravity-acp',settings.acpConcurrency);
+ providerRequests.configure('claude-acp',settings.acpConcurrency);
  providerRequests.configure('chatgpt-plan',settings.chatgptConcurrency);
 }
 configureProviderRequests(await config());
@@ -149,6 +152,8 @@ const chatgptJobs=interactiveJobs({label:'ChatGPT',starting:'准备 ChatGPT 请�
 const chatgptBatchJobs=interactiveJobs({label:'ChatGPT',starting:'准备 ChatGPT 生成任务',abandonMs:0});
 const referenceJobs=interactiveJobs({label:'文献翻译',starting:'准备参考文献翻译',abandonMs:0});
 const referenceTransport={acp:acpJobs,chatgpt:chatgptBatchJobs,api:referenceJobs};
+// Pre-class question requests keep running when the page is closed (abandonMs 0), like generation.
+const prepJobs=interactiveJobs({label:'课前问题',starting:'准备课前问题请求',abandonMs:0});
 const usesChatGPT=profiles=>profiles.some(profile=>profile.provider==='chatgpt-plan');
 async function checkModelConnections(profiles){
  for(const profile of profiles){
@@ -164,10 +169,14 @@ function modelJobInteraction(job,model){
 function startAcpWorkflow(work,sessionGroup){
  return acpJobs.start(options=>acpInteraction.run({...options,acquire:acpPool.acquire,sessionGroup},()=>work(options)));
 }
-const acpAccount=work=>providerRequests.exclusive('antigravity-acp',async()=>{await acpPool.close();return work();});
+const prepWork=prepService({complete,skill,config,getClass,startAcp:work=>startAcpWorkflow(work),acpJobs,jobs:{api:prepJobs,chatgpt:prepJobs},interaction:modelJobInteraction,
+ saveSummary:(id,summary)=>writeProject(id,latest=>latest&&({...latest,prep:summary}))});
+// Account actions close the shared ACP pool, so they wait for both ACP providers to be idle.
+const allAcpIdle=work=>providerRequests.exclusive('antigravity-acp',()=>providerRequests.exclusive('claude-acp',work));
+const acpAccount=work=>allAcpIdle(async()=>{await acpPool.close();return work();});
 function startAcpAccount(settings,action){
  const started=Promise.withResolvers();
- providerRequests.exclusive('antigravity-acp',async()=>{
+ allAcpIdle(async()=>{
   const finished=Promise.withResolvers();
   const job=acpJobs.start(async options=>{
    try{await acpPool.close();return await acpRuntime.run(settings,{...options,action});}
@@ -394,7 +403,7 @@ function processRequest(p,input){
  }
  if(mode==='reference'&&input.referenceProfileId)request.referenceProfileId=input.referenceProfileId;
  if(mode==='week')request.sessionIds=input.sessionIds===undefined?p.sessions.filter(s=>s.generation).map(s=>s.id):input.sessionIds;
- // My notes go to a Deep Dive unless the user turned them off for this run (docs/tasks/010-my-notes.md).
+ // My notes go to a Deep Dive unless the user turned them off for this run (docs/tasks/015-my-notes.md).
  if((mode==='analysis'||mode==='week')&&input.useNotes===false)request.useNotes=false;
  if(mode==='ai')Object.assign(request,{retryIssues:input.retryIssues===true,retryFailed:input.retryFailed===true,teachingPart:input.teachingPart,pages:input.pages,part:input.part});
  return request;
@@ -416,7 +425,7 @@ async function validateRun(p,request,settings,{starting=false}={}){
   if(part!==undefined&&!['all','translation','explanation'].includes(part))throw Error('无效的重做内容。');
   if(pages&&(!file.aiParse?.total||pages.some(n=>n>file.aiParse.total)))throw Error('请选择这份课件中存在的页面。');
   const models=parseModels(settings,file);
-  const fallback=settings.fallbackProfileId&&settings.modelProfiles.find(p=>p.id===settings.fallbackProfileId&&p.provider==='antigravity-acp');
+  const fallback=settings.fallbackProfileId&&settings.modelProfiles.find(p=>p.id===settings.fallbackProfileId&&isAcpProvider(p.provider));
   await checkModelConnections(models);
   return {file,models,acpFallback:!!fallback&&(retryIssues||settings.fallbackEnabled&&!usesChatGPT(models))};
  }
@@ -510,7 +519,7 @@ async function launchTask(p,key,record,settings,{file,models,referenceProvider,a
  const {request}=record,{mode,sourceId}=request,id=p.id,dir=classDir(id),workerKey=readingKey(id,key);
  const control=taskController(),ready=Promise.withResolvers(),done=Promise.withResolvers(),reference=mode==='reference';
  control.done=done.promise;
- const interactive=acpFallback||models.some(model=>model.provider==='antigravity-acp'),chatgpt=usesChatGPT(models);
+ const interactive=acpFallback||models.some(model=>isAcpProvider(model.provider)),chatgpt=usesChatGPT(models);
  const transport=interactive?'acp':chatgpt?'chatgpt':'api';
  const stage=mode==='reading'?'PDF 解析中':mode==='ai'?'准备 AI 解析':reference?'准备参考文献翻译':'准备处理';
  const {queued,beforeQueue,resume,...task}=record;
@@ -780,7 +789,7 @@ async function ask(p,question,settings,{scope='week',focus=null,useNotes=true,..
  const ranked=pool.map((v,index)=>({...v,index,score:terms.reduce((n,t)=>n+v.text.toLowerCase().split(t).length-1,0)})).sort((a,b)=>b.score-a.score||a.index-b.index);
  const system=await skill('qa')+'\n\n'+await skill('terminology'),weeklyTerms=await weeklyTerminology(p,dir),focusKey=JSON.stringify(focus),history=(p.chat||[]).filter(e=>(!p.materialDeletedAt||e.at>=p.materialDeletedAt)&&(e.scope||'week')===scope&&JSON.stringify(e.focus||null)===focusKey).slice(-8);
  const rawBase={question,scope,focusedEvidence,weeklyTerminology:weeklyTerms,sourceNotes:!focusFile&&context.materialRevision===p.materialRevision?context.sourceNotes:[],history,coverage:{totalPassages:pool.length,selectedPassages:0,method:'lexical retrieval; scoped source notes plus selected passages',scope,materialsChanged:context.materialRevision!==p.materialRevision}};
- // The user's own notes in this scope, as their own field (docs/tasks/010-my-notes.md).
+ // The user's own notes in this scope, as their own field (docs/tasks/015-my-notes.md).
  const userNotes=useNotes?notesInput(p,notesForAsk(p,await notesOrNone(dir),scope,focus)):[];
  if(userNotes.length)Object.assign(rawBase,{userNotes,userNotesRule:USER_NOTES_RULE});
  const base=budgetObject({remaining:(sys,user)=>settings.contextChars-sys.length-user.length-3000},system,rawBase,{query:question,fields:['sourceNotes','history',...(userNotes.length?['userNotes']:[])]});
@@ -795,6 +804,42 @@ async function ask(p,question,settings,{scope='week',focus=null,useNotes=true,..
  return {answer,coverage:base.coverage,messages};
 }
 const respond=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
+// Every week with its folder; weeks being deleted or committing material results are read later.
+async function conceptWeeks(){
+ const out=[];
+ for(const p of await classes()){
+  let dir;try{dir=classDir(p.id);}catch{continue;}
+  const unavailable=p.weekDeletionPending?'整周课程正在删除':await materialCommitPending(dir)?'材料结果正在提交':null;
+  out.push({project:p,dir,unavailable});
+ }
+ return out;
+}
+const conceptState=async()=>conceptIndex({data:DATA,weeks:await conceptWeeks(),courses:await listCourses(DATA)});
+async function conceptRoute(req,res,url,[id,action,sub,subAction],method){
+ if(!id){
+  if(method==='GET'){let index=await conceptState();if((await seedFromGlossaries(DATA,index)).length)index=await conceptState();return respond(res,200,listView(index));}
+  if(method==='POST'){const entry=await createEntry(DATA,await payload(req));return respond(res,200,entryWithStats(await conceptState(),entry.id));}
+ }
+ if(id==='relations'){
+  if(!action&&method==='POST')return respond(res,200,await addRelation(DATA,await payload(req)));
+  if(action&&sub==='delete'&&method==='POST')return respond(res,200,await deleteRelation(DATA,action,await payload(req)));
+ }
+ if(id==='week'&&action&&!sub&&method==='GET')return respond(res,200,weekView(await conceptState(),action));
+ if(id==='course'&&action&&!sub&&method==='GET')return respond(res,200,courseView(await conceptState(),action));
+ if(id&&!action&&method==='GET')return respond(res,200,entryView(await conceptState(),id));
+ if(id&&method==='POST'){
+  const b=await payload(req);
+  if(action==='update'){await updateEntry(DATA,id,b);return respond(res,200,entryWithStats(await conceptState(),id));}
+  if(action==='merge'){await mergeEntries(DATA,id,b.from);return respond(res,200,entryWithStats(await conceptState(),id));}
+  if(action==='split'){const restored=await splitEntry(DATA,id,b.from);return respond(res,200,{restored:restored.id});}
+  if(action==='hide')return respond(res,200,await setHidden(DATA,id,b.hit,b.hidden));
+  if(action==='hits'&&!sub)return respond(res,200,await fileHit(DATA,await conceptState(),id,b.projectId,b.anchor));
+  if(action==='hits'&&sub&&subAction==='delete')return respond(res,200,await deleteHit(DATA,id,sub,b));
+  if(action==='delete')return respond(res,200,await deleteEntry(DATA,id,b));
+ }
+ if(id&&action==='delete-plan'&&method==='GET')return respond(res,200,await conceptDeletePlan(DATA,id));
+ return respond(res,404,{error:'接口不存在。'});
+}
 async function body(req,limit=2*1024*1024){let size=0,parts=[];for await(const part of req){size+=part.length;if(size>limit)throw Error('文件过大。单文件上限 150 MB；文本请求上限 2 MB。');parts.push(part);}return Buffer.concat(parts);}
 const payload=async req=>JSON.parse((await body(req)).toString('utf8')||'{}');
 function validateSettings(s){validateModelRouting(s);
@@ -838,8 +883,8 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/chatgpt/login'&&method==='POST')return respond(res,200,await chatgptPlan.start({reconsent:(await payload(req)).reconsent===true}));
   if(url.pathname==='/api/chatgpt/disconnect'&&method==='POST')return respond(res,200,await chatgptPlan.disconnect());
   if(url.pathname==='/api/chatgpt/models'&&method==='GET')return respond(res,200,await chatgptPlan.models());
-  if(parts[0]==='api'&&['chatgpt','preview'].includes(parts[1])&&parts[2]==='jobs'&&parts[3]){
-   const jobs=parts[1]==='preview'?previewJobs:chatgptBatchJobs.has(parts[3])?chatgptBatchJobs:chatgptJobs;
+  if(parts[0]==='api'&&['chatgpt','preview','prep'].includes(parts[1])&&parts[2]==='jobs'&&parts[3]){
+   const jobs=parts[1]==='prep'?prepJobs:parts[1]==='preview'?previewJobs:chatgptBatchJobs.has(parts[3])?chatgptBatchJobs:chatgptJobs;
    if(method==='GET'&&parts.length===4)return respond(res,200,jobs.get(parts[3]));
    if(method==='POST'&&parts.length===5&&parts[4]==='cancel')return respond(res,200,jobs.cancel(parts[3]));
   }
@@ -851,22 +896,27 @@ const server=http.createServer(async(req,res)=>{
      const p=b.profile;if(!p?.id)throw Error('模型编号无效。');
      s.modelProfiles=mergeModelProfiles(s,{modelProfiles:[...s.modelProfiles.filter(x=>x.id!==p.id),p]});
      s.modelProfiles=shareConnection(s.modelProfiles,s.modelProfiles.find(x=>x.id===p.id),p);
-     if(p.provider==='antigravity-acp'&&b.acpPaths!==undefined)setAcpPaths(s,b.acpPaths);
+     if(isAcpProvider(p.provider)&&b.acpPaths!==undefined)setAcpPaths(s,b.acpPaths);
     }
+    // A program path typed before any model of that account is chosen (e.g. Claude's).
+    else if(b.section==='acp-paths')setAcpPaths(s,b.acpPaths);
     // delete-model removes one model; delete-connection removes every model of an API connection.
     else if(b.section==='delete-model'||b.section==='delete-connection'){const gone=new Set(b.section==='delete-model'?[b.profileId]:s.modelProfiles.filter(p=>(!p.provider||p.provider==='api')&&connectionOf(p)===b.connectionId).map(p=>p.id));s.modelProfiles=s.modelProfiles.filter(p=>!gone.has(p.id));if(gone.has(s.defaultProfileId))s.defaultProfileId='';if(gone.has(s.fallbackProfileId)){s.fallbackProfileId='';s.fallbackEnabled=false;}for(const task of Object.keys(s.modelRoutes))if(gone.has(s.modelRoutes[task]))s.modelRoutes[task]='';}
     else {const allowed={models:['defaultProfileId'],routes:['modelRoutes','modelThinking','fallbackProfileId','fallbackEnabled'],mineru:['mineruToken','clearMineruToken','mineruLanguage','uploadConcurrency'],preview:['previewEngine','browserPath','libreOfficePath'],advanced:['contextConcurrency','parseConcurrency','acpConcurrency','chatgptConcurrency','compactPptImages','chunkChars','structuredOutput','acpTrace']}[b.section];if(!allowed)throw Error('无效设置分类。');s=mergeSettings(s,Object.fromEntries(allowed.filter(k=>Object.hasOwn(b,k)).map(k=>[k,b[k]])));}
     await saveSettings(s);
    }else if(method!=='GET')throw Error('无效设置操作。');
    const bundled=path.join(ROOT,'agy-acp-server','agy_acp_server.exe'),acpBundled=await access(bundled).then(()=>bundled,()=>'');
-   return respond(res,200,{...s,testCopy:TEST_COPY,acpBundled,acpPaths:acpPathsForSettings(s),modelProfiles:publicProfiles(s),apiKey:undefined,parseApiKey:undefined,fallbackApiKey:undefined,mineruKey:undefined,mineruToken:undefined,hasMineruToken:!!s.mineruToken});
+   // Claude Agent ACP shipped beside the app (claude-agent-acp\claude-agent-acp.exe with its claude.exe).
+   const claudeDir=path.join(ROOT,'claude-agent-acp'),claudeExe=path.join(claudeDir,'claude-agent-acp.exe');
+   const claudeBundled=await Promise.all([access(claudeExe),access(path.join(claudeDir,'claude.exe'))]).then(()=>claudeExe,()=>'');
+   return respond(res,200,{...s,testCopy:TEST_COPY,acpBundled,claudeBundled,acpPaths:acpPathsForSettings(s),modelProfiles:publicProfiles(s),apiKey:undefined,parseApiKey:undefined,fallbackApiKey:undefined,mineruKey:undefined,mineruToken:undefined,hasMineruToken:!!s.mineruToken});
   }
   if(url.pathname==='/api/settings/acp-logout'&&method==='POST'){
    const input=await payload(req);
-   if(input.confirm!==true)throw Error('请先确认退出共享的 Antigravity 账号。');
+   if(input.confirm!==true)throw Error('请先确认退出共享的账号。');
    const settings=await config();
-   const selected=settings.modelProfiles.find(p=>p.provider==='antigravity-acp'&&p.id===input.profileId);
-   if(!selected)throw Error('请先保存并选择 Antigravity 模型连接。');
+   const selected=settings.modelProfiles.find(p=>isAcpProvider(p.provider)&&p.id===input.profileId);
+   if(!selected)throw Error('请先保存并选择要退出的 Antigravity 或 Claude 模型连接。');
    const profile={...selected,acpExecutable:acpPathsForSettings(settings)[selected.acpEntry]||selected.acpExecutable};
    return respond(res,200,await acpAccount(()=>acpRuntime.run(profile,{action:'logout'})));
   }
@@ -885,7 +935,7 @@ const server=http.createServer(async(req,res)=>{
      return {message};
     }),transport:'chatgpt'});
    }
-   if(selected.provider==='antigravity-acp'){
+   if(isAcpProvider(selected.provider)){
     if(!['ai','text','json','vision','inspect','login'].includes(b.kind))throw Error('无效 ACP 测试类型。');
     if(['inspect','login'].includes(b.kind)){
      const job=await startAcpAccount(selected,b.kind);return respond(res,202,{...job,transport:'acp'});
@@ -913,7 +963,7 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/acp/connect'&&method==='POST'){
    providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
    const b=await payload(req);if(!['inspect','login','text','vision'].includes(b.action))throw Error('无效 ACP 操作。');
-   const s=mergeSettings(await config(),b.settings||{});validateSettings(s);const profile=s.modelProfiles.find(p=>p.id===b.profileId&&p.provider==='antigravity-acp');if(!profile)throw Error('请选择 ACP 连接。');
+   const s=mergeSettings(await config(),b.settings||{});validateSettings(s);const profile=s.modelProfiles.find(p=>p.id===b.profileId&&isAcpProvider(p.provider));if(!profile)throw Error('请选择 ACP 连接。');
    const selected=resolveModel({...s,modelRoutes:{...s.modelRoutes,qa:profile.id}},'qa');
    if(['inspect','login'].includes(b.action))return respond(res,202,await startAcpAccount(selected,b.action));
    return respond(res,202,startAcpWorkflow(async options=>{
@@ -929,7 +979,7 @@ const server=http.createServer(async(req,res)=>{
    providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
    const b=await payload(req);if(!['ai','vision','fallback-vision','mineru','mineru-connection'].includes(b.kind))throw Error('无效测试类型。');
    let s=mergeSettings(await config(),b.settings||{});validateSettings(s);if(b.task){s=resolveModel(s,b.task);s={...s,parseBaseUrl:s.baseUrl,parseModel:s.model,parseApiKey:s.apiKey};}
-   if(s.provider==='antigravity-acp')throw Error('请使用 ACP 连接内的交互式测试按钮。');
+   if(isAcpProvider(s.provider))throw Error('请使用 ACP 连接内的交互式测试按钮。');
    if((s.provider!=='chatgpt-plan'||b.kind.startsWith('mineru'))&&[...diagnostics.values()].some(j=>j.status==='running'))throw Error('已有连接测试正在进行，请等待结束。');
    for(const [id,j] of diagnostics)if(j.status!=='running')diagnostics.delete(id);
    const job={id:randomUUID(),kind:b.kind,status:'running',stage:'准备测试',started:Date.now(),updated:Date.now(),limitSeconds:b.kind==='mineru'?120:60};diagnostics.set(job.id,job);
@@ -951,6 +1001,10 @@ const server=http.createServer(async(req,res)=>{
    if(action==='rename'&&method==='POST'){const b=await payload(req);return respond(res,200,await renameCourse(DATA,courseId,b.name));}
    if(action==='delete-plan'&&method==='GET')return respond(res,200,await courseDeletePlan(DATA,courseId,await classes()));
    if(action==='delete'&&method==='POST'){const b=await payload(req);return respond(res,200,await deleteCourse(DATA,courseId,await classes(),{confirm:b.confirm}));}
+  }
+  if(parts[0]==='api'&&parts[1]==='concepts'){
+   // Concept index across weeks and courses (docs/tasks/011-concept-index.md). Errors with a status (404) keep it.
+   try{return await conceptRoute(req,res,url,parts.slice(2).map(decodeURIComponent),method);}catch(e){if(e.status)return respond(res,e.status,{error:e.message});throw e;}
   }
   if(url.pathname==='/api/projects'){
    if(method==='GET')return respond(res,200,await classes());
@@ -980,7 +1034,7 @@ const server=http.createServer(async(req,res)=>{
    if(action==='reading-reference'&&method==='GET'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'",'X-Content-Type-Options':'nosniff'});return res.end(await readFile(path.join(ROOT,'public','reading-reference.html')));}
    if(action==='reading-reference-data'&&method==='GET'){const data=await resolveReadingReference(p,dir,url.searchParams.get('ref'));const {file,...publicData}=data;return respond(res,200,publicData);}
    if(action==='reading-pdf'&&['GET','HEAD'].includes(method)){const data=await resolveReadingReference(p,dir,url.searchParams.get('ref'));if(!/\.pdf$/i.test(data.file.name))throw Error('原件不是 PDF。');return serveLocalFile(req,res,dir,data.file,{mime:'application/pdf'});}
-   // 我的笔记 (docs/tasks/010-my-notes.md): the user's own words, stored in Notes/notes.json.
+   // 我的笔记 (docs/tasks/015-my-notes.md): the user's own words, stored in Notes/notes.json.
    if(action==='notes'){
     if(!parts[4]&&method==='GET')return respond(res,200,{notes:sortNotes(p,await readNotes(dir))});
     if(!parts[4]&&method==='POST')return respond(res,201,await createNote(p,dir,await payload(req)));
@@ -996,7 +1050,7 @@ const server=http.createServer(async(req,res)=>{
    if(action==='week-delete-plan'&&method==='GET'){const pending=await weekJournal(DATA,id);return respond(res,200,pending?.summary||{...weekSummary(p),notes:(await notesOrNone(dir)).length});}
    if(action==='week-place'&&method==='POST'){const b=await payload(req),place=checkPlacement({courseId:b.courseId,week:b.week},await listCourses(DATA),await classes(),id);await writeProject(id,latest=>{if(!latest)return latest;for(const [k,v] of Object.entries(place)){if(v===null)delete latest[k];else latest[k]=v;}return latest;});return respond(res,200,await getClass(id));}
    if(action==='week-rename'&&method==='POST'){if(p.deletionPending)throw Error('请先完成课堂清理。');const b=await payload(req);return respond(res,200,await withPublication(id,()=>renameWeek(DATA,p,b.name,putClass)));}
-   if(action==='week-delete'&&method==='POST'){assertDeletable(p);if(previews.busy(dir))throw Error('本周课件正在转换，请等待预览转换结束后再删除。');const b=await payload(req);if(b.confirm!==true)throw Error('请确认永久删除整周课程。');const result=await deleteWeek(DATA,p);projectWrites.delete(id);return respond(res,200,result);}
+   if(action==='week-delete'&&method==='POST'){assertDeletable(p);if(previews.busy(dir))throw Error('本周课件正在转换，请等待预览转换结束后再删除。');const b=await payload(req);if(b.confirm!==true)throw Error('请确认永久删除整周课程。');prepWork.cancelWeek(id);const result=await deleteWeek(DATA,p);projectWrites.delete(id);return respond(res,200,result);}
    if(p.deletionPending&&!['session-delete','session-delete-plan'].includes(action))throw Error('有课堂删除尚未完成，请先继续清理。');
    if(action==='material-delete-plan'&&method==='GET'){
     const sourceId=url.searchParams.get('source');
@@ -1011,7 +1065,11 @@ const server=http.createServer(async(req,res)=>{
     assertDeletable(p,['material:'+b.sourceId,'output:reference:'+b.sourceId,...(plan.prunePreparation?['output:preparation']:[])]);
     if(previews.busy(dir))throw Error('本周课件正在转换，请等待预览转换结束。');
     if(await materialCommitPending(dir))throw Error('材料结果尚未提交完成，请重启软件完成恢复后再删除。');
-    return respond(res,200,syncWeekState(await withPublication(id,()=>processMaterial(dir,b.sourceId,'删除材料',()=>deleteMaterial(p,b.sourceId,dir,putClass,deletionOptions(p))))));
+    const removedBb=p.files.some(f=>f.id===b.sourceId&&f.role==='bb');
+    const removed=syncWeekState(await withPublication(id,()=>processMaterial(dir,b.sourceId,'删除材料',()=>deleteMaterial(p,b.sourceId,dir,putClass,deletionOptions(p)))));
+    // A deleted course-description text changes what the questions were found in.
+    if(removedBb&&await prepWork.summary(p,dir).catch(()=>null))return respond(res,200,syncWeekState(await getClass(id)));
+    return respond(res,200,removed);
    }
    if(['ppt-page-preview','chatgpt-ppt-page'].includes(action)&&method==='POST'){
     providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
@@ -1021,7 +1079,7 @@ const server=http.createServer(async(req,res)=>{
     const s=await config(),selected=resolveModel(s,'pptPreview');
     await checkModelConnections([selected]);
     if(selected.visionEnabled===false)throw Error('单页 PPT 试解析需要图片输入，请在该模型设置中启用或选择支持图片的模型。');
-    const transport=selected.provider==='chatgpt-plan'?'chatgpt':selected.provider==='antigravity-acp'?'acp':'preview';
+    const transport=selected.provider==='chatgpt-plan'?'chatgpt':isAcpProvider(selected.provider)?'acp':'preview';
     assertMaterialAvailable(dir,file.id);
      const work=async job=>{
       const interaction={...job,...modelJobInteraction(job,selected.model)};
@@ -1119,7 +1177,11 @@ const server=http.createServer(async(req,res)=>{
     if(!generation||generation!==session.generation)throw Error('没有这个讲稿版本。');
     try{const timeline=await loadTranscript(dir,session,p.files,generation),file=p.files.find(f=>f.id===session.audio?.fileId&&f.sessionId===session.id&&f.role==='audio');return respond(res,200,{available:true,...timeline,audio:file?{...session.audio,name:file.name,url:`/api/projects/${encodeURIComponent(id)}/audio?id=${encodeURIComponent(file.id)}`,matched:session.audio.srtId===timeline.srtId&&session.audio.srtHash===timeline.srtHash}:null});}catch(e){return respond(res,200,{available:false,message:e.message});}
    }
-   if(action==='bb'&&method==='POST'){const b=await payload(req);if(typeof b.text!=='string')throw Error('课程介绍应为文字。');if(b.text===(p.bbText??''))return respond(res,200,p);assertEditable(p,['bb']);p.bbText=b.text;p.revision++;p.materialRevision++;await atomic(path.join(dir,'Source','BB_Info.md'),b.text);await putClass(p);return respond(res,200,p);}
+   if(prepRoutes.includes(action)){
+    if(p.deletionPending||p.weekDeletionPending)throw Error('这一周正在清理，请稍后再试。');
+    if(await handlePrep(prepWork,{action,method,p,dir,url,res,respond,payload:()=>payload(req)}))return;
+   }
+   if(action==='bb'&&method==='POST'){const b=await payload(req);if(typeof b.text!=='string')throw Error('课程介绍应为文字。');if(b.text===(p.bbText??''))return respond(res,200,p);assertEditable(p,['bb']);p.bbText=b.text;p.revision++;p.materialRevision++;await atomic(path.join(dir,'Source','BB_Info.md'),b.text);await putClass(p);await prepWork.summary(p,dir);return respond(res,200,await getClass(id));}
    if(action==='upload'&&method==='POST'){
     const name=originalName(decodeURIComponent(req.headers['x-file-name']||'')),role=req.headers['x-file-role'];
     const allowed={bb:['.md','.txt','.pdf'],ppt:['.ppt','.pptx','.pdf'],reading:['.pdf'],srt:['.srt']};if(!allowed[role]?.includes(path.extname(name).toLowerCase()))throw Error('材料类型与扩展名不匹配。');
@@ -1128,7 +1190,7 @@ const server=http.createServer(async(req,res)=>{
     const placed=await storeSource(p,dir,{name,role,session,bytes});p.lastUpload={kind:placed.kind,name:placed.name,requestedName:name};
     if(placed.existing){if(session&&session.srtId!==placed.existing.id){session.srtId=placed.existing.id;session.revision++;p.revision++;if(session.audio&&!session.audio.srtId){session.audio.srtId=placed.existing.id;session.audio.srtHash=digest(bytes);}}await putClass(p);return respond(res,201,p);}
     const fid=randomUUID(),f={id:fid,name:placed.name,originalName:name,stored:placed.stored,sha256:placed.sha256,role,...(session?{sessionId:session.id}:{}),size:bytes.length,parseStatus:role==='ppt'?'awaiting-json':role==='reading'||role==='bb'&&/\.pdf$/i.test(name)?'pending':'ready'};p.files.push(f);p.revision++;if(session){session.srtId=fid;session.revision++;if(session.audio&&!session.audio.srtId){session.audio.srtId=fid;session.audio.srtHash=digest(bytes);}}else p.materialRevision++;await putClass(p);
-    if(role==='ppt')startSlides(dir,f,await config());return respond(res,201,p);
+    if(role==='ppt')startSlides(dir,f,await config());if(role==='bb'){await prepWork.summary(p,dir);return respond(res,201,await getClass(id));}return respond(res,201,p);
    }
    if(action==='parsed'&&method==='POST'){
     const f=p.files.find(f=>f.id===url.searchParams.get('source'));if(!f||!(['ppt','reading'].includes(f.role)||f.role==='bb'&&/\.pdf$/i.test(f.name)))throw Error('请选择原始 PPT、Reading 或 BB PDF。');
@@ -1226,7 +1288,7 @@ const server=http.createServer(async(req,res)=>{
       return respond(res,202,{chatgptJobId:job.id});
      }catch(error){pending.delete(key);if(!pending.size)asking.delete(id);throw error;}
     }
-    if(selected.provider==='antigravity-acp'){
+    if(isAcpProvider(selected.provider)){
      try{
       const job=startAcpWorkflow(async interaction=>{try{return await ask(p,b.question,settings,{scope,focus,useNotes,...interaction});}finally{pending.delete(key);if(!pending.size)asking.delete(id);}});
       return respond(res,202,{acpJobId:job.id});
@@ -1286,7 +1348,7 @@ const server=http.createServer(async(req,res)=>{
   // Standalone pages' scripts and styles: page rendering (parse-render, pptx-frame) and the citation viewer.
   if(method==='GET'&&['/parse-render.js','/render-audit.js','/pptx-frame.js','/reading-reference.js','/reading-reference.css'].includes(url.pathname)){const file=url.pathname.slice(1);res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css':'text/javascript','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; object-src 'none'; frame-src 'self'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'});return res.end(await readFile(path.join(ROOT,'public',file)));}
   respond(res,404,{error:'未找到页面。'});
- }catch(e){respond(res,400,{error:e.message});}finally{releaseRequest?.();if(!['GET','HEAD'].includes(req.method)&&/^\/api\/(projects|courses)(\/|$)/.test(req.url||''))broadcast({type:'list'});}
+ }catch(e){respond(res,[404,409].includes(e.httpStatus)?e.httpStatus:400,{error:e.message});}finally{releaseRequest?.();if(!['GET','HEAD'].includes(req.method)&&/^\/api\/(projects|courses)(\/|$)/.test(req.url||''))broadcast({type:'list'});}
 });
 server.requestTimeout=0;
 const port=Number(process.env.PORT||4317);
@@ -1297,7 +1359,7 @@ for(const event of ['SIGINT','SIGTERM'])process.once(event,async()=>{
  const guard=setTimeout(()=>process.exit(0),4000);guard.unref();
  const controls=[...runningTasks.values()];
  for(const control of controls)if(!control.publishing)control.cancel('service_interrupted');
- await Promise.all([previewJobs.close(),acpJobs.close(),chatgptJobs.close(),chatgptBatchJobs.close(),referenceJobs.close(),...controls.map(control=>control.done)]);
+ await Promise.all([previewJobs.close(),prepJobs.close(),acpJobs.close(),chatgptJobs.close(),chatgptBatchJobs.close(),referenceJobs.close(),...controls.map(control=>control.done)]);
  await acpPool.close();await acpRuntime.disconnect();process.exit(0);
 });
 // A random port (PORT=0, used by the tests) that browsers and fetch refuse (lib/ports.mjs) is drawn again.

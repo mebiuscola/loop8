@@ -2,7 +2,7 @@
 
 > 规则见 `AGENTS.md`，进度见 `docs/STATUS.md`，接口见 `docs/API.md`，界面结构见 `docs/IA-PROPOSAL.md`。
 > 本文写的是"代码里有、但不读代码看不出来"的机制和不变量。改到这些地方时先读这里，改完同步更新。
-> 最后更新：2026-11-25（Codex）。
+> 最后更新：2026-12-06（Claude，加课前问题）。
 
 ## 1. 数据怎么存
 
@@ -10,7 +10,8 @@
 
 **课程（2026-12-06，`lib/courses.mjs`）：** 不同周的同一门课用 `data/courses.json` 的课程清单加每周 `project.json` 里的 `courseId`、`week` 归在一起。归属只是标签：不改周的 `id` 和文件夹，链接、记住的位置和任务都不受影响。`week-place` 直接用 `writeProject` 改这两个字段，不加修订号。没有这两个字段的旧周显示在"未归类"；左栏的"按名称自动归类"在前端按名字猜课程和周次（`web/src/lib/courses.ts`），先列出计划，用户确认后才调用接口。
 
-**我的笔记（2026-12-06，`lib/notes.mjs`，卡 010）：** 用户自己的划线和批注存在每周的 `Notes/notes.json`，不进 `project.json`，也不参与 `writeProject` 的合并：同一周的笔记写入在 `updateNotes` 里排队（读最新 → 改 → 写回）。笔记只由用户写，模型只读。位置记两样：结构位置（课件页和段落序号、文献段落 `key`、讲稿的字幕时间 `atMs`）和划下的原话 `quote` 及前后各 30 字。阅读页用 `web/src/lib/notes.ts` 的 `placeNotes` 按原话重新找位置（先原段落，再按距离找同一材料的其他段落），找不到就列在"原文已变化"，从不丢弃；讲稿笔记总留在它的时间点。坏掉的笔记文件不挡删除、提问和 Deep Dive（`notesOrNone` 当作没有笔记），只在笔记面板报错。提问和 Deep Dive 把范围内的笔记作为单独的 `userNotes` 字段交给模型（`notesForAsk` / `notesForDeepDive`），提示词要求标"（我的笔记）"、不当证据；只有笔记没有材料时提问仍要求先解析材料。Deep Dive 记下 `notesUsed` 和 `notesKey`（读到的笔记 id 与修改时间的指纹，前后端同一算法），笔记变化只提示、不算过时。
+**我的笔记（2026-12-06，`lib/notes.mjs`，卡 015）：** 用户自己的划线和批注存在每周的 `Notes/notes.json`，不进 `project.json`，也不参与 `writeProject` 的合并：同一周的笔记写入在 `updateNotes` 里排队（读最新 → 改 → 写回）。笔记只由用户写，模型只读。位置记两样：结构位置（课件页和段落序号、文献段落 `key`、讲稿的字幕时间 `atMs`）和划下的原话 `quote` 及前后各 30 字。阅读页用 `web/src/lib/notes.ts` 的 `placeNotes` 按原话重新找位置（先原段落，再按距离找同一材料的其他段落），找不到就列在"原文已变化"，从不丢弃；讲稿笔记总留在它的时间点。坏掉的笔记文件不挡删除、提问和 Deep Dive（`notesOrNone` 当作没有笔记），只在笔记面板报错。提问和 Deep Dive 把范围内的笔记作为单独的 `userNotes` 字段交给模型（`notesForAsk` / `notesForDeepDive`），提示词要求标"（我的笔记）"、不当证据；只有笔记没有材料时提问仍要求先解析材料。Deep Dive 记下 `notesUsed` 和 `notesKey`（读到的笔记 id 与修改时间的指纹，前后端同一算法），笔记变化只提示、不算过时。
+**概念索引（2026-12-06，卡 011，`lib/concepts.mjs`）：** 跨周的条目、关系、"归到条目"的位置、隐藏记录和"删过不再自动建"的术语存在全局 `data/concepts.json`，写入串行（同 `courses.json`）。**出现处不存盘**：每次读取时把每周的原文（课件报告 `pages[].originalText`，或没有报告时解析块里 `evidenceKind` 为原文的块；参考文献 `readingIndex` 里的原文单元，去掉页眉页脚；讲稿 `Transcript_Reader.json` 的英文段落）拼成一段文字，用条目名称和别名逐字查找。每周的拼接文字按"材料、解析结果、术语表、讲稿文件的大小和修改时间"做键缓存在内存，每个名称的查找结果也缓存；材料一变整周重算。AI 导读、Deep Dive、译文、图片说明从不参与查找，这是"AI 不能自证"的保证，改动时不要把它们加进来。"归到条目"的位置保存原话，读取时在同一材料里重新找（原处 → `found`，别处 → `moved`，找不到 → `lost`）。术语表自动建条目只用 `weeklyTerminology` 和当前有效的参考文献术语表，且要求 2 周以上出现。
 
 | 位置 | 内容 | 能否重建 |
 |---|---|---|
@@ -34,6 +35,16 @@
 - `lib/task-resources.mjs` 定义课程介绍、材料、课堂输入和各类输出的读写资源。两项任务只读同一资源时可以并行，至少一方要写时须等待。课件导读会顺带解析尚未解析的材料。服务器还锁定需要升级的旧解析格式和课件 AI 解析使用的课程旁证。任务保存参数、资源和材料清单，后续上传的材料留待下次任务使用。
 - `lib/scheduler.mjs` 管理周内登记锁、队列顺序和冲突判断。启动、任务控制和编辑共用登记锁，后台执行在锁外进行。后到的冲突任务等待较早的队列任务，独立任务可以先开始。暂停任务继续持有资源，继续时可以先于原本等待它的任务。取消排队恢复原记录。
 - 暂停撤回等待发送的请求，等已发出的请求写入缓存后才改变状态。继续以 `fresh:false` 复用缓存。取消中止在途操作，缓存和已提交结果保留。
+
+### 课前问题（任务 008、010）
+
+- **题组（010）：** `schema: 2` 的 `groups[]` 存前提和点名文献，题目用 `groupId`、`number` 挂在组下。找题时把本周参考文献编成 `R1…` 交给模型，模型只能用这些编号点名文献，服务器映射回 `sourceId`（`checkFoundGroups`）；重新找题按前提原句合并，手动指定过的文献不被覆盖。起草和讨论把前提、同组其他题目交给模型，证据先取点名文献（`gatherEvidence` 的 `focus`），再取其他文献和课件。旧的 `schema: 1` 文件读作空的（用户决定不迁移），下次写入时改名为 `questions.v1.json` 留着；打开课前问题页时刷新 `prep` 摘要，概览不会显示旧数字。
+
+- 存在周文件夹 `Prep/questions.json`（`lib/prep-questions.mjs` 管数据规则，`lib/prep-work.mjs` 管模型请求和路由）。`project.json` 只存小摘要 `prep`，每次写 `Prep/` 后和保存课程说明后刷新。
+- **AI 不覆盖答案**：模型结果写回时（不是开始时）答案为空才直接写入；否则按段落比对成建议（`diffParagraphs`，按英文对齐，未对上的连续段落成对替换，多出的插入或删除），用户逐处决定。每段记 `rev`（最后修改时的答案修订号），建议记 `baseRev`；段落 `rev > baseRev` 说明建议之后被改过，不能原样接受。
+- 找题的原句核对用 `normalizeText`（忽略空白、引号样式、破折号、大小写）。再次找题按原句或题目文字去重；原句不在了只标 `inBb:false`。
+- 模型请求不进周任务队列：它们只写 `Prep/`，不碰材料、课程说明和其他输出，用交互任务（`prepJobs`、Antigravity 用 `acpJobs`）跑，网页关掉也继续。正在运行的请求只记在内存（`prepService` 的 `running`），每道题一个、每周找题一个；重启后消失，已写回的保留。
+- 证据：只取本周已解析课件页（`pptPages`）和参考文献段落（`searchReading`），编号 `E1`…；不读字幕和生成结果。模型返回的编号映射回材料，编造的丢弃。
 
 ## 2. 课件（PPT/PPTX/PDF 课件）
 
@@ -105,6 +116,7 @@
 - 工具：智能体可用的工具由 `skills/agent_tools.md` 规定；工具调用累计超过 120 秒会停止，并以不用工具的方式重新请求一次。
 - 读取模型列表（inspect）只切换会话设置，不发请求、不耗额度；但会启动 Antigravity，属于调用外部服务。
 - 完整请求日志（设置 → 高级）在 `data/diagnostics/acp/`，只能统计时间、数量、结构。
+- **Claude 订阅（2026-12-06，卡 012）** 走同一套 ACP 代码：`provider:'claude-acp'`、`acpEntry:'claude'`，启动用户下载的 `claude-agent-acp.exe`（Zed / ACP 官方组织发布的适配器，内部运行同目录的 `claude.exe`，即用户自己登录的 Claude Code）。和 Antigravity 的不同：没有 ACP 内的登录，登录是打开 Claude Code 自己的登录窗口；启动时去掉会改用 API 密钥或云服务计费的环境变量（`ANTHROPIC_API_KEY` 等）；会话只开放网页搜索和读取网页两个工具（`session/new` 的 `_meta.claudeCode.options.tools`），其余工具请求一律拒绝；订阅额度用完时适配器返回 `errorKind:'rate_limit'`，按 `quota_exhausted` 暂停 Claude（不影响 Antigravity）。`isAcpProvider()`（`lib/acp-client.mjs`）判断两者，凡是原来写死 `antigravity-acp` 的地方都改用它。
 
 ## 6. 疑点与提示（`lib/doubts.mjs`）
 

@@ -4,6 +4,7 @@ node_modules/
 runtime/
 *.log
 agy-acp-server/
+claude-agent-acp/
 
 # Private local settings of AI dev tools
 .claude/settings.local.json

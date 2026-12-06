@@ -62,7 +62,11 @@
  .count{display:none;}
  @media (max-width:1100px){.long{display:none;}.count{display:inline;}}
  /* With 我的笔记 next to 提问, both keep only their icons on a narrow window. */
- @media (max-width:800px){.ask-label{display:none;}}
+ @media (max-width:800px){
+  .ask-label{display:none;}
+  /* Five workspaces plus two side buttons: the tabs scroll sideways rather than push the page wider. */
+  .tabs{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;}
+ }
  .tabs a:hover{color:var(--fg);}
  .tabs a.active{color:var(--accent-strong);border-bottom-color:var(--accent);font-weight:var(--weight-medium);}
  .actions{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}

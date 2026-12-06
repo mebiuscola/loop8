@@ -18,7 +18,7 @@
    {/if}
    {#if job.permission}
     <div class="permission">
-     <strong>Antigravity 请求：{job.permission.title}</strong>
+     <strong>工具请求：{job.permission.title}</strong>
      {#if job.permission.details}<details><summary>查看操作内容</summary><pre>{job.permission.details}</pre></details>{/if}
      <div class="choices">
       {#each job.permission.options.filter(o=>o.kind!=='allow_always') as o (o.optionId)}

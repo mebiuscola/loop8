@@ -1,4 +1,4 @@
-// 我的笔记 (docs/tasks/010-my-notes.md): stored per week apart from everything else, found again
+// 我的笔记 (docs/tasks/015-my-notes.md): stored per week apart from everything else, found again
 // after the text moves, and given to Ask and Deep Dive only as the user's own labelled notes.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// The Antigravity sign-in state lives here, not in the settings card, so a sign-in that is
+// The Antigravity and Claude sign-in states live here, not in the settings card, so a sign-in that is
 // under way (and its Google link) survives switching settings pages or leaving the page.
 import {JobRun} from './jobs.svelte';
 
@@ -24,3 +24,5 @@ class AcpAccount{
 }
 
 export const acpAccount=new AcpAccount();
+/** Claude (through Claude Code on this computer) keeps its own sign-in state. */
+export const claudeAccount=new AcpAccount();

@@ -1,4 +1,4 @@
-// Follow-ups from the review of 我的笔记 (docs/tasks/010-my-notes.md, 审查意见).
+// Follow-ups from the review of 我的笔记 (docs/tasks/015-my-notes.md, 审查意见).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';

@@ -1,4 +1,4 @@
-// 我的笔记 in the browser (docs/tasks/010-my-notes.md): mark a reference's original, annotate a
+// 我的笔记 in the browser (docs/tasks/015-my-notes.md): mark a reference's original, annotate a
 // courseware translation, note a moment of a class, and find all three again in the notes panel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
