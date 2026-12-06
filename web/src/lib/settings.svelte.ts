@@ -16,7 +16,7 @@ export const NEW_PREFIX='new:';            // value of a model not yet saved as 
 /** A thinking level Antigravity offers (read with the model list). */
 export interface ThinkingLevel{value:string;name:string;}
 /** Functions that use another function's model, and its thinking level, until they have their own (lib/model-routing.mjs FOLLOWS). */
-export const FOLLOWS:Record<string,string>={pptPreview:'pptRecognition',deckReview:'pptRecognition',referenceTerms:'referenceTranslation'};
+export const FOLLOWS:Record<string,string>={pptPreview:'pptRecognition',deckReview:'pptRecognition',referenceTerms:'referenceTranslation',prepQuestions:'qa',prepAnswer:'qa'};
 export const THINKING_DEFAULT='_default';
 /** Thinking levels sent to API models (OpenAI-compatible reasoning_effort) and ChatGPT models that list none. */
 const API_LEVELS=['low','medium','high'];
@@ -26,6 +26,7 @@ export const TASKS:[string,[string,string][]][]=[
  ['参考文献',[['referenceTranslation','参考文献翻译'],['referenceTerms','参考文献术语整理'],['pdfRecognition','文献 AI 补救']]],
  ['课堂',[['classroom','课堂重建'],['transcriptTranslation','讲稿翻译']]],
  ['分析与提问',[['deepDive','本节 Deep Dive'],['weeklyDeepDive','整周 Deep Dive'],['context','材料背景整理'],['qa','提问（Ask）']]],
+ ['课前问题',[['prepQuestions','课前找题'],['prepAnswer','课前问题起草与讨论']]],
 ];
 
 const CACHE='classroom.next.accountModels',LEVELS='classroom.next.acpThinkingLevels';

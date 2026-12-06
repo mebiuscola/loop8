@@ -7,6 +7,7 @@
  import ClassWorkspace from './components/class/ClassWorkspace.svelte';
  import DeepDiveWorkspace from './components/deepdive/DeepDiveWorkspace.svelte';
  import OverviewWorkspace from './components/overview/OverviewWorkspace.svelte';
+ import PrepWorkspace from './components/prep/PrepWorkspace.svelte';
  import SettingsPage from './components/settings/SettingsPage.svelte';
  import {store} from './lib/store.svelte';
  import {router,courseHref} from './lib/router.svelte';
@@ -52,7 +53,7 @@
   {#if store.connectionError}
    <p class="banner" role="alert">{store.connectionError}</p>
   {/if}
-  <main class="content" class:flush={route.page==='settings'||route.page==='course'&&(route.workspace==='read'||route.workspace==='class'||route.workspace==='deepdive')}>
+  <main class="content" class:flush={route.page==='settings'||route.page==='course'&&(route.workspace==='read'||route.workspace==='class'||route.workspace==='deepdive'||route.workspace==='prep')}>
    {#if route.page==='settings'}
     <SettingsPage/>
    {:else if route.page==='course'}
@@ -64,6 +65,8 @@
      <ReadWorkspace project={store.current} rest={route.rest}/>
     {:else if route.workspace==='class'}
      <ClassWorkspace project={store.current} rest={route.rest}/>
+    {:else if route.workspace==='prep'}
+     <PrepWorkspace project={store.current} rest={route.rest}/>
     {:else if route.workspace==='overview'}
      <OverviewWorkspace project={store.current}/>
     {:else}

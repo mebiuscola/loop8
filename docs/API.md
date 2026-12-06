@@ -80,7 +80,7 @@
 | GET | `/api/projects/:id/week-delete-plan` | 删除前的影响摘要 |
 | POST | `/api/projects/:id/week-delete` | 体：`{confirm:true}`。永久删除整周 |
 
-项目对象的主要字段：`id, name, courseId?, week?, created, status, stage, files[], bbText, revision, materialRevision, materialInputs, sessions[], chat[], tasks{}, preparation, generation`。`materialInputs`（2026-11-24）：`{revision, sources:{<材料 id 或 BB_Info>:{name, role, hash}}}`，本周各材料被"课程上下文"读取部分的指纹，`revision` 等于计算时的 `materialRevision`；讲稿（session）、`analysis` 和 `weekly` 生成时记下当时的 `sources`（字段名同为 `materialInputs`），用来判断 Deep Dive 是否过时（规则见 `lib/workflow.mjs`）。讲稿只在本节字幕更换时过时。
+项目对象的主要字段：`id, name, courseId?, week?, created, status, stage, files[], bbText, revision, materialRevision, materialInputs, sessions[], chat[], tasks{}, preparation, generation, prep?`。`prep`（2026-12-06）：课前问题摘要 `{total, unanswered, draft, discussing, final, bbChanged}`，没有找过题的周没有这个字段，详见第 6A 节。`materialInputs`（2026-11-24）：`{revision, sources:{<材料 id 或 BB_Info>:{name, role, hash}}}`，本周各材料被"课程上下文"读取部分的指纹，`revision` 等于计算时的 `materialRevision`；讲稿（session）、`analysis` 和 `weekly` 生成时记下当时的 `sources`（字段名同为 `materialInputs`），用来判断 Deep Dive 是否过时（规则见 `lib/workflow.mjs`）。讲稿只在本节字幕更换时过时。
 
 课程列表也返回各周的项目对象。顶栏和后台任务面板直接读取其中的 `tasks` 和 `files[].aiTask`，以及材料名和课堂名。
 
@@ -211,6 +211,36 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 - `scope`：默认 `week`；可指向某节课、某份课件或参考文献。`focus` 可指定页码等，由后端 `validFocus` 校验。
 - 同一 `[scope, focus]` 不能同时问两次。
 - 普通 API 模型直接返回结果；ChatGPT 订阅返回 `202 {chatgptJobId}`，ACP 返回对应 job。
+
+## 6A. 课前问题（2026-12-06，任务 008）
+
+从本周课程说明里找出要完成的题目，起草英文答案（逐段附中文对照），和 AI 讨论修改，也可以手改。数据存在周文件夹 `Prep/questions.json`；旧周没有这个文件时就是没有题目。
+
+**题目对象：** `{id, text, origin:"extracted"|"manual", quote, found, inBb, final, status, words, running, answer:{rev, paragraphs:[{id, english, chinese, source, chineseStale, rev}]}, evidence:[{cite, sourceId, source, kind:"courseware"|"reference", pageIndex, printedPage, use}], uncertainty, suggestion, versions:[{rev, at, why:"draft"|"accept"|"manual"|"restore", paragraphs}], chat:[{role:"user"|"ai", text, at, mode?}]}`。
+- `quote` 是题目在课程说明里的原句；`found` 为假表示原句在课程说明里找不到（模型可能编了题），界面要提示核对。`inBb` 为假表示课程说明改过之后原句已经没有了（题目不删除）。
+- `status`：`unanswered` 未作答 / `draft` 草稿 / `discussing` 讨论中（有未处理的建议）/ `final` 已定稿。`words` 是英文字数。`running`：正在进行的 AI 请求 `{kind:"draft"|"discuss", jobId, transport, started}`，没有时为 null。
+- 段落 `source`：`ai_generated` AI 生成、`ai_revised` AI 修改、`manual` 我改过。`chineseStale` 为真表示只改了英文、中文可能没跟上。
+- `suggestion`：AI 的修改建议 `{id, baseRev, at, mode, instruction, note, changes:[{id, kind:"replace"|"insert"|"delete", paragraphId?, after?, english?, chinese?, chineseOnly?, state:"open"|"accepted"|"edited"|"rejected"}]}`；没有时为 null，所有条目处理完后变回 null。
+- **AI 不覆盖答案：** 只有答案为空时，起草结果直接成为答案；其他情况都进 `suggestion`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/projects/:id/prep` | `{courseInfo, found, bbChanged, summary, finding, questions[]}`。`courseInfo`：找题用的课程说明全文（`bbText` 加课程介绍 `.md/.txt`），界面用它高亮原句；`found`：上次找题时间，没找过为 null；`bbChanged`：课程说明在上次找题之后改过；`finding`：正在进行的找题请求或 null |
+| POST | `/api/projects/:id/prep-find` | 从课程说明（`bbText` 和用途为课程介绍的 `.md/.txt`）找题。返回 `202 {id, transport}`。同一周同时只能找一次 |
+| POST | `/api/projects/:id/prep-draft` | 体：`{questionId}`。起草，返回 `202 {id, transport}`。证据只来自本周已解析的课件和参考文献，不读课堂字幕和生成结果 |
+| POST | `/api/projects/:id/prep-discuss` | 体：`{questionId, mode, message?}`。mode ∈ `revise`（按 message 修改，必填）、`concise` 更简洁、`chinese` 重写 `chineseStale` 段的中文、`on-topic` 检查是否切题（只回意见）、`hints` 只给提示（只回意见）。返回 `202 {id, transport}`。每道题同时只能有一个 AI 请求 |
+| POST | `/api/projects/:id/prep-change` | 体：`{questionId, changeId, action:"accept"|"reject"|"accept-edited", english?, chinese?}`。段落在建议之后被改过时 `accept` 返回 409，只能拒绝或 `accept-edited`（用给的文字，来源 `manual`） |
+| POST | `/api/projects/:id/prep-answer` | 体：`{questionId, rev, paragraphs:[{id?, english, chinese}]}`。整份保存，`rev` 不是最新返回 409。文字变了的段落来源变 `manual`，任何修改都取消定稿 |
+| POST | `/api/projects/:id/prep-question` | 体：`{action:"add", text, after?}` / `{action:"edit", questionId, text}` / `{action:"split", questionId, parts:[…]}` / `{action:"merge", questionId, otherId, text?}` / `{action:"move", questionId, to}` |
+| POST | `/api/projects/:id/prep-final` | 体：`{questionId, final}`。没有答案或有未处理的建议时不能定稿 |
+| POST | `/api/projects/:id/prep-restore` | 体：`{questionId, rev}`。退回某个版本，本身记一个新版本 |
+| GET | `/api/projects/:id/prep-delete-plan?question=` | 删除一道题前的影响 `{questionId, text, status, paragraphs, versions, chat}` |
+| POST | `/api/projects/:id/prep-delete` | 体：`{questionId, confirm:true}` |
+| GET | `/api/projects/:id/prep-export` | 本周全部问答，Markdown 文件 |
+| GET | `/api/prep/jobs/:jobId` | `transport` 为 `api` 或 `chatgpt` 的请求状态（同第 7 节的 jobs）；`acp` 的用 `/api/acp/jobs/:jobId`。关掉网页也继续 |
+| POST | `/api/prep/jobs/:jobId/cancel` | 停止；已经写回的结果保留 |
+
+模型分配：`prepQuestions` 课前找题、`prepAnswer` 课前问题起草与讨论，没有单独分配时跟随 `qa`（模型和思考强度都跟随）。
 
 ## 7. 后台任务（jobs）
 

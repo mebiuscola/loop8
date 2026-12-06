@@ -69,7 +69,8 @@
  @media (max-width:600px){
   .topbar{gap:var(--space-2);padding:0 var(--space-2);}
   .title{display:none;}
-  .tabs{gap:0;}
+  /* Five workspaces: on a phone the tabs scroll sideways instead of pushing the buttons off screen. */
+  .tabs{gap:0;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;}
   .tabs a{padding:0 var(--space-2);}
   .ask-label{display:none;}
  }
