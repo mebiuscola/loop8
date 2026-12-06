@@ -63,6 +63,7 @@ import {setAcpTraceDir,listTraces,tracePath,clearTraces} from './lib/acp-trace.m
 import {migrateDoubtCounts,pageHints,deckNotes,doubtSummary,exactPages,readHintChecks,setHintCheck,checkpointFile,doubtRules} from './lib/doubts.mjs';
 import {previewService,pdfInfo} from './lib/preview.mjs';
 import {listCourses,createCourse,renameCourse,courseDeletePlan,deleteCourse,checkPlacement} from './lib/courses.mjs';
+import {conceptIndex,listView,entryView,entryWithStats,weekView,courseView,createEntry,updateEntry,deletePlan as conceptDeletePlan,deleteEntry,mergeEntries,splitEntry,setHidden,fileHit,deleteHit,addRelation,deleteRelation,seedFromGlossaries} from './lib/concepts.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url)),DATA=process.env.CLASSROOM_DATA||path.join(ROOT,'data');
 const TEST_COPY=process.env.CLASSROOM_TEST_COPY==='1';
@@ -788,6 +789,42 @@ async function ask(p,question,settings,{scope='week',focus=null,...interaction}=
  return {answer,coverage:base.coverage,messages};
 }
 const respond=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
+// Every week with its folder; weeks being deleted or committing material results are read later.
+async function conceptWeeks(){
+ const out=[];
+ for(const p of await classes()){
+  let dir;try{dir=classDir(p.id);}catch{continue;}
+  const unavailable=p.weekDeletionPending?'整周课程正在删除':await materialCommitPending(dir)?'材料结果正在提交':null;
+  out.push({project:p,dir,unavailable});
+ }
+ return out;
+}
+const conceptState=async()=>conceptIndex({data:DATA,weeks:await conceptWeeks(),courses:await listCourses(DATA)});
+async function conceptRoute(req,res,url,[id,action,sub,subAction],method){
+ if(!id){
+  if(method==='GET'){let index=await conceptState();if((await seedFromGlossaries(DATA,index)).length)index=await conceptState();return respond(res,200,listView(index));}
+  if(method==='POST'){const entry=await createEntry(DATA,await payload(req));return respond(res,200,entryWithStats(await conceptState(),entry.id));}
+ }
+ if(id==='relations'){
+  if(!action&&method==='POST')return respond(res,200,await addRelation(DATA,await payload(req)));
+  if(action&&sub==='delete'&&method==='POST')return respond(res,200,await deleteRelation(DATA,action,await payload(req)));
+ }
+ if(id==='week'&&action&&!sub&&method==='GET')return respond(res,200,weekView(await conceptState(),action));
+ if(id==='course'&&action&&!sub&&method==='GET')return respond(res,200,courseView(await conceptState(),action));
+ if(id&&!action&&method==='GET')return respond(res,200,entryView(await conceptState(),id));
+ if(id&&method==='POST'){
+  const b=await payload(req);
+  if(action==='update'){await updateEntry(DATA,id,b);return respond(res,200,entryWithStats(await conceptState(),id));}
+  if(action==='merge'){await mergeEntries(DATA,id,b.from);return respond(res,200,entryWithStats(await conceptState(),id));}
+  if(action==='split'){const restored=await splitEntry(DATA,id,b.from);return respond(res,200,{restored:restored.id});}
+  if(action==='hide')return respond(res,200,await setHidden(DATA,id,b.hit,b.hidden));
+  if(action==='hits'&&!sub)return respond(res,200,await fileHit(DATA,await conceptState(),id,b.projectId,b.anchor));
+  if(action==='hits'&&sub&&subAction==='delete')return respond(res,200,await deleteHit(DATA,id,sub,b));
+  if(action==='delete')return respond(res,200,await deleteEntry(DATA,id,b));
+ }
+ if(id&&action==='delete-plan'&&method==='GET')return respond(res,200,await conceptDeletePlan(DATA,id));
+ return respond(res,404,{error:'接口不存在。'});
+}
 async function body(req,limit=2*1024*1024){let size=0,parts=[];for await(const part of req){size+=part.length;if(size>limit)throw Error('文件过大。单文件上限 150 MB；文本请求上限 2 MB。');parts.push(part);}return Buffer.concat(parts);}
 const payload=async req=>JSON.parse((await body(req)).toString('utf8')||'{}');
 function validateSettings(s){validateModelRouting(s);
@@ -946,6 +983,10 @@ const server=http.createServer(async(req,res)=>{
    if(action==='rename'&&method==='POST'){const b=await payload(req);return respond(res,200,await renameCourse(DATA,courseId,b.name));}
    if(action==='delete-plan'&&method==='GET')return respond(res,200,await courseDeletePlan(DATA,courseId,await classes()));
    if(action==='delete'&&method==='POST'){const b=await payload(req);return respond(res,200,await deleteCourse(DATA,courseId,await classes(),{confirm:b.confirm}));}
+  }
+  if(parts[0]==='api'&&parts[1]==='concepts'){
+   // Concept index across weeks and courses (docs/tasks/011-concept-index.md). Errors with a status (404) keep it.
+   try{return await conceptRoute(req,res,url,parts.slice(2).map(decodeURIComponent),method);}catch(e){if(e.status)return respond(res,e.status,{error:e.message});throw e;}
   }
   if(url.pathname==='/api/projects'){
    if(method==='GET')return respond(res,200,await classes());

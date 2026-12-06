@@ -10,6 +10,8 @@
 
 **课程（2026-12-06，`lib/courses.mjs`）：** 不同周的同一门课用 `data/courses.json` 的课程清单加每周 `project.json` 里的 `courseId`、`week` 归在一起。归属只是标签：不改周的 `id` 和文件夹，链接、记住的位置和任务都不受影响。`week-place` 直接用 `writeProject` 改这两个字段，不加修订号。没有这两个字段的旧周显示在"未归类"；左栏的"按名称自动归类"在前端按名字猜课程和周次（`web/src/lib/courses.ts`），先列出计划，用户确认后才调用接口。
 
+**概念索引（2026-12-06，卡 011，`lib/concepts.mjs`）：** 跨周的条目、关系、"归到条目"的位置、隐藏记录和"删过不再自动建"的术语存在全局 `data/concepts.json`，写入串行（同 `courses.json`）。**出现处不存盘**：每次读取时把每周的原文（课件报告 `pages[].originalText`，或没有报告时解析块里 `evidenceKind` 为原文的块；参考文献 `readingIndex` 里的原文单元，去掉页眉页脚；讲稿 `Transcript_Reader.json` 的英文段落）拼成一段文字，用条目名称和别名逐字查找。每周的拼接文字按"材料、解析结果、术语表、讲稿文件的大小和修改时间"做键缓存在内存，每个名称的查找结果也缓存；材料一变整周重算。AI 导读、Deep Dive、译文、图片说明从不参与查找，这是"AI 不能自证"的保证，改动时不要把它们加进来。"归到条目"的位置保存原话，读取时在同一材料里重新找（原处 → `found`，别处 → `moved`，找不到 → `lost`）。术语表自动建条目只用 `weeklyTerminology` 和当前有效的参考文献术语表，且要求 2 周以上出现。
+
 | 位置 | 内容 | 能否重建 |
 |---|---|---|
 | `project.json` | 这一周的状态：材料列表（`files`）、各材料解析进度（`aiParse`）、任务（`tasks`）、课堂、修订号（`revision` / `materialRevision`） | 否 |
