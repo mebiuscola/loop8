@@ -5,6 +5,7 @@
  import {api,ApiError,type Project,type Transcript} from '../../lib/api';
  import {chapterStarts,clock,speakerLabel} from '../../lib/classroom';
  import NoteText from '../notes/NoteText.svelte';
+ import {concepts} from '../../lib/concepts.svelte';
  import NoteCards from '../notes/NoteCards.svelte';
  import AddNote from '../notes/AddNote.svelte';
  import {placeNotes,marksFor,paragraphAt,type NoteAnchor,type NoteSide} from '../../lib/notes';
@@ -164,7 +165,7 @@
       {#if !prev||prev.speaker!==p.speaker||chapters.has(i)}<span class="speaker {p.speaker==='Lecturer'?'lecturer':p.speaker==='Student'?'student':'unclear'}">{speakerLabel[p.speaker]}</span>{/if}
       {#if issues.has(i)}<span class="check" title={issues.get(i)!.join('；')}>待核对</span>{/if}
      </div>
-     <p class="en" lang="en" data-note-anchor={anchorText(p.startMs,'original')}><NoteText text={p.english} marks={marksFor(mine.placed,p.id,'original')}/></p>
+     <p class="en" lang="en" data-note-anchor={anchorText(p.startMs,'original')}><NoteText text={p.english} marks={marksFor(mine.placed,p.id,'original')} terms={concepts.terms(p.english)}/></p>
      <p class="zh" lang="zh-CN" data-note-anchor={anchorText(p.startMs,'translation')}><NoteText text={p.chinese} marks={marksFor(mine.placed,p.id,'translation')}/></p>
      <NoteCards items={mine.placed.filter(x=>x.para===p.id)} onplay={playable?seekMs:undefined}/>
      <AddNote anchor={anchor(p.startMs)}/>

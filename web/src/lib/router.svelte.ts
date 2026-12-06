@@ -1,4 +1,4 @@
-// Hash routes: #/w/<courseId>/<workspace>[/<rest>] and #/settings.
+// Hash routes: #/w/<courseId>/<workspace>[/<rest>], #/settings and #/concepts[/<entryId>] (概念索引).
 // Each course remembers the last place it was viewed (IA decision Q3).
 
 export type Workspace='overview'|'prep'|'read'|'class'|'deepdive';
@@ -6,7 +6,7 @@ export const workspaces:{id:Workspace;label:string}[]=[
  {id:'overview',label:'概览'},{id:'prep',label:'课前问题'},{id:'read',label:'阅读'},{id:'class',label:'课堂'},{id:'deepdive',label:'Deep Dive'},
 ];
 
-export type Route={page:'home'}|{page:'settings'}|{page:'course';courseId:string;workspace:Workspace;rest:string};
+export type Route={page:'home'}|{page:'settings'}|{page:'concepts';entryId:string|null}|{page:'course';courseId:string;workspace:Workspace;rest:string};
 
 const LAST_KEY='classroom.next.lastPlace';
 const COURSE_KEY='classroom.next.lastCourse';
@@ -23,6 +23,7 @@ function rememberPlace(route:Route,hash:string){
 function parse(hash:string):Route{
  const parts=hash.replace(/^#\/?/,'').split('/').map(decodeURIComponent);
  if(parts[0]==='settings')return {page:'settings'};
+ if(parts[0]==='concepts')return {page:'concepts',entryId:parts[1]||null};
  if(parts[0]==='w'&&parts[1]){
   const workspace=(workspaces.some(w=>w.id===parts[2])?parts[2]:'overview') as Workspace;
   return {page:'course',courseId:parts[1],workspace,rest:parts.slice(3).join('/')};

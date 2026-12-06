@@ -53,7 +53,7 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/concepts` | `{entries, relations, skippedWeeks}`。每个条目带 `hits`（出现处数）、`weeks`、`courses`、`crossCourse`，按周数从多到少排。读取时先按术语表补建条目：课件整课检查和参考文献术语表（只用已核对、与原件一致的）里**在 2 周以上出现**的术语，若还不是任何条目的名称或别名、也没被用户删过，就建为 `concept` 条目 |
+| GET | `/api/concepts` | `{entries, relations, skippedWeeks}`。每个条目带 `hits`（出现处数）、`weeks`、`courses`、`courseIds`（出现过的课程）、`crossCourse`，按周数从多到少排。读取时先按术语表补建条目：课件整课检查和参考文献术语表（只用已核对、与原件一致的）里**在 2 周以上出现**的术语，若还不是任何条目的名称或别名、也没被用户删过，就建为 `concept` 条目 |
 | POST | `/api/concepts` | 新建。体：`{type, name, aliases?, chinese?, note?}`（名称、别名 1–120 字符不换行，别名最多 30 个；`note` 最多 5000 字符）。名称和别名（不区分大小写）只能属于一个条目。返回带统计的条目 |
 | GET | `/api/concepts/:id` | `{entry, hits, hidden, manual, relations, mergedFrom, skippedWeeks}`。`hits` 是自动找到且没隐藏的出现处（每处有 `key`），`hidden` 是已隐藏的；`relations` 每条带 `direction`（`out`/`in`）和 `other` |
 | POST | `/api/concepts/:id/update` | 体：`type`、`name`、`aliases`、`chinese`、`note` 中要改的字段 |

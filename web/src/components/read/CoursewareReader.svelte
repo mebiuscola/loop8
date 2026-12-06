@@ -5,6 +5,7 @@
  import type {PdfDoc} from '../../lib/pdf';
  import {boldParts} from '../../lib/reading';
  import NoteText from '../notes/NoteText.svelte';
+ import {concepts} from '../../lib/concepts.svelte';
  import NoteCards from '../notes/NoteCards.svelte';
  import LostNotes from '../notes/LostNotes.svelte';
  import AddNote from '../notes/AddNote.svelte';
@@ -152,7 +153,7 @@
        {@const key=p.pageIndex+':'+i}
        {@const placed=mine?.placed||noPlaced}
        <div class="para">
-        <p class="en" lang="en" data-note-anchor={anchorText(p.pageIndex,i,'original')}><NoteText text={para.english} marks={marksFor(placed,key,'original')}/></p>
+        <p class="en" lang="en" data-note-anchor={anchorText(p.pageIndex,i,'original')}><NoteText text={para.english} marks={marksFor(placed,key,'original')} terms={concepts.terms(para.english)}/></p>
         {#if para.chinese}<p class="zh" lang="zh-CN" data-note-anchor={anchorText(p.pageIndex,i,'translation')}><NoteText text={para.chinese} marks={marksFor(placed,key,'translation')}/></p>{:else}<p class="missing">尚未翻译</p>{/if}
         <NoteCards items={placed.filter(x=>x.para===key)}/>
         <AddNote anchor={anchor(p.pageIndex,i)}/>

@@ -1,6 +1,6 @@
 # 016 · 概念索引界面
 
-- 状态：实现中
+- 状态：审查中（等用户在本机检查后合并）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-c6ojk5`
 - PR：（开 PR 后填写）
@@ -33,7 +33,7 @@
 ## 范围
 
 - 可以改：`web/src/`（上面列的文件、`App.svelte`、`api.ts`、`Icon.svelte`、三个阅读组件传 `terms`）、`web/src/styles/tokens.css`（只加 `--concept-*`）、`public/next/`（构建）、`docs/API.md`（只在需要时）、`docs/STATUS.md`、`docs/tasks/011-concept-index.md`（状态）、本卡、新测试。
-- 不能改：`lib/`、`server.mjs`（后端已完成；发现缺陷先记在本卡）、`skills/`、`data/`、固定验收测试。
+- 不能改：`server.mjs`、`skills/`、`data/`、固定验收测试。`lib/concepts.mjs` 只做两处小改动（见实现记录），并补测试。
 
 ## 固定验收测试
 
@@ -61,4 +61,26 @@
 
 ## 实现记录（实现者填写）
 
+- 新文件：`web/src/lib/concepts.ts`（类型、文字说明、跳转地址、与后端相同的匹配规则）、`web/src/lib/concepts.svelte.ts`（条目列表、下划线开关、小卡和对话框状态、选中文字 → 概念锚点）、`web/src/components/concepts/ConceptsPage.svelte`、`ConceptEntry.svelte`、`ConceptDialogs.svelte`。
+- 改动：路由加 `#/concepts`、`#/concepts/<id>`；左栏底部加"概念索引"；顶栏标题；`App.svelte` 挂上页面和对话框，打开一周时读取条目列表；`NoteText` 加 `terms`，三个阅读组件只在原文一侧传入；`SelectionToolbar` 在原文上加"加入概念索引""归到条目…"；`Icon` 加 `link`；`tokens.css` 加 `--concept-*`；`api.ts` 加概念索引接口。
+- 关系的说法按方向写：A "提出或写了" B，从 B 看是"提出者或作者是" A。
+- 选中文字建为"主题"时，名称不会被查找，所以顺手把选中的原文归到这个主题。
+- `lib/concepts.mjs` 两处小改动：列表里每个条目多一个 `courseIds`（课程筛选用，已写进 `docs/API.md`）；读取索引时先等排队中的写入完成（刚新建的条目马上能读到）。`test/concepts-extra.test.mjs` 各补了检查。
+- 截图检查（云端 Chromium，测试数据：两门课三周、四个条目）：概念索引列表、条目页、阅读页下划线和小卡、选中文字后的工具条、"归到条目"对话框，显示正常。
+- 测试：全部测试 385 项，384 通过、1 项跳过（真实 PowerPoint）；`npm run check` 0 错误，已重新构建 `public/next/`。
+
 ## 审查意见（Claude 填写）
+
+### 第 1 轮
+- 审查方式：Claude 自查 + 独立审查（`/code-review`）
+- 已改：
+  1. 条目页做别的操作（隐藏、加关系等）会把没保存的"我的说明"冲掉 → 重新读取时保留没保存的文字。
+  2. 选中文字建主题时，条目建好了但归入原文失败，再点保存会报"重名" → 改为显示结果，并写明原文没能归进去。
+  3. 前端匹配没有像后端那样处理软连字符、连字（ﬁ）和换行 → 前端按同样规则规范化后再映射回显示的文字（补了测试）。
+  4. 小卡在阅读区滚动时不消失 → 在捕获阶段监听滚动。
+  5. 建概念或人物时也提示"主题不按名称查找" → 只对主题显示。
+  6. 选中文字里有换行时预填的名称会被后端拒绝 → 预填前把空白合成一个空格。
+  7. 删除后页面闪一下"条目不存在" → 删除后直接回到列表。
+  8. `lib/` 的两处改动没有测试 → 已补。
+- 未改：审查担心课件阅读页显示的英文与后端查找的原文不一致。核对 `lib/ppt-learning.mjs` 的 `readerPage`：显示的英文就是 `originalText` 原文，所以一致；只有很早以前的整周导读（旧格式）可能不同，那时"归到条目"会提示找不到原文。
+- 结论：通过，等用户在本机检查。

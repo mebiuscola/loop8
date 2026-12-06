@@ -201,6 +201,7 @@
  {/if}
 
  <div class="foot">
+  <a class="settings" class:active={router.route.page==='concepts'} href="#/concepts" title="概念索引：跨周、跨课程的人物、概念、文本和主题"><Icon name="link" size={16}/>{#if !collapsed}<span>概念索引</span>{/if}</a>
   <a class="settings" class:active={router.route.page==='settings'} href="#/settings" title="设置"><Icon name="gear" size={16}/>{#if !collapsed}<span>设置</span>{/if}</a>
   {#if !collapsed}<span class="version">v{__APP_VERSION__}</span>{/if}
  </div>
@@ -268,8 +269,8 @@
  .light{color:var(--fg-sidebar);}
  .light:hover:not(:disabled){background:var(--bg-sidebar-active);}
  .error{margin:0;font-size:var(--text-xs);color:var(--status-stopped-bg);}
- .foot{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding-top:var(--space-2);border-top:1px solid rgba(255,255,255,.12);}
- .collapsed .foot{justify-content:center;}
+ .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-2);padding-top:var(--space-2);border-top:1px solid rgba(255,255,255,.12);}
+ .collapsed .foot{justify-content:center;flex-direction:column;}
  .settings{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2);border-radius:var(--radius-sm);color:var(--fg-sidebar);text-decoration:none;font-size:var(--text-sm);}
  .settings:hover,.settings.active{background:var(--bg-sidebar-active);}
  .version{font-size:var(--text-xs);color:var(--fg-sidebar-muted);}

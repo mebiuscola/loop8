@@ -8,6 +8,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {needleOf,findAll,entryNeedles} from '../lib/concepts.mjs';
+import {termRanges} from '../web/src/lib/concepts.ts';
 
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const base={status:'idle',stage:'',bbText:'',revision:1,materialRevision:1,schemaVersion:2,sourceLayoutVersion:1,outputStorageVersion:1,sessions:[],chat:[]};
@@ -24,8 +25,18 @@ test('matching rules: word boundaries, case for names, CJK substrings of any len
  assert.equal(entryNeedles({type:'theme',name:'Haunted homes'}).length,0);
 });
 
+test('reader underlines map back to the shown text through soft hyphens, ligatures and line breaks',()=>{
+ const entry={id:'k',type:'person',name:'Freud',aliases:['Sigmund Freud']};
+ const shown='Sigmund\nFreu\u00add on ﬁction';
+ const [r]=termRanges(shown,[entry]);
+ assert.equal(shown.slice(r.start,r.end),'Sigmund\nFreu\u00add');
+ const fiction=termRanges(shown,[{id:'f',type:'concept',name:'fiction',aliases:[]}]);
+ assert.equal(shown.slice(fiction[0].start,fiction[0].end),'ﬁction');
+});
+
 test('concept index: overlapping aliases count once, stale reports fall back to parsed text, merged glossary entries stay merged',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'classroom-concepts-extra-'));
+ await put(path.join(root,'courses.json'),{schema:1,courses:[{id:'c1',name:'Theory',created:'2026-10-01T00:00:00.000Z'}]});
  const weeks=[];
  for(const n of [1,2]){
   const id=`Week_W${n}_0000000${n}`,dir=path.join(root,'classes',id),bytes=Buffer.from('deck-'+n);
@@ -33,7 +44,7 @@ test('concept index: overlapping aliases count once, stale reports fall back to 
   // Week 2's report was made from an older original; its parsed blocks are current.
   await put(path.join(dir,'Parsed','ppt','report.json'),{source:{sha256:n===1?sha(bytes):sha(Buffer.from('old'))},pages:[{page:1,originalText:[{text:'Jacques Lacan rereads repression and the mirror stage.'}],learning:{paragraphs:[{english:'',chinese:'拉康重读压抑与镜像阶段。'}],closeReading:''}}],deckReview:{terms:[{english:'repression',chinese:'压抑',scope:'Freud',pages:[1]}]}});
   await put(path.join(dir,'Parsed','ppt','blocks.json'),{schema:'classroom.blocks.v1',source:{id:'ppt',name:'Deck.pptx',role:'ppt'},blocks:[{type:'text',text:'Repression in week two, with Jacques Lacan again.',pageIndex:0,evidenceKind:'original'},{type:'text',text:'[AI PDF recovery status] mirror stage recovered by AI',pageIndex:0}]});
-  await put(path.join(dir,'project.json'),{...base,id,name:'W'+n,created:`2026-10-0${n}T00:00:00.000Z`,files:[{id:'ppt',name:'Deck.pptx',stored:'Deck.pptx',role:'ppt',externalAnalysis:'ppt/report.json',parsed:'ppt/blocks.json'}]});
+  await put(path.join(dir,'project.json'),{...base,id,name:'W'+n,created:`2026-10-0${n}T00:00:00.000Z`,...(n===1?{courseId:'c1',week:1}:{}),files:[{id:'ppt',name:'Deck.pptx',stored:'Deck.pptx',role:'ppt',externalAnalysis:'ppt/report.json',parsed:'ppt/blocks.json'}]});
   weeks.push(id);
  }
  // The report of week 2 is stale, so its glossary does not count: add a second current glossary week.
@@ -50,9 +61,14 @@ test('concept index: overlapping aliases count once, stale reports fall back to 
  const url=log.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];assert(url,log);
  const call=async(route,body)=>{const r=await fetch(url+route,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});return {status:r.status,body:await r.json()};};
  try{
+  // A list read right after a create already has the new entry (reads wait for queued writes).
+  const [made,early]=await Promise.all([call('/api/concepts',{type:'concept',name:'mirror stage'}),call('/api/concepts')]);
+  assert(early.body.entries.some(e=>e.id===made.body.id),'list read after a queued create');
+  await call(`/api/concepts/${made.body.id}/delete`,{confirm:true});
   let list=(await call('/api/concepts')).body;
   const repression=list.entries.find(e=>e.name==='repression');assert(repression,JSON.stringify(list));
   assert.equal(repression.weeks,3,'week 2 is read from its parsed blocks');
+  assert.deepEqual(repression.courseIds,['c1'],'only the week in a course adds a course');
   const lacan=(await call('/api/concepts',{type:'person',name:'Lacan',aliases:['Jacques Lacan']})).body;
   let detail=(await call('/api/concepts/'+lacan.id)).body;
   assert.deepEqual(detail.hits.map(h=>h.count),[1,1],'"Jacques Lacan" counts once, not once per alias');
