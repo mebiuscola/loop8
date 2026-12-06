@@ -88,6 +88,8 @@ export interface Settings{acpBundled:string;/** claude-agent-acp\claude-agent-ac
  contextConcurrency:number;parseConcurrency:number;acpConcurrency?:1|2;chatgptConcurrency?:1|2;compactPptImages:boolean;chunkChars:number;structuredOutput:boolean;/** Save full Antigravity request logs (troubleshooting). */acpTrace?:boolean;contextChars:number;maxOutputTokens:number;outputTokenField:string;visionEnabled:boolean;}
 export type SettingsSave={section:'model';profile:ModelProfile;acpPaths?:Record<string,string>}|{section:'acp-paths';acpPaths:Record<string,string>}|{section:'delete-model';profileId:string}|{section:'delete-connection';connectionId:string}|{section:'models';defaultProfileId:string}
  |{section:'routes';modelRoutes:Record<string,string>;modelThinking?:Record<string,string>;fallbackProfileId:string;fallbackEnabled:boolean}|{section:'mineru'|'preview'|'advanced';[key:string]:unknown};
+/** Phone/tablet access through Tailscale Serve (docs/API.md §8, card 014). remote: this page was opened through it. */
+export interface RemoteAccess{enabled:boolean;hosts:string[];logins:string[];port:number;remote:boolean;login:string;lastRejected:{host:string;login:string;at:string}|null;}
 /** Interactive job families with their own /api/<kind>/jobs endpoints (docs/API.md §7). */
 export type JobKind='acp'|'chatgpt'|'preview'|'prep';
 export interface TestJob{id:string;status:string;stage?:string;message?:string;transport?:'acp'|'chatgpt'|'api'|'preview';}
@@ -241,6 +243,8 @@ export const api={
  // Settings (docs/API.md §8). Keys and tokens are write-only: the editor only reports hasApiKey / hasMineruToken.
  settings:()=>request<Settings>('/api/settings/editor'),
  saveSettings:(payload:SettingsSave)=>post<Settings>('/api/settings/editor',payload),
+ remoteAccess:()=>request<RemoteAccess>('/api/remote-access'),
+ saveRemoteAccess:(value:{enabled:boolean;hosts:string[];logins:string[]})=>post<RemoteAccess>('/api/remote-access',value),
  modelTest:(kind:'ai'|'text'|'json'|'vision'|'inspect'|'login',profile:ModelProfile)=>post<TestJob>('/api/settings/model-test',{kind,profile}),
  settingsTest:(kind:string,settings:Record<string,unknown>)=>post<TestJob>('/api/settings/test',{kind,settings}),
  testJob:(jobId:string)=>request<TestJob>('/api/settings/test/'+encodeURIComponent(jobId)),
