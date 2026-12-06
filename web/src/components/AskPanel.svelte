@@ -25,6 +25,10 @@
  // neither shows this course's progress elsewhere nor clears another course's draft.
  const ask=$derived(courseAsk(project.id));
  let list:HTMLElement;
+ // 我的笔记 in the chosen scope go with the question unless turned off (remembered).
+ const NOTES_KEY='classroom.next.askUseNotes';
+ let useNotes=$state((()=>{try{return localStorage.getItem(NOTES_KEY)!=='0';}catch{return true;}})());
+ $effect(()=>{try{localStorage.setItem(NOTES_KEY,useNotes?'1':'0');}catch{/* private mode */}});
 
  // Questions and answers are stored as pairs; show all of them, newest last, each with its scope.
  const history=$derived((project.chat||[]) as ChatMessage[]);
@@ -56,7 +60,7 @@
   // The box is free for the next question while this one is answered.
   s.sending=true;s.error='';s.progress='正在回答…';s.question='';
   try{
-   const result=await api.ask(project.id,text,activeScope,focus?.focus??null);
+   const result=await api.ask(project.id,text,activeScope,focus?.focus??null,useNotes);
    if('chatgptJobId' in result)await waitForJob(s,'chatgpt',result.chatgptJobId);
    else if('acpJobId' in result)await waitForJob(s,'acp',result.acpJobId);
    await store.refresh();
@@ -109,6 +113,7 @@
     </select>
    </label>
   {/if}
+  <label class="notes-row" title="把这个范围里我的笔记一起交给 AI；回答引用时会标（我的笔记），不会当成课堂或文献的证据"><input type="checkbox" bind:checked={useNotes}/>带上我的笔记</label>
   <textarea bind:value={ask.question} onkeydown={keydown} rows="3" placeholder="输入问题（Ctrl+Enter 发送）" aria-label="问题" maxlength="10000"></textarea>
   {#if ask.error}<p class="error-line"><ErrorNote text={ask.error}/></p>{/if}
   <div class="send-row">
@@ -142,6 +147,7 @@
  select{flex:1;height:28px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);}
  textarea{resize:vertical;min-height:64px;padding:var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
  .error-line{margin:0;font-size:var(--text-xs);}
+ .notes-row{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--kind-mine);}
  .send-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}
  .progress{flex:1;font-size:var(--text-xs);color:var(--status-running-fg);}
 </style>

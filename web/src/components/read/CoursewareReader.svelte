@@ -4,6 +4,12 @@
  import type {CoursewareReader,ReaderPage,RedoPart} from '../../lib/api';
  import type {PdfDoc} from '../../lib/pdf';
  import {boldParts} from '../../lib/reading';
+ import NoteText from '../notes/NoteText.svelte';
+ import NoteCards from '../notes/NoteCards.svelte';
+ import LostNotes from '../notes/LostNotes.svelte';
+ import AddNote from '../notes/AddNote.svelte';
+ import {placeNotes,marksFor,type Note,type NoteAnchor,type NoteSide,type Placed} from '../../lib/notes';
+ import {notes} from '../../lib/notes.svelte';
 
  let {projectId,reader,columns,jump,onpage,mode='cached',pdf=null,pptx=null,reload=0,pageCount=0,oncheck,checkLocked=false,generating=null,onredo,redoLocked=false,ontrial}:{
   /** Redoes one page (whole, translation or explanation); absent while redo is not possible. */
@@ -21,6 +27,22 @@
   const total=Math.max(reader.pages.length,reader.nativePageCount||0,pageCount||0);
   return Array.from({length:total},(_,i)=>reader.pages.find(x=>x.pageIndex===i)||{sourceId:reader.sourceId,pageIndex:i,paragraphs:[],closeReading:'',unparsed:true});
  });
+
+ // 我的笔记 on each page: found again by their words in the page's current paragraphs.
+ const pageNotes=$derived.by(()=>{
+  const byPage=new Map<number,Note[]>();
+  for(const n of notes.forSource(reader.sourceId))if(n.anchor.type==='ppt'){const l=byPage.get(n.anchor.pageIndex)||[];l.push(n);byPage.set(n.anchor.pageIndex,l);}
+  const out=new Map<number,{placed:Placed[];lost:Note[]}>();
+  for(const [index,list] of byPage){
+   const page=reader.pages.find(x=>x.pageIndex===index);
+   const targets=(page?.paragraphs||[]).flatMap((para,i)=>[{para:index+':'+i,side:'original' as const,text:para.english},{para:index+':'+i,side:'translation' as const,text:para.chinese||''}]);
+   out.set(index,placeNotes(list,targets,n=>n.anchor.type==='ppt'?n.anchor.pageIndex+':'+n.anchor.paragraph:null));
+  }
+  return out;
+ });
+ const noPlaced:Placed[]=[];
+ const anchor=(pageIndex:number,paragraph:number,side?:NoteSide):NoteAnchor=>({type:'ppt',sourceId:reader.sourceId,sourceHash:reader.sourceHash,pageIndex,paragraph,side:side||'original'});
+ const anchorText=(pageIndex:number,paragraph:number,side:NoteSide)=>JSON.stringify(anchor(pageIndex,paragraph,side));
 
  let scroller:HTMLElement;
  const shown=$derived([columns.original&&'original',columns.translation&&'translation',columns.notes&&'notes'].filter(Boolean) as string[]);
@@ -123,11 +145,17 @@
      </div>
     {/if}
     {#if columns.translation}
+     {@const mine=pageNotes.get(p.pageIndex)}
      <div class="col translation-col">
+      {#if mine?.lost.length}<LostNotes items={mine.lost}/>{/if}
       {#each p.paragraphs as para, i (i)}
+       {@const key=p.pageIndex+':'+i}
+       {@const placed=mine?.placed||noPlaced}
        <div class="para">
-        <p class="en" lang="en">{para.english}</p>
-        {#if para.chinese}<p class="zh" lang="zh-CN">{para.chinese}</p>{:else}<p class="missing">尚未翻译</p>{/if}
+        <p class="en" lang="en" data-note-anchor={anchorText(p.pageIndex,i,'original')}><NoteText text={para.english} marks={marksFor(placed,key,'original')}/></p>
+        {#if para.chinese}<p class="zh" lang="zh-CN" data-note-anchor={anchorText(p.pageIndex,i,'translation')}><NoteText text={para.chinese} marks={marksFor(placed,key,'translation')}/></p>{:else}<p class="missing">尚未翻译</p>{/if}
+        <NoteCards items={placed.filter(x=>x.para===key)}/>
+        <AddNote anchor={anchor(p.pageIndex,i)}/>
        </div>
       {:else}
        <p class="missing">{p.unparsed?'尚未生成导读':'本页没有可翻译的文字。'}</p>
@@ -175,7 +203,7 @@
  .menu-note{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
  .pagebtn{padding:0 var(--space-2);height:24px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg-raised);font-size:var(--text-xs);color:var(--fg-muted);}
  .pagebtn:hover{color:var(--fg);border-color:var(--line-strong);}
- .para{padding:0 0 var(--space-3) var(--space-3);border-left:2px solid var(--kind-translation);margin-bottom:var(--space-3);}
+ .para{position:relative;padding:0 0 var(--space-3) var(--space-3);border-left:2px solid var(--kind-translation);margin-bottom:var(--space-3);}
  .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-size:var(--text-md);color:var(--ink-700);}
  .zh{margin:0;font-size:var(--text-md);}
  .notes{margin:0;padding-left:var(--space-3);border-left:2px solid var(--kind-analysis);white-space:pre-wrap;font-size:var(--text-sm);line-height:1.7;}

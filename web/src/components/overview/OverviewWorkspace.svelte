@@ -87,12 +87,12 @@
  function closeMenus(event:MouseEvent){const t=event.target as HTMLElement;if(!t.closest('.menu')){classMenu=null;weekMenu=false;}}
  async function openDeleteClass(s:Session){
   classMenu=null;dialogError='';
-  try{const plan=await api.sessionDeletePlan(project.id,s.id);dialog={kind:'delete-class',session:s,text:`${plan.title}：${plan.subtitles} 份字幕、${plan.recordings} 份录音、${plan.versions?1:0} 组当前输出（讲稿、本节 Deep Dive）。`};}
+  try{const plan=await api.sessionDeletePlan(project.id,s.id);dialog={kind:'delete-class',session:s,text:`${plan.title}：${plan.subtitles} 份字幕、${plan.recordings} 份录音、${plan.versions?1:0} 组当前输出（讲稿、本节 Deep Dive）。`+(plan.notes?`这节课上的 ${plan.notes} 条我的笔记会保留在"我的笔记"里。`:'')};}
   catch(e){classError=fail(e);}
  }
  async function openDeleteWeek(){
   weekMenu=false;dialogError='';
-  try{const plan=await api.weekDeletePlan(project.id);dialog={kind:'delete-week',text:`${plan.name}：${plan.sessions} 节课堂、${plan.materials} 份教学材料、${plan.subtitles} 份字幕、${plan.recordings} 份录音，以及全部译文、讲稿和 Deep Dive。`};}
+  try{const plan=await api.weekDeletePlan(project.id);dialog={kind:'delete-week',text:`${plan.name}：${plan.sessions} 节课堂、${plan.materials} 份教学材料、${plan.subtitles} 份字幕、${plan.recordings} 份录音，以及全部译文、讲稿和 Deep Dive`+(plan.notes?`，还有 ${plan.notes} 条我的笔记。`:'。')};}
   catch(e){classError=fail(e);}
  }
  async function runDialog(){

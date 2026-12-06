@@ -1,6 +1,8 @@
 // The only module that talks to the backend. Every call here is listed in docs/API.md.
 import type {Course} from './courses';
 export type {Course};
+import type {Note,NoteAnchor,NoteColor} from './notes';
+export type {Note,NoteAnchor,NoteColor};
 
 /** Background task state reported by the project (docs/API.md). */
 export type TaskStatus='queued'|'running'|'complete'|'partial'|'error'|'paused'|'cancelled'|'interrupted'|string;
@@ -25,9 +27,9 @@ export interface SourceFile{id:string;name:string;sessionId?:string;role:'bb'|'p
 export type Role='bb'|'ppt'|'reading';
 /** What a page redo does again: the whole page, or only its translation or explanation. */
 export type RedoPart='all'|'translation'|'explanation';
-export interface MaterialDeletePlan{name:string;sharedOriginal?:boolean;}
-export interface SessionDeletePlan{title:string;subtitles:number;recordings:number;versions?:number;}
-export interface WeekDeletePlan{name:string;sessions:number;materials:number;subtitles:number;recordings:number;}
+export interface MaterialDeletePlan{name:string;sharedOriginal?:boolean;notes?:number;}
+export interface SessionDeletePlan{title:string;subtitles:number;recordings:number;versions?:number;notes?:number;}
+export interface WeekDeletePlan{name:string;sessions:number;materials:number;subtitles:number;recordings:number;notes?:number;}
 export interface PartialResults{source:string;role:string;requiresComplete:boolean;total:number;completed:number;missing:number[];
  review?:DeckReview|null;reviewDiagnostics?:unknown[];
  pages:{page:number;status?:string;inspection?:{status?:string;fullPageViewed?:boolean};originalText?:{text:string}[];blocks?:{kind:string;text:string}[];learning?:{paragraphs?:{chinese:string}[];closeReading?:string};visualObservations?:{description:string;uncertainties?:string[]}[];analysis?:string[];uncertainties?:string[]}[];
@@ -36,7 +38,7 @@ export interface PartialResults{source:string;role:string;requiresComplete:boole
 export interface SessionAudio{fileId:string;srtId:string|null;srtHash:string|null;offsetMs:number;}
 /** Fingerprints of what the course context read from each material (lib/material-inputs.mjs). */
 export type MaterialInputs=Record<string,{name:string;role:string;hash:string}>;
-export interface AnalysisMeta{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;scriptGeneration?:string;outputRevision?:number;centralQuestion?:string;citationIssues?:unknown[];}
+export interface AnalysisMeta{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;scriptGeneration?:string;outputRevision?:number;centralQuestion?:string;citationIssues?:unknown[];/** 我的笔记 given to the model for this Deep Dive, and which notes were read (null: turned off). */notesUsed?:number;notesKey?:string|null;}
 export interface Session{id:string;type:'Lecture'|'Seminar'|'Other'|string;title:string;date?:string;revision:number;srtId?:string;generation?:string;generated?:string;materialRevision?:number;materialInputs?:MaterialInputs;outputRevision?:number;analysis?:AnalysisMeta;artifactStatus?:{script?:string;deepDive?:string};analysisError?:string;audio?:SessionAudio;}
 export interface TranscriptParagraph{id:string;chapter:string;speaker:'Lecturer'|'Student'|'Unclear speaker';startMs:number;endMs:number;cueIds:number[];english:string;chinese:string;corrections:string[];}
 export interface TranscriptAudio extends SessionAudio{name:string;url:string;matched:boolean;}
@@ -52,13 +54,16 @@ export interface PrepParagraph{id:string;english:string;chinese:string;source:Pr
 export interface PrepChange{id:string;kind:'replace'|'insert'|'delete';paragraphId?:string;after?:string|null;english?:string;chinese?:string;chineseOnly?:boolean;state:'open'|'accepted'|'edited'|'rejected';}
 export interface PrepEvidence{cite:string;sourceId:string;source:string;kind:'courseware'|'reference';pageIndex:number|null;printedPage?:string|number|null;use:string;}
 export interface PrepRunning{kind:'find'|'draft'|'discuss';jobId:string|null;transport:'api'|'chatgpt'|'acp'|null;started:string;}
-export interface PrepQuestion{id:string;text:string;origin:'extracted'|'manual';quote:string;found:boolean;inBb:boolean;final:boolean;status:PrepStatus;words:number;running:PrepRunning|null;
+export interface PrepQuestion{id:string;groupId:string|null;number:string;/** The teacher's remarks around the question, word for word. */notes:string[];/** Where it starts in the course description, null when not there. */position:number|null;text:string;origin:'extracted'|'manual';quote:string;found:boolean;inBb:boolean;final:boolean;status:PrepStatus;words:number;running:PrepRunning|null;
  answer:{rev:number;paragraphs:PrepParagraph[]};evidence:PrepEvidence[];uncertainty:string;
  suggestion:{id:string;baseRev:number;at:string;mode:string;instruction:string;note:string;changes:PrepChange[]}|null;
  versions:{rev:number;at:string;why:'draft'|'accept'|'manual'|'restore';paragraphs:PrepParagraph[]}[];
  chat:{role:'user'|'ai';text:string;at:string;mode?:string}[];}
 export interface PrepSummary{total:number;unanswered:number;draft:number;discussing:number;final:number;bbChanged:boolean;}
-export interface PrepView{/** The course description the questions are found in (saved text and description files). */courseInfo:string;found:string|null;bbChanged:boolean;summary:PrepSummary;finding:PrepRunning|null;questions:PrepQuestion[];}
+export interface PrepReading{text:string;sourceId:string|null;}
+/** A premise ("Read X and answer the following questions") with the readings it names. */
+export interface PrepGroup{id:string;premise:string;notes:string[];position:number|null;quote:string;found:boolean;inBb:boolean;origin:'extracted'|'manual';readings:PrepReading[];readingsEdited?:boolean;summary:Omit<PrepSummary,'bbChanged'>;}
+export interface PrepView{/** The course description the questions are found in (saved text and description files). */courseInfo:string;found:string|null;bbChanged:boolean;summary:PrepSummary;finding:PrepRunning|null;groups:PrepGroup[];questions:PrepQuestion[];/** This week's references, for matching named readings. */readings:{sourceId:string;name:string}[];}
 export type PrepDiscussMode='revise'|'concise'|'chinese'|'on-topic'|'hints';
 export interface PrepJobStart{id:string;transport:'api'|'chatgpt'|'acp';}
 
@@ -141,7 +146,9 @@ export const api={
  queueCancel:(id:string,key:string)=>post<Project>(project(id)+'/queue-cancel',{key}),
  taskPause:(id:string,key:string)=>post<Project>(project(id)+'/task-pause',{key}),
  taskResume:(id:string,key:string)=>post<Project>(project(id)+'/task-resume',{key}),
- processWeek:(id:string,sessionIds:string[])=>post<unknown>(project(id)+'/process',{mode:'week',sessionIds}),
+ processWeek:(id:string,sessionIds:string[],useNotes=true)=>post<unknown>(project(id)+'/process',{mode:'week',sessionIds,...(useNotes?{}:{useNotes:false})}),
+ /** One class's Deep Dive; useNotes:false leaves 我的笔记 out this time. */
+ processAnalysis:(id:string,sessionId:string,useNotes=true)=>post<Project>(project(id)+'/process',{mode:'analysis',sessionId,...(useNotes?{}:{useNotes:false})}),
  /** A generated Markdown document (Deep Dive, transcript) as text. */
  outputText:async(id:string,name:string,scope:string)=>{
   let response:Response;
@@ -206,7 +213,13 @@ export const api={
  sessionRename:(id:string,sessionId:string,title:string)=>post<Project>(project(id)+'/session-rename',{sessionId,title}),
  sessionDeletePlan:(id:string,sessionId:string)=>request<SessionDeletePlan>(project(id)+'/session-delete-plan?session='+encodeURIComponent(sessionId)),
  sessionDelete:(id:string,sessionId:string)=>post<Project>(project(id)+'/session-delete',{sessionId,confirm:true}),
- ask:(id:string,question:string,scope:string,focus:unknown=null)=>post<AskResult>(project(id)+'/ask',{question,scope,focus}),
+ ask:(id:string,question:string,scope:string,focus:unknown=null,useNotes=true)=>post<AskResult>(project(id)+'/ask',{question,scope,focus,...(useNotes?{}:{useNotes:false})}),
+ /** 我的笔记 (docs/API.md 6b): the user's own highlights and notes of one week. */
+ notes:(id:string)=>request<{notes:Note[]}>(project(id)+'/notes').then(r=>r.notes),
+ createNote:(id:string,anchor:NoteAnchor,text='',color:NoteColor='yellow')=>post<Note>(project(id)+'/notes',{anchor,text,color}),
+ editNote:(id:string,noteId:string,change:{text?:string;color?:NoteColor})=>post<Note>(project(id)+'/notes/'+encodeURIComponent(noteId),change),
+ deleteNote:(id:string,noteId:string)=>post<{deleted:string}>(project(id)+'/notes/'+encodeURIComponent(noteId)+'/delete',{confirm:true}),
+ notesExportUrl:(id:string)=>project(id)+'/notes-export',
 
  // Pre-class questions (docs/API.md §6A).
  prep:(id:string)=>request<PrepView>(project(id)+'/prep'),
@@ -215,7 +228,9 @@ export const api={
  prepDiscuss:(id:string,questionId:string,mode:PrepDiscussMode,message?:string)=>post<PrepJobStart>(project(id)+'/prep-discuss',{questionId,mode,message}),
  prepChange:(id:string,questionId:string,changeId:string,action:'accept'|'reject'|'accept-edited',edited?:{english:string;chinese:string})=>post<unknown>(project(id)+'/prep-change',{questionId,changeId,action,...edited}),
  prepAnswer:(id:string,questionId:string,rev:number,paragraphs:{id?:string;english:string;chinese:string}[])=>post<unknown>(project(id)+'/prep-answer',{questionId,rev,paragraphs}),
- prepQuestion:(id:string,change:{action:'add';text:string;after?:string}|{action:'edit';questionId:string;text:string}|{action:'move';questionId:string;to:number})=>post<{result:string}>(project(id)+'/prep-question',change),
+ prepQuestion:(id:string,change:{action:'add';text:string;after?:string;groupId?:string|null}|{action:'edit';questionId:string;text:string;number?:string}|{action:'move';questionId:string;to:number}|{action:'group';questionId:string;groupId:string|null})=>post<{result:string}>(project(id)+'/prep-question',change),
+ prepGroup:(id:string,change:{action:'add';premise:string}|{action:'edit';groupId:string;premise:string}|{action:'readings';groupId:string;readings:PrepReading[]}|{action:'move';groupId:string;to:number}|{action:'delete';groupId:string;confirm:true})=>post<{result:string}>(project(id)+'/prep-group',change),
+ prepGroupDeletePlan:(id:string,groupId:string)=>request<{groupId:string;premise:string;questions:number;answered:number}>(project(id)+'/prep-group-delete-plan?group='+encodeURIComponent(groupId)),
  prepFinal:(id:string,questionId:string,final:boolean)=>post<unknown>(project(id)+'/prep-final',{questionId,final}),
  prepRestore:(id:string,questionId:string,rev:number)=>post<unknown>(project(id)+'/prep-restore',{questionId,rev}),
  prepDeletePlan:(id:string,questionId:string)=>request<{questionId:string;text:string;status:PrepStatus;paragraphs:number;versions:number;chat:number}>(project(id)+'/prep-delete-plan?question='+encodeURIComponent(questionId)),

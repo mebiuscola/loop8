@@ -133,7 +133,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 ## 4. 生成任务
 
-`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, pageIndex?, fresh?}`
+`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, pageIndex?, fresh?, useNotes?}`（`useNotes` 见第 6b 节）
 
 生成、PDF 解析和单独启动的 AI 解析都在后台运行。两个任务用到相同资源且至少一项要写入时，后到的任务返回 202 并排队。排队记录包含 `status:"queued"`、`stage`、`queued`、`request`、`resources`。依赖任务结束后会自动尝试启动，服务重启会恢复队列。已排队、运行或暂停的任务键再次提交时返回 400。
 
@@ -206,18 +206,43 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 ## 6. Ask 问答
 
-`POST /api/projects/:id/ask`，体：`{question, scope, focus}`
+`POST /api/projects/:id/ask`，体：`{question, scope, focus, useNotes?}`（`useNotes` 见第 6b 节）
 
 - `question`：1–10000 字符。
 - `scope`：默认 `week`；可指向某节课、某份课件或参考文献。`focus` 可指定页码等，由后端 `validFocus` 校验。
 - 同一 `[scope, focus]` 不能同时问两次。
 - 普通 API 模型直接返回结果；ChatGPT 订阅返回 `202 {chatgptJobId}`，ACP 返回对应 job。
 
+## 6b. 我的笔记（2026-12-06，任务卡 015）
+
+用户自己的划线和批注，每周一个文件 `Notes/notes.json`（`{schema:1, notes:[…]}`），不在 `project.json` 里；没有这个文件的旧周等于没有笔记。笔记只由用户写，模型只读不写。
+
+笔记：`{id, kind:"highlight"|"note", text, color:"yellow"|"green"|"blue"|"pink", anchor, created, updated}`。`text` 为空就是划线（`kind:"highlight"`），有文字就是批注。`anchor` 记住笔记在哪：
+
+- 课件：`{type:"ppt", sourceId, sourceHash?, pageIndex, paragraph, side:"original"|"translation", quote?, prefix?, suffix?}`（`paragraph` 是阅读数据里本页 `paragraphs` 的序号）
+- 参考文献：`{type:"reading", sourceId, sourceHash?, key, pageIndex, side, quote?, prefix?, suffix?}`（`key` 是 `reference-reader` 段落的 `key`）
+- 讲稿：`{type:"session", sessionId, srtId?, atMs, side?, quote?, prefix?, suffix?}`（`atMs` 是字幕时间，重新生成讲稿后不变）
+- 整份材料 `{type:"source", sourceId}`；本周 `{type:"week"}`
+
+`quote` 是划下的原话（≤2000 字），`prefix`、`suffix` 是前后各至多 60 字，用来在原文变化后重新找到位置：阅读页先在原段落找，找不到就在同一材料的其他段落找（"已移到别处"），还找不到就显示"原文已变化"，笔记和原话保留。讲稿笔记找不到原话时留在它的时间点。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/projects/:id/notes` | `{notes:[…]}`，按材料、页、时间排序 |
+| POST | `/api/projects/:id/notes` | 体：`{anchor, text?, color?}`。划线必须有 `quote`，批注必须有 `text`（≤5000 字）。返回 `201` 和笔记 |
+| POST | `/api/projects/:id/notes/:noteId` | 体：`{text?, color?}`，只改给出的字段 |
+| POST | `/api/projects/:id/notes/:noteId/delete` | 体：`{confirm:true}`（界面先确认） |
+| GET | `/api/projects/:id/notes-export` | Markdown 下载：按位置分组，每条带位置、原话和笔记 |
+
+删除计划：`week-delete-plan` 返回 `notes`（整周删除时一并删除的笔记数）；`material-delete-plan`、`session-delete-plan` 返回 `notes`（这份材料或这节课上的笔记数，删除后笔记保留，显示"原处已删除"）。
+
+提问和 Deep Dive：`ask` 体可带 `useNotes:false`（默认带上）；`process` 的 `analysis`、`week` 可带 `useNotes:false`（默认带上，保存在任务的 `request` 里）。带上时，模型输入多一个 `userNotes` 字段（`[{where, marked?, note? | kind:"highlight only"}]`）和 `userNotesRule`，与原文段落、课堂证据分开；按范围挑选：整周提问用全部，"本周教学材料"用材料和本周笔记，某节课只用这节课的，某份材料或某页只用那份或那页的；本节 Deep Dive 用本节课、材料和本周的笔记（不含别的课），整周 Deep Dive 用全部。Deep Dive 的 `analysis` 记下 `notesUsed`（实际交给模型的条数）。笔记变化不会让 Deep Dive 显示"过时"。
 ## 6A. 课前问题（2026-12-06，任务 008）
 
 从本周课程说明里找出要完成的题目，起草英文答案（逐段附中文对照），和 AI 讨论修改，也可以手改。数据存在周文件夹 `Prep/questions.json`；旧周没有这个文件时就是没有题目。
 
 **题目对象：** `{id, text, origin:"extracted"|"manual", quote, found, inBb, final, status, words, running, answer:{rev, paragraphs:[{id, english, chinese, source, chineseStale, rev}]}, evidence:[{cite, sourceId, source, kind:"courseware"|"reference", pageIndex, printedPage, use}], uncertainty, suggestion, versions:[{rev, at, why:"draft"|"accept"|"manual"|"restore", paragraphs}], chat:[{role:"user"|"ai", text, at, mode?}]}`。
+- **题组（卡 010，2026-12-06）：** `groups[]` 每项 `{id, premise, quote, found, inBb, origin, readings:[{text, sourceId}], readingsEdited, summary}`：`premise` 是前提（如 "Read X and answer the following questions"），和题目一样逐字核对；`readings` 是前提点名的文献，`sourceId` 为本周参考文献的 id，对不上时为 null（界面显示"本周没有上传这篇"）；`summary` 是这组题的状态计数。题目多 `groupId`（null 表示"其他问题"）和 `number`（原编号，如 `1`、`a`）。`Prep/questions.json` 为 `schema: 2`；更早的数据读出来是空的（用户决定清掉，不迁移）；下次写入时旧文件改名为 `Prep/questions.v1.json` 留着，不覆盖。
 - `quote` 是题目在课程说明里的原句；`found` 为假表示原句在课程说明里找不到（模型可能编了题），界面要提示核对。`inBb` 为假表示课程说明改过之后原句已经没有了（题目不删除）。
 - `status`：`unanswered` 未作答 / `draft` 草稿 / `discussing` 讨论中（有未处理的建议）/ `final` 已定稿。`words` 是英文字数。`running`：正在进行的 AI 请求 `{kind:"draft"|"discuss", jobId, transport, started}`，没有时为 null。
 - 段落 `source`：`ai_generated` AI 生成、`ai_revised` AI 修改、`manual` 我改过。`chineseStale` 为真表示只改了英文、中文可能没跟上。
@@ -226,13 +251,15 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/projects/:id/prep` | `{courseInfo, found, bbChanged, summary, finding, questions[]}`。`courseInfo`：找题用的课程说明全文（`bbText` 加课程介绍 `.md/.txt`），界面用它高亮原句；`found`：上次找题时间，没找过为 null；`bbChanged`：课程说明在上次找题之后改过；`finding`：正在进行的找题请求或 null |
+| GET | `/api/projects/:id/prep` | `{courseInfo, found, bbChanged, summary, finding, groups[], questions[], readings[]}`。`groups`：题组（见上）；`readings`：本周参考文献 `[{sourceId, name}]`，供指定文献用；`courseInfo`：找题用的课程说明全文（`bbText` 加课程介绍 `.md/.txt`），界面用它高亮原句；`found`：上次找题时间，没找过为 null；`bbChanged`：课程说明在上次找题之后改过；`finding`：正在进行的找题请求或 null |
 | POST | `/api/projects/:id/prep-find` | 从课程说明（`bbText` 和用途为课程介绍的 `.md/.txt`）找题。返回 `202 {id, transport}`。同一周同时只能找一次 |
-| POST | `/api/projects/:id/prep-draft` | 体：`{questionId}`。起草，返回 `202 {id, transport}`。证据只来自本周已解析的课件和参考文献，不读课堂字幕和生成结果 |
+| POST | `/api/projects/:id/prep-draft` | 体：`{questionId}`。起草，返回 `202 {id, transport}`。证据只来自本周已解析的课件和参考文献，不读课堂字幕和生成结果；题目在题组里时，前提点名的文献排在最前，并把前提和同组其他题目一起交给模型 |
 | POST | `/api/projects/:id/prep-discuss` | 体：`{questionId, mode, message?}`。mode ∈ `revise`（按 message 修改，必填）、`concise` 更简洁、`chinese` 重写 `chineseStale` 段的中文、`on-topic` 检查是否切题（只回意见）、`hints` 只给提示（只回意见）。返回 `202 {id, transport}`。每道题同时只能有一个 AI 请求 |
 | POST | `/api/projects/:id/prep-change` | 体：`{questionId, changeId, action:"accept"|"reject"|"accept-edited", english?, chinese?}`。段落在建议之后被改过时 `accept` 返回 409，只能拒绝或 `accept-edited`（用给的文字，来源 `manual`） |
 | POST | `/api/projects/:id/prep-answer` | 体：`{questionId, rev, paragraphs:[{id?, english, chinese}]}`。整份保存，`rev` 不是最新返回 409。文字变了的段落来源变 `manual`，任何修改都取消定稿 |
-| POST | `/api/projects/:id/prep-question` | 体：`{action:"add", text, after?}` / `{action:"edit", questionId, text}` / `{action:"split", questionId, parts:[…]}` / `{action:"merge", questionId, otherId, text?}` / `{action:"move", questionId, to}` |
+| POST | `/api/projects/:id/prep-question` | 体：`{action:"add", text, after?, groupId?, number?}` / `{action:"edit", questionId, text, number?}` / `{action:"group", questionId, groupId}`（移到别的题组，null 为"其他问题"）/ `{action:"split", questionId, parts:[…]}` / `{action:"merge", questionId, otherId, text?}` / `{action:"move", questionId, to}` |
+| GET | `/api/projects/:id/prep-group-delete-plan?group=` | 删除题组前的影响 `{groupId, premise, questions, answered}` |
+| POST | `/api/projects/:id/prep-group` | 体：`{action:"add", premise}` / `{action:"edit", groupId, premise}` / `{action:"readings", groupId, readings:[{text, sourceId}]}` / `{action:"move", groupId, to}` / `{action:"delete", groupId, confirm:true}`。删除题组不删题：题目移到"其他问题"，答案不动 |
 | POST | `/api/projects/:id/prep-final` | 体：`{questionId, final}`。没有答案或有未处理的建议时不能定稿 |
 | POST | `/api/projects/:id/prep-restore` | 体：`{questionId, rev}`。退回某个版本，本身记一个新版本 |
 | GET | `/api/projects/:id/prep-delete-plan?question=` | 删除一道题前的影响 `{questionId, text, status, paragraphs, versions, chat}` |

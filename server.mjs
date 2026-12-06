@@ -23,6 +23,7 @@ import {localFontService,presentationFonts} from './lib/fonts.mjs';
 import {migrateOutputs,outputPath} from './lib/outputs.mjs';
 import {mergeProject,projectBase,rememberProject} from './lib/project-merge.mjs';
 import {weekSummary,weekJournal,pendingWeeks,pendingProject,deleteWeek,renameWeek} from './lib/week-actions.mjs';
+import {readNotes,notesOrNone,createNote,editNote,deleteNote,notesForAsk,notesForDeepDive,notesInput,notesKey,notesMarkdown,sortNotes,USER_NOTES_RULE} from './lib/notes.mjs';
 import {deletionPlan,deleteSession,renameSession,titledOutput} from './lib/session-actions.mjs';
 import {materialDeleteJournal,materialDeletionPlan,deleteMaterial} from './lib/material-delete.mjs';
 import {legacyReading} from './lib/reader.mjs';
@@ -405,6 +406,8 @@ function processRequest(p,input){
  }
  if(mode==='reference'&&input.referenceProfileId)request.referenceProfileId=input.referenceProfileId;
  if(mode==='week')request.sessionIds=input.sessionIds===undefined?p.sessions.filter(s=>s.generation).map(s=>s.id):input.sessionIds;
+ // My notes go to a Deep Dive unless the user turned them off for this run (docs/tasks/015-my-notes.md).
+ if((mode==='analysis'||mode==='week')&&input.useNotes===false)request.useNotes=false;
  if(mode==='ai')Object.assign(request,{retryIssues:input.retryIssues===true,retryFailed:input.retryFailed===true,teachingPart:input.teachingPart,pages:input.pages,part:input.part});
  return request;
 }
@@ -610,7 +613,7 @@ async function controlTask(p,key,action){
  const saved=await putClass(p);scheduleDrain(p.id);return saved;
 }
 async function updateStage(p,key,text){p.tasks[key].stage=text;p.updated=new Date().toISOString();await putClass(p);}
-async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,sessionIds,sourceId,referenceProvider,control,onProgress}={}){
+async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,sessionIds,sourceId,referenceProvider,control,onProgress,useNotes=true}={}){
  const dir=classDir(p.id);let model,rawModel;const warnings=[],usedModels={},busyMaterials=new Set();
  const {signal,requestSignal}=control;
  const reference=mode==='reference',key=taskKey(mode,reference?sourceId:sessionId);
@@ -697,6 +700,10 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
   // A reference is translated with its own glossary (lib/reference-terms.mjs), not the week's courseware glossary.
   model=mode==='reference'?routed:withTerminology(routed,await weeklyTerminology(p,dir),await skill('terminology'));
   const common={dir,model,prompts,stage,putClass,getClass,sessionIds,signal,busyMaterials,publishResult,taskState:p.tasks[key],existingOnly:mode!=='preparation',allowIncompleteMaterials:mode==='preparation'&&p.files.some(f=>f.role==='ppt'&&f.parsed)};
+  if(mode==='analysis'||mode==='week'){
+   const mine=useNotes?notesForDeepDive(await notesOrNone(dir),mode==='analysis'?sessionId:null):[];
+   Object.assign(common,{userNotes:notesInput(p,mine),notesKey:useNotes?notesKey(mine):null});
+  }
   if(!reference){
    const latest=await getClass(p.id),inputIds=new Set(p.tasks[key].inputFiles);
    if(latest.files.some(f=>!['srt','audio'].includes(f.role)&&!inputIds.has(f.id)))common.inputRevision=p.tasks[key].inputRevision;
@@ -752,7 +759,7 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
   await putClass(p);
  }finally{rawModel?.close();}
 }
-async function ask(p,question,settings,{scope='week',focus=null,...interaction}={}){
+async function ask(p,question,settings,{scope='week',focus=null,useNotes=true,...interaction}={}){
  settings=resolveModel(settings,'qa');
  if(await materialCommitPending(classDir(p.id)))throw Error('材料结果正在提交，请稍后再提问或重启以恢复提交。');
  artifact(p,scope);focus=validFocus(p,scope,focus);
@@ -785,7 +792,10 @@ async function ask(p,question,settings,{scope='week',focus=null,...interaction}=
  const ranked=pool.map((v,index)=>({...v,index,score:terms.reduce((n,t)=>n+v.text.toLowerCase().split(t).length-1,0)})).sort((a,b)=>b.score-a.score||a.index-b.index);
  const system=await skill('qa')+'\n\n'+await skill('terminology'),weeklyTerms=await weeklyTerminology(p,dir),focusKey=JSON.stringify(focus),history=(p.chat||[]).filter(e=>(!p.materialDeletedAt||e.at>=p.materialDeletedAt)&&(e.scope||'week')===scope&&JSON.stringify(e.focus||null)===focusKey).slice(-8);
  const rawBase={question,scope,focusedEvidence,weeklyTerminology:weeklyTerms,sourceNotes:!focusFile&&context.materialRevision===p.materialRevision?context.sourceNotes:[],history,coverage:{totalPassages:pool.length,selectedPassages:0,method:'lexical retrieval; scoped source notes plus selected passages',scope,materialsChanged:context.materialRevision!==p.materialRevision}};
- const base=budgetObject({remaining:(sys,user)=>settings.contextChars-sys.length-user.length-3000},system,rawBase,{query:question,fields:['sourceNotes','history']});
+ // The user's own notes in this scope, as their own field (docs/tasks/015-my-notes.md).
+ const userNotes=useNotes?notesInput(p,notesForAsk(p,await notesOrNone(dir),scope,focus)):[];
+ if(userNotes.length)Object.assign(rawBase,{userNotes,userNotesRule:USER_NOTES_RULE});
+ const base=budgetObject({remaining:(sys,user)=>settings.contextChars-sys.length-user.length-3000},system,rawBase,{query:question,fields:['sourceNotes','history',...(userNotes.length?['userNotes']:[])]});
  let available=settings.contextChars-system.length-JSON.stringify(base).length-3000;if(available<1000)throw Error('本次问题或课程摘要过长，请提高上下文字符上限或缩小问题范围。');
  if(!pool.length&&!focusedEvidence)throw Error('请先生成预习或整理课堂，以便解析本周材料。');
  const selected=[];for(const v of ranked){const length=JSON.stringify(v).length;if(length<=available){selected.push(v);available-=length;}}
@@ -1038,7 +1048,20 @@ const server=http.createServer(async(req,res)=>{
    if(action==='reading-reference'&&method==='GET'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'",'X-Content-Type-Options':'nosniff'});return res.end(await readFile(path.join(ROOT,'public','reading-reference.html')));}
    if(action==='reading-reference-data'&&method==='GET'){const data=await resolveReadingReference(p,dir,url.searchParams.get('ref'));const {file,...publicData}=data;return respond(res,200,publicData);}
    if(action==='reading-pdf'&&['GET','HEAD'].includes(method)){const data=await resolveReadingReference(p,dir,url.searchParams.get('ref'));if(!/\.pdf$/i.test(data.file.name))throw Error('原件不是 PDF。');return serveLocalFile(req,res,dir,data.file,{mime:'application/pdf'});}
-   if(action==='week-delete-plan'&&method==='GET'){const pending=await weekJournal(DATA,id);return respond(res,200,pending?.summary||weekSummary(p));}
+   // 我的笔记 (docs/tasks/015-my-notes.md): the user's own words, stored in Notes/notes.json.
+   if(action==='notes'){
+    if(!parts[4]&&method==='GET')return respond(res,200,{notes:sortNotes(p,await readNotes(dir))});
+    if(!parts[4]&&method==='POST')return respond(res,201,await createNote(p,dir,await payload(req)));
+    const noteId=decodeURIComponent(parts[4]||'');
+    if(noteId&&!parts[5]&&method==='POST')return respond(res,200,await editNote(dir,noteId,await payload(req)));
+    if(noteId&&parts[5]==='delete'&&!parts[6]&&method==='POST')return respond(res,200,await deleteNote(dir,noteId,await payload(req)));
+   }
+   if(action==='notes-export'&&method==='GET'){
+    const name=encodeURIComponent(p.name+' · 我的笔记.md').replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+    res.writeHead(200,{'Content-Type':'text/markdown; charset=utf-8','Content-Disposition':"attachment; filename*=UTF-8''"+name,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+    return res.end(notesMarkdown(p,await readNotes(dir)));
+   }
+   if(action==='week-delete-plan'&&method==='GET'){const pending=await weekJournal(DATA,id);return respond(res,200,pending?.summary||{...weekSummary(p),notes:(await notesOrNone(dir)).length});}
    if(action==='week-place'&&method==='POST'){const b=await payload(req),place=checkPlacement({courseId:b.courseId,week:b.week},await listCourses(DATA),await classes(),id);await writeProject(id,latest=>{if(!latest)return latest;for(const [k,v] of Object.entries(place)){if(v===null)delete latest[k];else latest[k]=v;}return latest;});return respond(res,200,await getClass(id));}
    if(action==='week-rename'&&method==='POST'){if(p.deletionPending)throw Error('请先完成课堂清理。');const b=await payload(req);return respond(res,200,await withPublication(id,()=>renameWeek(DATA,p,b.name,putClass)));}
    if(action==='week-delete'&&method==='POST'){assertDeletable(p);if(previews.busy(dir))throw Error('本周课件正在转换，请等待预览转换结束后再删除。');const b=await payload(req);if(b.confirm!==true)throw Error('请确认永久删除整周课程。');prepWork.cancelWeek(id);const result=await deleteWeek(DATA,p);projectWrites.delete(id);return respond(res,200,result);}
@@ -1046,7 +1069,8 @@ const server=http.createServer(async(req,res)=>{
    if(action==='material-delete-plan'&&method==='GET'){
     const sourceId=url.searchParams.get('source');
     if(pendingMaterial&&pendingMaterial.sourceId!==sourceId)throw Error('请先完成另一份材料的删除。');
-    return respond(res,200,pendingMaterial?.summary||(await materialDeletionPlan(p,sourceId,dir)).summary);
+    // My notes on this material are kept (shown as "原处已删除"); the plan says how many.
+    return respond(res,200,{...(pendingMaterial?.summary||(await materialDeletionPlan(p,sourceId,dir)).summary),notes:(await notesOrNone(dir)).filter(n=>n.anchor.sourceId===sourceId).length});
    }
    if(action==='material-delete'&&method==='POST'){
     const b=await payload(req);
@@ -1244,7 +1268,7 @@ const server=http.createServer(async(req,res)=>{
      return respond(res,200,{sourceId:f.id,source:f.name,sourceHash,renderKey,previewIssue,drawnBy,review:f.aiParse?.review||null,notes,learningStale:pages.some(page=>page.learningStale),nativePageCount:/\.pptx$/i.test(f.name)?pptxSlideCount(await readFile(sourcePath(dir,f.stored))):undefined,generation,legacy:!!reader?.legacy||!!generation&&!reader,generated:learningReady||!!reader?.pages.some(page=>page.sourceId===f.id),stale:reportChanged||!learningReady&&!!a&&(a.materialRevision!==p.materialRevision||pages.some(page=>page.sourceHash&&page.sourceHash!==sourceHash)),sourceChanged:reportChanged||pages.some(page=>page.sourceHash&&page.sourceHash!==sourceHash),pages});
     }
    }
-   if(action==='session-delete-plan'&&method==='GET')return respond(res,200,(await deletionPlan(p,url.searchParams.get('session'),dir)).summary);
+   if(action==='session-delete-plan'&&method==='GET'){const sessionId=url.searchParams.get('session');return respond(res,200,{...(await deletionPlan(p,sessionId,dir)).summary,notes:(await notesOrNone(dir)).filter(n=>n.anchor.sessionId===sessionId).length});}
    if(action==='session-rename'&&method==='POST'){if(asking.has(id))throw Error('请等待本周问答完成后再重命名课堂。');const b=await payload(req);return respond(res,200,await withPublication(id,()=>renameSession(p,b.sessionId,b.title,dir,project=>putClass(project,{replaceChat:true}))));}
    if(action==='session-delete'&&method==='POST'){
     const b=await payload(req);if(b.confirm!==true)throw Error('请确认删除范围。');
@@ -1264,7 +1288,7 @@ const server=http.createServer(async(req,res)=>{
     if(typeof b.question!=='string'||!b.question.trim()||b.question.length>10000)throw Error('问题应为 1–10000 字符。');
     p=await getClass(id);
     if(requestLocks.busy(id)||p.deletionPending||p.weekDeletionPending)throw Error('课程正在保存或清理，请稍后提问。');
-    const scope=b.scope||'week',focus=validFocus(p,scope,b.focus||null),key=JSON.stringify([scope,focus]);
+    const scope=b.scope||'week',focus=validFocus(p,scope,b.focus||null),key=JSON.stringify([scope,focus]),useNotes=b.useNotes!==false;
     const pending=asking.get(id)||new Set();
     if(pending.has(key))throw Error('这个对话正在回答，请稍候。');
     asking.set(id,pending);pending.add(key);
@@ -1272,7 +1296,7 @@ const server=http.createServer(async(req,res)=>{
     if(selected.provider==='chatgpt-plan'){
      try{
       const job=chatgptJobs.start(async job=>{
-       try{return await ask(p,b.question,settings,{scope,focus,...modelJobInteraction(job,selected.model)});}
+       try{return await ask(p,b.question,settings,{scope,focus,useNotes,...modelJobInteraction(job,selected.model)});}
        finally{pending.delete(key);if(!pending.size)asking.delete(id);}
       });
       return respond(res,202,{chatgptJobId:job.id});
@@ -1280,11 +1304,11 @@ const server=http.createServer(async(req,res)=>{
     }
     if(isAcpProvider(selected.provider)){
      try{
-      const job=startAcpWorkflow(async interaction=>{try{return await ask(p,b.question,settings,{scope,focus,...interaction});}finally{pending.delete(key);if(!pending.size)asking.delete(id);}});
+      const job=startAcpWorkflow(async interaction=>{try{return await ask(p,b.question,settings,{scope,focus,useNotes,...interaction});}finally{pending.delete(key);if(!pending.size)asking.delete(id);}});
       return respond(res,202,{acpJobId:job.id});
      }catch(error){pending.delete(key);if(!pending.size)asking.delete(id);throw error;}
     }
-    try{return respond(res,200,await ask(p,b.question,settings,{scope,focus}));}
+    try{return respond(res,200,await ask(p,b.question,settings,{scope,focus,useNotes}));}
     finally{pending.delete(key);if(!pending.size)asking.delete(id);}
    }
    if(action==='output'&&method==='GET'){

@@ -46,6 +46,15 @@
  --kind-translation:#28665f;
  --kind-speech:#1f5f8a;
  --kind-analysis:#6a4c8c;
+ --kind-mine:#9a5b16;   /* 我的笔记: the user's own words, apart from sources and AI */
+
+ /* My notes: highlight colours (soft, readable under text) and the note card. */
+ --note-yellow:#f6e7a6;
+ --note-green:#d3ecd2;
+ --note-blue:#d6e6f5;
+ --note-pink:#f5d9e3;
+ --note-card-bg:#fdf8ea;
+ --note-card-line:#e7d7ab;
 
  /* Type */
  --font-ui:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;

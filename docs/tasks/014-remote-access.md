@@ -1,6 +1,6 @@
 # 014 · 手机和平板通过 Tailscale 访问（后端与设置页）
 
-- 状态：已审查，待本机验证
+- 状态：已验收（2026-12-06 用户在本机用测试副本和真实 tailscale serve 测试通过）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-wds667`
 - PR：见分支
