@@ -1,4 +1,6 @@
 // The only module that talks to the backend. Every call here is listed in docs/API.md.
+import type {Course} from './courses';
+export type {Course};
 
 /** Background task state reported by the project (docs/API.md). */
 export type TaskStatus='queued'|'running'|'complete'|'partial'|'error'|'paused'|'cancelled'|'interrupted'|string;
@@ -40,7 +42,7 @@ export interface TranscriptParagraph{id:string;chapter:string;speaker:'Lecturer'
 export interface TranscriptAudio extends SessionAudio{name:string;url:string;matched:boolean;}
 export type Transcript={available:false;message:string}|{available:true;sessionId:string;srtId:string;paragraphs:TranscriptParagraph[];contentAudit?:{segmentIndex:number;issues:string[]}[];legacy:boolean;audio:TranscriptAudio|null};
 export interface ChatMessage{role:'user'|'assistant';text:string;scope:string;focus:unknown;contextLabel?:string;at:string;requestId?:string;}
-export interface ProjectSummary{id:string;name:string;status?:string;stage?:string;error?:string;tasks?:Record<string,Task>;files?:SourceFile[];sessions?:Session[];job?:{sourceId?:string};}
+export interface ProjectSummary{id:string;name:string;courseId?:string;week?:number;created?:string;status?:string;stage?:string;error?:string;tasks?:Record<string,Task>;files?:SourceFile[];sessions?:Session[];job?:{sourceId?:string};}
 export interface SessionInput{id:string;revision:number;generation?:string|null;}
 export interface Weekly{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;selectedSessionIds?:string[];availableSessionIds?:string[];knownSessionIds?:string[];sessionInputs?:SessionInput[];pendingSessionInputs?:SessionInput[];analysis?:AnalysisMeta;}
 export interface Project extends ProjectSummary{materialRevision?:number;materialInputs?:{revision:number;sources:MaterialInputs};weekly?:Weekly|null;bbText?:string;preparation?:{generation?:string;pages?:{sourceId:string}[]}|null;
@@ -99,7 +101,14 @@ export const api={
  taskDismiss:(id:string,key:string)=>post<{key:string;dismissed:string}>(project(id)+'/task-dismiss',{key}),
  listProjects:()=>request<ProjectSummary[]|{projects:ProjectSummary[]}>('/api/projects').then(r=>Array.isArray(r)?r:r.projects),
  getProject:(id:string)=>request<Project>(project(id)),
- createProject:(name:string)=>post<Project>('/api/projects',{name}),
+ createProject:(name:string,courseId?:string|null,week?:number|null)=>post<Project>('/api/projects',{name,...(courseId?{courseId}:{}),...(week?{week}:{})}),
+ /** Courses group the weeks of one subject (docs/API.md "课程"). */
+ listCourses:()=>request<{courses:Course[]}>('/api/courses').then(r=>r.courses),
+ createCourse:(name:string)=>post<Course>('/api/courses',{name}),
+ renameCourse:(courseId:string,name:string)=>post<Course>('/api/courses/'+encodeURIComponent(courseId)+'/rename',{name}),
+ courseDeletePlan:(courseId:string)=>request<{id:string;name:string;weeks:number;deletable:boolean}>('/api/courses/'+encodeURIComponent(courseId)+'/delete-plan'),
+ courseDelete:(courseId:string)=>post<{ok:true}>('/api/courses/'+encodeURIComponent(courseId)+'/delete',{confirm:true}),
+ weekPlace:(id:string,courseId:string|null,week:number|null)=>post<Project>(project(id)+'/week-place',{courseId,week}),
  reader:(id:string,sourceId:string)=>request<CoursewareReader>(project(id)+'/reader?source='+encodeURIComponent(sourceId)),
  pageImageUrl:(id:string,sourceId:string,pageIndex:number,hash:string)=>project(id)+'/page-image?source='+encodeURIComponent(sourceId)+'&page='+(pageIndex+1)+'&hash='+encodeURIComponent(hash),
  referenceReader:(id:string,sourceId:string)=>request<ReferenceReader>(project(id)+'/reference-reader?source='+encodeURIComponent(sourceId)),

@@ -66,9 +66,10 @@ test('course list scrolls independently and the overview material menu deletes o
   await openApp(browser,'/w/'+encodeURIComponent(project.id)+'/overview',{width:1280,height:720});
   await waitText(browser,file.name,'main');
   const layout=await browser.evaluate(`(()=>{
-   const list=document.querySelector('nav.sidebar ul.courses'),foot=document.querySelector('nav.sidebar .foot');
+   // Weeks are grouped by course (docs/tasks/007-course-groups.md): the groups scroll together in .list.
+   const list=document.querySelector('nav.sidebar .list'),foot=document.querySelector('nav.sidebar .foot');
    list.scrollTop=list.scrollHeight;
-   return {scroll:list.scrollTop,rows:list.children.length,overflow:getComputedStyle(list).overflowY,list:list.getBoundingClientRect().bottom,foot:foot.getBoundingClientRect().top,footBottom:foot.getBoundingClientRect().bottom,height:innerHeight,page:document.documentElement.scrollHeight};
+   return {scroll:list.scrollTop,rows:list.querySelectorAll('ul.courses>li').length,overflow:getComputedStyle(list).overflowY,list:list.getBoundingClientRect().bottom,foot:foot.getBoundingClientRect().top,footBottom:foot.getBoundingClientRect().bottom,height:innerHeight,page:document.documentElement.scrollHeight};
   })()`);
   assert.equal(layout.rows,17,JSON.stringify(layout));
   assert(layout.scroll>0,'the course list scrolls by itself: '+JSON.stringify(layout));

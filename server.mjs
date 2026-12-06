@@ -62,6 +62,7 @@ import {UNSAFE_PORTS} from './lib/ports.mjs';
 import {setAcpTraceDir,listTraces,tracePath,clearTraces} from './lib/acp-trace.mjs';
 import {migrateDoubtCounts,pageHints,deckNotes,doubtSummary,exactPages,readHintChecks,setHintCheck,checkpointFile,doubtRules} from './lib/doubts.mjs';
 import {previewService,pdfInfo} from './lib/preview.mjs';
+import {listCourses,createCourse,renameCourse,courseDeletePlan,deleteCourse,checkPlacement} from './lib/courses.mjs';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url)),DATA=process.env.CLASSROOM_DATA||path.join(ROOT,'data');
 const TEST_COPY=process.env.CLASSROOM_TEST_COPY==='1';
@@ -931,9 +932,19 @@ const server=http.createServer(async(req,res)=>{
    if(method==='GET'){const s=await config();return respond(res,200,{...s,modelProfiles:publicProfiles(s),apiKey:undefined,fallbackApiKey:undefined,hasFallbackApiKey:!!s.fallbackApiKey,parseApiKey:undefined,hasParseApiKey:!!s.parseApiKey,mineruKey:undefined,mineruToken:undefined,hasApiKey:!!s.apiKey,hasMineruKey:!!s.mineruKey,hasMineruToken:!!s.mineruToken});}
    if(method==='POST'){const input=await payload(req),s=mergeSettings(await config(),input);await saveSettings(s);return respond(res,200,{ok:true});}
   }
+  if(url.pathname==='/api/courses'){
+   if(method==='GET')return respond(res,200,{courses:await listCourses(DATA)});
+   if(method==='POST'){const b=await payload(req);return respond(res,201,await createCourse(DATA,b.name));}
+  }
+  if(parts[0]==='api'&&parts[1]==='courses'&&parts[2]){
+   const courseId=decodeURIComponent(parts[2]),action=parts[3];
+   if(action==='rename'&&method==='POST'){const b=await payload(req);return respond(res,200,await renameCourse(DATA,courseId,b.name));}
+   if(action==='delete-plan'&&method==='GET')return respond(res,200,await courseDeletePlan(DATA,courseId,await classes()));
+   if(action==='delete'&&method==='POST'){const b=await payload(req);return respond(res,200,await deleteCourse(DATA,courseId,await classes(),{confirm:b.confirm}));}
+  }
   if(url.pathname==='/api/projects'){
    if(method==='GET')return respond(res,200,await classes());
-   if(method==='POST'){const b=await payload(req),name=safeName(b.name||'Untitled'),id=`Week_${name.replace(/[^\w\-\u0080-\uffff]/g,'_')}_${randomUUID().slice(0,8)}`;const p={id,name,created:new Date().toISOString(),status:'idle',stage:'等待添加课程材料',files:[],bbText:'',revision:0,materialRevision:0,schemaVersion:2,sourceLayoutVersion:1,sessions:[],chat:[]};for(const d of ['Source','Parsed','Output'])await mkdir(path.join(classDir(id),d),{recursive:true});await putClass(p);return respond(res,201,p);}
+   if(method==='POST'){const b=await payload(req),place=b.courseId||b.week?checkPlacement({courseId:b.courseId,week:b.week},await listCourses(DATA),await classes()):{courseId:null,week:null},name=safeName(String(b.name||'').trim()||(place.week?'Week '+place.week:'Untitled')),id=`Week_${name.replace(/[^\w\-\u0080-\uffff]/g,'_')}_${randomUUID().slice(0,8)}`;const p={id,name,created:new Date().toISOString(),status:'idle',stage:'等待添加课程材料',files:[],bbText:'',revision:0,materialRevision:0,schemaVersion:2,sourceLayoutVersion:1,sessions:[],chat:[],...(place.courseId?{courseId:place.courseId}:{}),...(place.week?{week:place.week}:{})};for(const d of ['Source','Parsed','Output'])await mkdir(path.join(classDir(id),d),{recursive:true});await putClass(p);return respond(res,201,p);}
   }
   if(parts[0]==='api'&&parts[1]==='projects'&&parts[2]){
    const id=decodeURIComponent(parts[2]);
@@ -960,6 +971,7 @@ const server=http.createServer(async(req,res)=>{
    if(action==='reading-reference-data'&&method==='GET'){const data=await resolveReadingReference(p,dir,url.searchParams.get('ref'));const {file,...publicData}=data;return respond(res,200,publicData);}
    if(action==='reading-pdf'&&['GET','HEAD'].includes(method)){const data=await resolveReadingReference(p,dir,url.searchParams.get('ref'));if(!/\.pdf$/i.test(data.file.name))throw Error('原件不是 PDF。');return serveLocalFile(req,res,dir,data.file,{mime:'application/pdf'});}
    if(action==='week-delete-plan'&&method==='GET'){const pending=await weekJournal(DATA,id);return respond(res,200,pending?.summary||weekSummary(p));}
+   if(action==='week-place'&&method==='POST'){const b=await payload(req),place=checkPlacement({courseId:b.courseId,week:b.week},await listCourses(DATA),await classes(),id);await writeProject(id,latest=>{if(!latest)return latest;for(const [k,v] of Object.entries(place)){if(v===null)delete latest[k];else latest[k]=v;}return latest;});return respond(res,200,await getClass(id));}
    if(action==='week-rename'&&method==='POST'){if(p.deletionPending)throw Error('请先完成课堂清理。');const b=await payload(req);return respond(res,200,await withPublication(id,()=>renameWeek(DATA,p,b.name,putClass)));}
    if(action==='week-delete'&&method==='POST'){assertDeletable(p);if(previews.busy(dir))throw Error('本周课件正在转换，请等待预览转换结束后再删除。');const b=await payload(req);if(b.confirm!==true)throw Error('请确认永久删除整周课程。');const result=await deleteWeek(DATA,p);projectWrites.delete(id);return respond(res,200,result);}
    if(p.deletionPending&&!['session-delete','session-delete-plan'].includes(action))throw Error('有课堂删除尚未完成，请先继续清理。');
@@ -1250,7 +1262,7 @@ const server=http.createServer(async(req,res)=>{
   // Standalone pages' scripts and styles: page rendering (parse-render, pptx-frame) and the citation viewer.
   if(method==='GET'&&['/parse-render.js','/render-audit.js','/pptx-frame.js','/reading-reference.js','/reading-reference.css'].includes(url.pathname)){const file=url.pathname.slice(1);res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css':'text/javascript','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; object-src 'none'; frame-src 'self'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'});return res.end(await readFile(path.join(ROOT,'public',file)));}
   respond(res,404,{error:'未找到页面。'});
- }catch(e){respond(res,400,{error:e.message});}finally{releaseRequest?.();if(!['GET','HEAD'].includes(req.method)&&/^\/api\/projects(\/|$)/.test(req.url||''))broadcast({type:'list'});}
+ }catch(e){respond(res,400,{error:e.message});}finally{releaseRequest?.();if(!['GET','HEAD'].includes(req.method)&&/^\/api\/(projects|courses)(\/|$)/.test(req.url||''))broadcast({type:'list'});}
 });
 server.requestTimeout=0;
 const port=Number(process.env.PORT||4317);

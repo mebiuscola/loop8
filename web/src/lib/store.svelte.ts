@@ -2,7 +2,7 @@
 // The server announces every course change on one event stream (GET /api/events); the page then
 // reloads only what changed. A slow refresh remains as a safety net, and while the stream is down
 // the page falls back to polling as before.
-import {api,ApiError,type Project,type ProjectSummary,type Task} from './api';
+import {api,ApiError,type Course,type Project,type ProjectSummary,type Task} from './api';
 import {courseStatus,taskStatus,taskLabel,taskEntries,type StatusKind} from './status';
 import {isActive,type ControlAction} from './task-controls';
 
@@ -23,6 +23,7 @@ const taskCommands:Record<ControlAction,(courseId:string,key:string)=>Promise<Pr
 
 class Store{
  projects=$state<ProjectSummary[]>([]);
+ courses=$state<Course[]>([]);
  loaded=$state(false);
  connectionError=$state('');
  current=$state<Project|null>(null);
@@ -93,9 +94,9 @@ class Store{
  async refresh(){
   const listLoad=++this.listLoads;
   try{
-   const projects=await api.listProjects();
+   const [projects,courses]=await Promise.all([api.listProjects(),api.listCourses()]);
    if(listLoad===this.listLoads){
-    this.projects=projects;this.connectionError='';
+    this.projects=projects;this.courses=courses;this.connectionError='';
     for(const id of Object.keys(this.pending)){
      const [courseId,key]=JSON.parse(id);
      const project=projects.find(p=>p.id===courseId);
