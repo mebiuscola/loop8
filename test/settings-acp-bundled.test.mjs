@@ -25,6 +25,9 @@ test('settings editor reports the bundled ACP server and a connection can use it
   // Old data is untouched: nothing is added to the saved settings just by reading them.
   assert.equal(editor.modelProfiles.length,0);
   assert.deepEqual(editor.acpPaths,{});
+  const claudeExpected=path.join(ROOT,'claude-agent-acp','claude-agent-acp.exe');
+  const claudePresent=await access(claudeExpected).then(()=>access(path.join(ROOT,'claude-agent-acp','claude.exe'))).then(()=>true,()=>false);
+  assert.equal(editor.claudeBundled,claudePresent?claudeExpected:'');
 
   if(present){
    // The reported path passes the backend's own ACP validation when a connection is saved with it.

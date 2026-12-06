@@ -33,6 +33,10 @@ Anthropic 没有给第三方应用的订阅授权接口（不像 ChatGPT 订阅�
 7. 已有设置和结果照常读取（新增字段，无迁移）。
 8. 全部测试通过；前端检查、构建通过；测试副本里设置页显示 Claude 卡片。
 
+## 随包自带（用户 2026-12-06 要求）
+
+`claude-agent-acp\`（v0.115.0 Windows x64：`claude-agent-acp.exe` 113 MB、`claude.exe` 397 MB）放在用户的项目文件夹，不进 git（超过 GitHub 100 MB 上限，和 `agy-acp-server/` 一样只留在本机）。设置接口返回 `claudeBundled`，设置页默认使用它。
+
 ## 待本机验证（云端做不到）
 
 - 下载真实的 Windows `claude-agent-acp.exe`，在设置里登录、读取模型列表、测试文字 / JSON / 图片。

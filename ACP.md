@@ -19,8 +19,8 @@
 
 用你自己的 Claude 订阅（Pro / Max）驱动 loop8，不需要 API 密钥。走的是同一套 ACP 通道：loop8 启动 Claude Agent ACP 适配器，适配器运行你电脑上的 Claude Code，用的是 Claude Code 自己的登录。
 
-1. 从 [Claude Agent ACP 的发布页](https://github.com/agentclientprotocol/claude-agent-acp/releases) 下载 Windows x64 压缩包，完整解压到一个文件夹。里面有 `claude-agent-acp.exe` 和 `claude.exe`，两个要放在一起，不要改名。
-2. 设置 → 服务与账号 → "Claude 订阅"，填 `claude-agent-acp.exe` 的完整路径。
+1. 随包自带：项目文件夹的 `claude-agent-acp\` 里放着 [Claude Agent ACP 发布页](https://github.com/agentclientprotocol/claude-agent-acp/releases) 的 Windows x64 版（`claude-agent-acp.exe` 和 `claude.exe`，两个要放在一起，不要改名；这个文件夹不进 git）。
+2. 设置 → 服务与账号 → "Claude 订阅"，自动使用随包的程序；要用别的位置时点"更改程序位置"。
 3. 点"登录并读取模型"。会弹出 Claude Code 的登录窗口并打开浏览器，用你的 Claude 账号登录（已经登录过 Claude Code 时可能直接完成）。登录由 Claude Code 处理，本应用不读取账号或令牌。
 4. 在"模型分配"里给功能选 Claude 的模型（例如 Sonnet、Opus），可选思考强度，保存。
 

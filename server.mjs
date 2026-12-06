@@ -891,7 +891,10 @@ const server=http.createServer(async(req,res)=>{
     await saveSettings(s);
    }else if(method!=='GET')throw Error('无效设置操作。');
    const bundled=path.join(ROOT,'agy-acp-server','agy_acp_server.exe'),acpBundled=await access(bundled).then(()=>bundled,()=>'');
-   return respond(res,200,{...s,testCopy:TEST_COPY,acpBundled,acpPaths:acpPathsForSettings(s),modelProfiles:publicProfiles(s),apiKey:undefined,parseApiKey:undefined,fallbackApiKey:undefined,mineruKey:undefined,mineruToken:undefined,hasMineruToken:!!s.mineruToken});
+   // Claude Agent ACP shipped beside the app (claude-agent-acp\claude-agent-acp.exe with its claude.exe).
+   const claudeDir=path.join(ROOT,'claude-agent-acp'),claudeExe=path.join(claudeDir,'claude-agent-acp.exe');
+   const claudeBundled=await Promise.all([access(claudeExe),access(path.join(claudeDir,'claude.exe'))]).then(()=>claudeExe,()=>'');
+   return respond(res,200,{...s,testCopy:TEST_COPY,acpBundled,claudeBundled,acpPaths:acpPathsForSettings(s),modelProfiles:publicProfiles(s),apiKey:undefined,parseApiKey:undefined,fallbackApiKey:undefined,mineruKey:undefined,mineruToken:undefined,hasMineruToken:!!s.mineruToken});
   }
   if(url.pathname==='/api/settings/acp-logout'&&method==='POST'){
    const input=await payload(req);

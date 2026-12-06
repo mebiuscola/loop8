@@ -19,7 +19,7 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 | `test/` | `node --test` 测试 | 新功能和修复都要补测试 |
 | `docs/` | 开发文档：进度（`STATUS.md`）、系统结构与关键机制（`ARCHITECTURE.md`）、接口清单（`API.md`）、问题清单（`UI-ISSUES.md`）、信息架构（`IA-PROPOSAL.md`） | 随改随更新 |
 | `data/` | **用户的私人课程资料与设置（含凭据）** | **禁止读取内容、修改、删除或提交** |
-| `runtime/`, `agy-acp-server/`, `node_modules/` | 随包分发的可执行文件与依赖 | 不要修改 |
+| `runtime/`, `agy-acp-server/`, `claude-agent-acp/`, `node_modules/` | 随包分发的可执行文件与依赖（`claude-agent-acp/` 是 Claude Agent ACP 的 Windows 独立版，不进 git） | 不要修改 |
 | `vendor/`, `public/vendor/` | 第三方库（pdf-lib、pdf.js、pptx 渲染） | 不要手改 |
 
 ## 不可违反的规则

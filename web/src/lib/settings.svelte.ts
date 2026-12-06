@@ -85,8 +85,9 @@ export class SettingsModel{
  get acpExecutable(){const s=this.saved;if(!s)return '';return this.acpPath||s.acpPaths.standalone||s.acpPaths.cli||s.acpBundled||'';}
  get acpEntry():'cli'|'standalone'{return /(^|\\)agy\.exe$/i.test(this.acpExecutable)?'cli':'standalone';}
  get acpSource(){const s=this.saved;if(!s)return '';if(this.acpPath)return '手动指定（未保存）';if(s.acpPaths.standalone||s.acpPaths.cli)return this.acpExecutable===s.acpBundled?'随包自带':'手动指定';return s.acpBundled?'随包自带':'';}
- /** The Claude Agent ACP program: the typed path, else the saved one (nothing is bundled). */
- get claudeExecutable(){return this.claudePath||this.saved?.acpPaths.claude||'';}
+ /** The Claude Agent ACP program: the typed path, else the saved one, else the one shipped with the app. */
+ get claudeExecutable(){return this.claudePath||this.saved?.acpPaths.claude||this.saved?.claudeBundled||'';}
+ get claudeSource(){const s=this.saved;if(!s)return '';if(this.claudePath)return '手动指定（未保存）';if(s.acpPaths.claude)return s.acpPaths.claude===s.claudeBundled?'随包自带':'手动指定';return s.claudeBundled?'随包自带':'';}
  /** A connection object used to sign in / read models; not saved. */
  accountProbe(kind:AccountKind):ModelProfile{
   const existing=this.profiles.find(p=>providerOf(p)===kind);

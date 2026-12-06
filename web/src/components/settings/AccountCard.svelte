@@ -93,14 +93,14 @@
  {#if acp}
   {#if claude}
   <div class="line">
-   <span class="muted">程序：{model.claudeExecutable?(model.claudePath?'手动指定（未保存）':'已设置'):'未设置'}</span>
+   <span class="muted">程序：{model.claudeExecutable?model.claudeSource||'已设置':'未找到随包的 claude-agent-acp.exe'}</span>
    {#if model.claudeExecutable}<button class="btn btn-quiet" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>{/if}
   </div>
   {#if showPath||!model.claudeExecutable}
    <label class="path">
     <span>Claude Agent ACP 程序完整路径（claude-agent-acp.exe）</span>
     <input type="text" bind:value={model.claudePath} placeholder={model.claudeExecutable||'C:\\…\\claude-agent-acp.exe'} spellcheck="false"/>
-    <small>从 <a href="https://github.com/agentclientprotocol/claude-agent-acp/releases" target="_blank" rel="noopener noreferrer">Claude Agent ACP 的发布页</a> 下载 Windows 压缩包，完整解压，claude-agent-acp.exe 要和同一包里的 claude.exe 放在同一文件夹。</small>
+    <small>留空使用{model.saved?.claudeBundled?'随包自带的程序':'已保存的路径'}。也可以从 <a href="https://github.com/agentclientprotocol/claude-agent-acp/releases" target="_blank" rel="noopener noreferrer">Claude Agent ACP 的发布页</a> 下载 Windows 压缩包，完整解压，claude-agent-acp.exe 要和同一包里的 claude.exe 放在同一文件夹。</small>
    </label>
   {/if}
   {:else}
