@@ -43,3 +43,13 @@ test('the export shows the notes with the premise and the question',()=>{
  assert(at('What is a nation?')<at("Read Anderson's")&&at("Read Anderson's")<at('We will discuss these in seminar.')&&at('Hint: look at the section')<at('homogeneous')&&at('homogeneous')<at('national symbol'));
  assert(!md.includes('An invented remark.'));
 });
+
+test('finding again updates both the remarks and an unmatched reading of a known group',()=>{
+ const state=emptyState();
+ const first=structuredClone(raw);first.groups[0].notes=[];first.groups[0].readings=[{text:'Imagined Communities',ref:null}];
+ mergeFound(state,checkFoundGroups(first,BB,[{ref:'R1',sourceId:'anderson',name:'Anderson.pdf'}]),BB);
+ const again=structuredClone(raw);again.groups[0].readings=[{text:'Imagined Communities',ref:'R1'}];
+ mergeFound(state,checkFoundGroups(again,BB,[{ref:'R1',sourceId:'anderson',name:'Anderson.pdf'}]),BB);
+ assert.deepEqual(state.groups[0].notes,['We will discuss these in seminar.']);
+ assert.deepEqual(state.groups[0].readings.map(r=>r.sourceId),['anderson']);
+});

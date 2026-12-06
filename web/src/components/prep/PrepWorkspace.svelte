@@ -32,7 +32,8 @@
  const sections=$derived.by(()=>{
   const ids=new Set(groups.map(g=>g.id));
   const items=[...groups.map((g,i)=>({group:g as PrepGroup|null,qs:questions.filter(q=>q.groupId===g.id),at:g.position,i})),
-   ...questions.filter(q=>!q.groupId||!ids.has(q.groupId)).map((q,i)=>({group:null as PrepGroup|null,qs:[q],at:q.position,i:1000+i}))];
+   ...questions.filter(q=>!q.groupId||!ids.has(q.groupId)).map(q=>({group:null as PrepGroup|null,qs:[q],at:q.position,i:questions.indexOf(q)}))];
+  for(const it of items)if(it.group)it.i=it.qs.length?questions.indexOf(it.qs[0])-0.5:questions.length+groups.indexOf(it.group);
   let last=-1;const at=new Map<object,number>();
   for(const it of [...items].sort((a,b)=>a.i-b.i)){if(it.at===null)at.set(it,last+0.5);else{at.set(it,it.at);last=it.at;}}
   items.sort((a,b)=>at.get(a)!-at.get(b)!||a.i-b.i);

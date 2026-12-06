@@ -69,4 +69,10 @@ Blackboard 上的题目通常带一个前提，例如"Read X's essay and answer 
 
 3、4、5、1 的情形补了测试 `test/prep-groups-rules.test.mjs`。
 
+### 补充（用户 2026-12-06 试用后要求）
+
+- **按原文先后排：** 题组和单独的题按在课程说明里出现的位置排（`sortByDescription`、`prepSections`），手动加的跟在它前一项后面；导出同样顺序。
+- **前后的说明：** 题目和前提前后老师写的说明句（如 "Hint: look at …"、"We will discuss these in seminar."）一起找出，**只保留在原文里逐字找得到的句子**，AI 编的丢掉（用户明确：说明是原文，不是 AI 另写）。显示在前提卡片、答案上方和导出里，起草时也交给 AI。改了 `skills/prep_questions.md`、`prep_answer.md`。测试 `test/prep-order-notes.test.mjs`。
+- 审查（`/code-review`）2 处：重新找题时有说明的旧题组不再更新指定文献 → 分开处理；不在原文里的单独题排序依据不对 → 按存储顺序跟在前一项后面。均已改并补测试。全部测试 363 通过、1 跳过。
+
 待本机验证：用真实课程说明和用户的模型找题、起草一次（要先问用户）；Edge 下的显示。
