@@ -63,3 +63,12 @@ test('the question and premise are always the original sentences, never a reword
  assert.equal(found.groups[0].questions[0].found,true);
  assert.equal(found.questions[0].text,'Warm-up: What is a nation?');
 });
+
+test('finding again replaces an earlier reworded question with the original sentence, but keeps the student own wording',()=>{
+ const state=emptyState();
+ mergeFound(state,{groups:[],questions:[{text:'Reworded nation?',quote:'Warm-up: What is a nation?',found:true,notes:[]},{text:'Reworded symbol',quote:'Finally: bring one example of a national symbol.',found:true,notes:[]}]},BB);
+ editQuestions(state,{action:'edit',questionId:state.questions[1].id,text:'My wording.'});
+ mergeFound(state,checkFoundGroups(raw,BB),BB);
+ assert.equal(state.questions.find(q=>q.quote==='Warm-up: What is a nation?').text,'Warm-up: What is a nation?');
+ assert.equal(state.questions.find(q=>q.quote.startsWith('Finally')).text,'My wording.');
+});
