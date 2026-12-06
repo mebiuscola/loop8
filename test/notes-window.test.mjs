@@ -119,7 +119,34 @@ test('my notes: the editor floats without a backdrop, keeps its place and drafts
   await ui.evaluate(`${WIN}.querySelector('[aria-label=展开笔记窗口]').click();true`);
   await waitFor(ui,`!!${WIN}.querySelector('textarea')`,{label:'unfolded'});
 
-  // 6. Narrow window: a sheet along the bottom.
+  // 6. Review fixes. Folded with unsaved words, picking another passage unfolds to ask.
+  await fill(ui,'笔记内容','折起来的字');
+  await ui.evaluate(`${WIN}.querySelector('[aria-label=收起笔记窗口]').click();true`);
+  await waitFor(ui,`!${WIN}.querySelector('textarea')`,{label:'folded again'});
+  await select(ui,'ignore form');
+  await click(ui,'批注');
+  await waitText(ui,'这条笔记还没保存',"[role=dialog]");
+  await click(ui,'放弃');
+  await waitFor(ui,`${WIN}?.querySelector('blockquote')?.textContent==='ignore form'`,{label:'switched after unfolding'});
+  // Closing a new note with words asks first, since its place cannot be picked again exactly.
+  await fill(ui,'笔记内容','别丢');
+  await ui.evaluate(`${WIN}.querySelector('[aria-label=关闭笔记窗口]').click();true`);
+  await waitText(ui,'关掉后就找不回来了',"[role=dialog]");
+  await click(ui,'保存',"[role=dialog] button");
+  await waitFor(ui,`!(${WIN})`,{label:'saved and closed'});
+  await waitText(ui,'别丢','main');
+  // A draft older than the saved note is not shown over it.
+  const saved=await ui.evaluate(`(async()=>{const r=await fetch('/api/projects/${id}/notes');return (await r.json()).notes.find(n=>n.text==='别丢');})()`);
+  await ui.evaluate(`(()=>{const k=${JSON.stringify(id)}+'|note:'+${JSON.stringify(saved.id)};localStorage.setItem('classroom.next.noteDrafts',JSON.stringify({[k]:{text:'旧草稿',color:'yellow',at:Date.now(),base:'2000-01-01T00:00:00.000Z'}}));return true;})()`);
+  await ui.evaluate(`[...document.querySelectorAll('main .note-card')].find(c=>c.textContent.includes('别丢')).querySelector('button.edit').click();true`);
+  await waitFor(ui,WIN);
+  assert.equal(await area(ui),'别丢','the saved text, not the stale draft');
+  // Escape while an input method is composing leaves the window open.
+  await ui.evaluate(`${WIN}.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',isComposing:true,bubbles:true}));true`);
+  await sleep(100);
+  assert(await ui.evaluate(WIN),'Escape for the input method does not close');
+
+  // 7. Narrow window: a sheet along the bottom.
   await ui.screenshot(600,900);
   await waitFor(ui,`(()=>{const r=${WIN}.getBoundingClientRect();return r.left===0&&Math.abs(r.bottom-innerHeight)<1&&Math.abs(r.width-innerWidth)<1;})()`,{label:'bottom sheet'});
   assert(await ui.evaluate("document.documentElement.scrollWidth<=innerWidth"),'no sideways overflow');

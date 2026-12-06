@@ -15,12 +15,14 @@ class NotesStore{
  pending=$state<Editing|null>(null);
  /** Set by the editor: the open note has words or a colour that are not saved yet. */
  dirty=$state(false);
+ /** Counts requests the open window should answer by unfolding and taking focus. */
+ reveal=$state(0);
  private loading=0;
 
  /** Opens the editor at a place. An empty or unchanged note switches at once; unsaved words ask first. */
  request(e:Editing){
-  if(this.editing&&editingKey(this.editing)===editingKey(e)){this.pending=null;return;}
-  if(this.editing&&this.dirty){this.pending=e;return;}
+  if(this.editing&&editingKey(this.editing)===editingKey(e)){this.pending=null;this.reveal++;return;}
+  if(this.editing&&this.dirty){this.pending=e;this.reveal++;return;}
   this.pending=null;this.dirty=false;this.editing=e;
  }
  /** Closes the editor (any draft stays in this browser). */
@@ -66,15 +68,21 @@ export function editingKey(e:Editing){return e.note?'note:'+e.note.id:'new:'+JSO
 
 // Unsaved words are kept in this browser only (never sent anywhere) until saved, dropped or deleted.
 const DRAFTS='classroom.next.noteDrafts',MAX_DRAFTS=50;
-export type Draft={text:string;color:NoteColor;at:number};
+/** `base` is the saved note's `updated` when the draft began: a draft older than the note is ignored. */
+export type Draft={text:string;color:NoteColor;at:number;base?:string};
 function readDrafts():Record<string,Draft>{try{const v=JSON.parse(localStorage.getItem(DRAFTS)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}}
 function writeDrafts(all:Record<string,Draft>){
  const keep=Object.entries(all).sort((a,b)=>b[1].at-a[1].at).slice(0,MAX_DRAFTS);
  try{keep.length?localStorage.setItem(DRAFTS,JSON.stringify(Object.fromEntries(keep))):localStorage.removeItem(DRAFTS);}catch{}
 }
 export const drafts={
- get(projectId:string,e:Editing):Draft|null{const d=readDrafts()[projectId+'|'+editingKey(e)];return d&&typeof d.text==='string'?d:null;},
- set(projectId:string,e:Editing,text:string,color:NoteColor){const all=readDrafts();all[projectId+'|'+editingKey(e)]={text,color,at:Date.now()};writeDrafts(all);},
+ get(projectId:string,e:Editing):Draft|null{
+  const d=readDrafts()[projectId+'|'+editingKey(e)];
+  if(!d||typeof d.text!=='string')return null;
+  if(e.note&&d.base!==e.note.updated){drafts.clear(projectId,e);return null;}
+  return d;
+ },
+ set(projectId:string,e:Editing,text:string,color:NoteColor){const all=readDrafts();all[projectId+'|'+editingKey(e)]={text,color,at:Date.now(),base:e.note?.updated};writeDrafts(all);},
  clear(projectId:string,e:Editing){const all=readDrafts(),k=projectId+'|'+editingKey(e);if(k in all){delete all[k];writeDrafts(all);}},
 };
 
