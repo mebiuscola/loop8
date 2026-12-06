@@ -43,10 +43,18 @@ Anthropic 没有给第三方应用的订阅授权接口（不像 ChatGPT 订阅�
 
 - Claude Code 自带较长的系统提示，每个请求会多消耗一些额度。
 - Pro 额度较低；大批量翻译可能很快用完，建议先用于讲稿、Deep Dive 等量小的任务。
-- Antigravity 和 Claude 共用同一个 ACP 连接池（上限 `acpConcurrency`）；两边同时有任务时，连接会在两个程序之间切换，略慢但结果正确。
+- Antigravity 和 Claude 在连接池里各有自己的槽位（各自上限 `acpConcurrency`），同时使用两者不会互相重启程序；登录、读取模型、退出登录要等两者都空闲。
 
 ## 实现记录
 
 （见下方提交说明与 PR。）
 
 ## 审查意见
+
+### 第 1 轮（/code-review，medium）
+- 账号操作会关闭两个提供方共用的连接池，却只锁住自己的提供方 → 改为等 Antigravity 和 Claude 都空闲（`allAcpIdle`）。
+- 还没选 Claude 模型时保存，输入的程序路径会丢 → 新增 `acp-paths` 保存分区，服务页保存时单独保存 Claude 程序路径。
+- 取消或超时时登录窗口和 claude.exe 不会关闭 → 改用结束整个进程树。
+- 两个提供方共用槽位会来回重启程序 → 连接池按程序分开槽位（`acpFamily`），新增测试。
+- 小问题：Claude 思考强度名称、退出登录提示、握手超时提示仍写 Antigravity / Google → 已改。
+- 结论：已全部处理。

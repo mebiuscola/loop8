@@ -5,7 +5,7 @@ import {spawn} from 'node:child_process';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {createAcpRuntime,validateAcpProfile,prepareAcpLaunch,acpLimitError,isAcpProvider} from '../lib/acp-client.mjs';
+import {createAcpRuntime,createAcpPool,validateAcpProfile,prepareAcpLaunch,acpLimitError,isAcpProvider} from '../lib/acp-client.mjs';
 import {resolveModel,modelIdentity,validateModelRouting,setAcpPaths,acpPathsForSettings} from '../lib/model-routing.mjs';
 import {providerLimiter} from '../lib/provider-limits.mjs';
 
@@ -99,4 +99,14 @@ test('Claude sign-in runs Claude Code\'s own login command and reports whether i
   await assert.rejects(failed.run(settingsFor(exe),{action:'login'}),/需要官方登录：Claude 登录没有完成/);
   assert.equal(failed.busy,false);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('Antigravity and Claude keep separate pool slots, so a task using both does not restart one program for the other',async()=>{
+ const made=[],primary={name:'primary',disconnect:async()=>{}},pool=createAcpPool(2,{primary,create:()=>{const r={name:'r'+made.length,disconnect:async()=>{r.closed=true;}};made.push(r);return r;}});
+ assert.equal(await pool.acquire(r=>r),primary);
+ const claude=await pool.acquire(r=>r,undefined,'claude');
+ assert.notEqual(claude,primary);
+ assert.equal(await pool.acquire(r=>r,undefined,'claude'),claude,'the Claude slot keeps its own program');
+ assert.equal(await pool.acquire(r=>r),primary,'the Antigravity slot is untouched');
+ await pool.close();assert.equal(claude.closed,true);
 });

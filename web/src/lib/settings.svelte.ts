@@ -172,7 +172,7 @@ export class SettingsModel{
  setThinking(task:string,level:string){const next={...this.assign.modelThinking};if(level)next[task]=level;else delete next[task];this.assign.modelThinking=next;}
  labelOf(value:string){
   if(!value)return '';
-  const think=this.parts(value).thinking,suffix=think?' · 思考 '+this.thinkingName(think):'';
+  const think=this.parts(value).thinking,suffix=think?' · 思考 '+this.thinkingName(think,this.parts(value).kind):'';
   if(value.startsWith(NEW_PREFIX)){const {kind,model}=this.parts(value);return KIND_NAMES[kind as AccountKind]+' · '+(this.accountModels[kind as AccountKind]?.find(m=>m.modelId===model)?.name||model)+suffix;}
   const p=this.saved?.modelProfiles.find(x=>x.id===value);if(!p)return '';
   const kind=providerOf(p);return kind==='api'?(this.saved!.modelProfiles.filter(x=>providerOf(x)==='api'&&connectionOf(x)===connectionOf(p)).length>1?p.name+' · '+p.model:p.name):KIND_NAMES[kind]+' · '+(this.accountModels[kind].find(m=>m.modelId===p.model)?.name||p.model)+suffix;
@@ -248,6 +248,8 @@ export class SettingsModel{
    if(section==='services'){
     // A changed ACP program applies to every Antigravity model.
     for(const p of this.profiles)if(this.profileDirty(p)||(this.acpPath&&providerOf(p)==='acp')||(this.claudePath&&providerOf(p)==='claude'))await this.saveProfile(p);
+    // The Claude program is saved even before any Claude model is chosen.
+    if(this.claudePath&&!this.saved.modelProfiles.some(p=>providerOf(p)==='claude'))await this.send({section:'acp-paths',acpPaths:{claude:this.claudePath}});
     if(this.mineruDirty){const m=$state.snapshot(this.mineru);if(!m.mineruToken)delete m.mineruToken;if(!m.clearMineruToken)delete m.clearMineruToken;m.uploadConcurrency=Number(m.uploadConcurrency);await this.send({section:'mineru',...m});}
    }else if(section==='assign'){
     const a=$state.snapshot(this.assign);

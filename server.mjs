@@ -164,10 +164,12 @@ function modelJobInteraction(job,model){
 function startAcpWorkflow(work,sessionGroup){
  return acpJobs.start(options=>acpInteraction.run({...options,acquire:acpPool.acquire,sessionGroup},()=>work(options)));
 }
-const acpAccount=(provider,work)=>providerRequests.exclusive(provider,async()=>{await acpPool.close();return work();});
+// Account actions close the shared ACP pool, so they wait for both ACP providers to be idle.
+const allAcpIdle=work=>providerRequests.exclusive('antigravity-acp',()=>providerRequests.exclusive('claude-acp',work));
+const acpAccount=work=>allAcpIdle(async()=>{await acpPool.close();return work();});
 function startAcpAccount(settings,action){
  const started=Promise.withResolvers();
- providerRequests.exclusive(settings.provider,async()=>{
+ allAcpIdle(async()=>{
   const finished=Promise.withResolvers();
   const job=acpJobs.start(async options=>{
    try{await acpPool.close();return await acpRuntime.run(settings,{...options,action});}
@@ -844,6 +846,8 @@ const server=http.createServer(async(req,res)=>{
      s.modelProfiles=shareConnection(s.modelProfiles,s.modelProfiles.find(x=>x.id===p.id),p);
      if(isAcpProvider(p.provider)&&b.acpPaths!==undefined)setAcpPaths(s,b.acpPaths);
     }
+    // A program path typed before any model of that account is chosen (e.g. Claude's).
+    else if(b.section==='acp-paths')setAcpPaths(s,b.acpPaths);
     // delete-model removes one model; delete-connection removes every model of an API connection.
     else if(b.section==='delete-model'||b.section==='delete-connection'){const gone=new Set(b.section==='delete-model'?[b.profileId]:s.modelProfiles.filter(p=>(!p.provider||p.provider==='api')&&connectionOf(p)===b.connectionId).map(p=>p.id));s.modelProfiles=s.modelProfiles.filter(p=>!gone.has(p.id));if(gone.has(s.defaultProfileId))s.defaultProfileId='';if(gone.has(s.fallbackProfileId)){s.fallbackProfileId='';s.fallbackEnabled=false;}for(const task of Object.keys(s.modelRoutes))if(gone.has(s.modelRoutes[task]))s.modelRoutes[task]='';}
     else {const allowed={models:['defaultProfileId'],routes:['modelRoutes','modelThinking','fallbackProfileId','fallbackEnabled'],mineru:['mineruToken','clearMineruToken','mineruLanguage','uploadConcurrency'],preview:['previewEngine','browserPath','libreOfficePath'],advanced:['contextConcurrency','parseConcurrency','acpConcurrency','chatgptConcurrency','compactPptImages','chunkChars','structuredOutput','acpTrace']}[b.section];if(!allowed)throw Error('无效设置分类。');s=mergeSettings(s,Object.fromEntries(allowed.filter(k=>Object.hasOwn(b,k)).map(k=>[k,b[k]])));}
@@ -854,12 +858,12 @@ const server=http.createServer(async(req,res)=>{
   }
   if(url.pathname==='/api/settings/acp-logout'&&method==='POST'){
    const input=await payload(req);
-   if(input.confirm!==true)throw Error('请先确认退出共享的 Antigravity 账号。');
+   if(input.confirm!==true)throw Error('请先确认退出共享的账号。');
    const settings=await config();
    const selected=settings.modelProfiles.find(p=>isAcpProvider(p.provider)&&p.id===input.profileId);
-   if(!selected)throw Error('请先保存并选择 Antigravity 模型连接。');
+   if(!selected)throw Error('请先保存并选择要退出的 Antigravity 或 Claude 模型连接。');
    const profile={...selected,acpExecutable:acpPathsForSettings(settings)[selected.acpEntry]||selected.acpExecutable};
-   return respond(res,200,await acpAccount(selected.provider,()=>acpRuntime.run(profile,{action:'logout'})));
+   return respond(res,200,await acpAccount(()=>acpRuntime.run(profile,{action:'logout'})));
   }
   if(url.pathname==='/api/settings/model-test'&&method==='POST'){
    providerRequests.resume();   // a user action may try a paused provider again (lib/provider-limits.mjs)
