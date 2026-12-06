@@ -27,13 +27,13 @@ test('notes are kept only when they are really in the description',()=>{
 test('groups and loose questions follow the order of the description',()=>{
  const state=emptyState();mergeFound(state,checkFoundGroups(raw,BB),BB);
  const sections=prepSections(state,BB);
- assert.deepEqual(sections.map(s=>s.g?'group':s.qs.map(q=>q.text).join('|')),['What is a nation?','group','Bring one example of a national symbol.']);
- assert.deepEqual(state.questions.map(q=>q.text.slice(0,12)),['What is a na','Why does pri','What is "hom','Bring one ex'],'stored order follows the description too');
+ assert.deepEqual(sections.map(s=>s.g?'group':s.qs.map(q=>q.text).join('|')),['Warm-up: What is a nation?','group','Finally: bring one example of a national symbol.']);
+ assert.deepEqual(state.questions.map(q=>q.text.slice(0,12)),['Warm-up: Wha','Why does pri','What is "hom','Finally: bri'],'stored order follows the description too');
  const view=prepView(state,BB);
  assert(view.groups[0].position>view.questions[0].position);
  // A question added by hand stays after the one it was added after.
  editQuestions(state,{action:'add',text:'My own question.',after:state.questions[0].id});
- assert.deepEqual(prepSections(state,BB).map(s=>s.g?'group':s.qs.map(q=>q.text).join('|')),['What is a nation?|My own question.','group','Bring one example of a national symbol.']);
+ assert.deepEqual(prepSections(state,BB).map(s=>s.g?'group':s.qs.map(q=>q.text).join('|')),['Warm-up: What is a nation?|My own question.','group','Finally: bring one example of a national symbol.']);
 });
 
 test('the export shows the notes with the premise and the question',()=>{
@@ -54,7 +54,9 @@ test('finding again updates both the remarks and an unmatched reading of a known
  assert.deepEqual(state.groups[0].readings.map(r=>r.sourceId),['anderson']);
 });
 
-test('a short reply without text or premise still reads: the quote without its number is the question',()=>{
+test('the question and premise are always the original sentences, never a rewording',()=>{
+ assert.equal(checkFoundGroups({questions:[{number:'1',text:'Reworded by the model?',quote:'1. Why does print matter?'}]},BB).questions[0].text,'Why does print matter?');
+ assert.equal(checkFoundGroups({groups:[{premise:'Reworded premise',quote:"Read Anderson's Imagined Communities, chapter 2, and answer:",questions:[]}]},BB).groups[0].premise,"Read Anderson's Imagined Communities, chapter 2, and answer:");
  const found=checkFoundGroups({groups:[{quote:"Read Anderson's Imagined Communities, chapter 2, and answer:",questions:[{number:'1',quote:'1. Why does print matter?'}]}],questions:[{number:'',quote:'Warm-up: What is a nation?'}]},BB);
  assert.equal(found.groups[0].premise,"Read Anderson's Imagined Communities, chapter 2, and answer:");
  assert.equal(found.groups[0].questions[0].text,'Why does print matter?');
