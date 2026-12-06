@@ -8,6 +8,8 @@
 
 每一周是 `data/classes/<id>/`（`data/` 是用户私人数据，开发时只能通过运行中的接口或测试副本查看，见 `AGENTS.md`）：
 
+**课程（2026-12-06，`lib/courses.mjs`）：** 不同周的同一门课用 `data/courses.json` 的课程清单加每周 `project.json` 里的 `courseId`、`week` 归在一起。归属只是标签：不改周的 `id` 和文件夹，链接、记住的位置和任务都不受影响。`week-place` 直接用 `writeProject` 改这两个字段，不加修订号。没有这两个字段的旧周显示在"未归类"；左栏的"按名称自动归类"在前端按名字猜课程和周次（`web/src/lib/courses.ts`），先列出计划，用户确认后才调用接口。
+
 | 位置 | 内容 | 能否重建 |
 |---|---|---|
 | `project.json` | 这一周的状态：材料列表（`files`）、各材料解析进度（`aiParse`）、任务（`tasks`）、课堂、修订号（`revision` / `materialRevision`） | 否 |

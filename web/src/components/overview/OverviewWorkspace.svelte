@@ -16,6 +16,7 @@
  import {sessionDiveStatus,weekDiveStatus,weeklyAnalysis} from '../../lib/deepdive';
  import {isActive,lockText} from '../../lib/task-controls';
  import {taskEntries} from '../../lib/status';
+ import {MAX_WEEK} from '../../lib/courses';
 
  let {project}:{project:Project}=$props();
  const fail=(e:unknown)=>e instanceof ApiError?e.message:String(e);
@@ -72,6 +73,15 @@
  // ---- dialogs: rename and two-step delete for a class or the whole week ----
  type Dialog={kind:'rename-class';session:Session}|{kind:'delete-class';session:Session;text:string}|{kind:'rename-week'}|{kind:'delete-week';text:string};
  let dialog=$state<Dialog|null>(null),dialogError=$state(''),dialogBusy=$state(false),nameInput=$state('');
+ // "本周名称和课程…": the week's name, its course and week number in one dialog.
+ let placeCourse=$state(''),placeWeek=$state(0);
+ const course=$derived(store.courses.find(c=>c.id===project.courseId)||null);
+ const takenWeeks=$derived(new Set(store.projects.filter(p=>p.id!==project.id&&p.courseId===placeCourse&&p.week).map(p=>p.week)));
+ function openRenameWeek(){
+  weekMenu=false;nameInput=project.name;dialogError='';
+  placeCourse=store.courses.some(c=>c.id===project.courseId)?project.courseId!:'';placeWeek=project.week||0;
+  dialog={kind:'rename-week'};
+ }
  const dialogLock=$derived(dialog?.kind==='delete-week'?weekDeleteLock:dialog?.kind==='delete-class'?classDeleteLock(dialog.session):null);
  let classMenu=$state<string|null>(null),weekMenu=$state(false);
  function closeMenus(event:MouseEvent){const t=event.target as HTMLElement;if(!t.closest('.menu')){classMenu=null;weekMenu=false;}}
@@ -91,6 +101,9 @@
    if(dialog.kind==='rename-class')await api.sessionRename(project.id,dialog.session.id,nameInput.trim());
    else if(dialog.kind==='delete-class')await api.sessionDelete(project.id,dialog.session.id);
    else if(dialog.kind==='rename-week'){
+    const courseId=placeCourse||null,weekNo=placeWeek||null;
+    if(courseId!==(project.courseId||null)||weekNo!==(project.week||null))await api.weekPlace(project.id,courseId,weekNo);
+    if(nameInput.trim()===project.name){dialog=null;await store.refresh();return;}
     const p=await api.weekRename(project.id,nameInput.trim());
     // Renaming may give the week a new id; follow it.
     if(p?.id&&p.id!==project.id){dialog=null;await store.refresh();router.go(courseHref(p.id,'overview'));return;}
@@ -116,14 +129,14 @@
  ondragenter={e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();dragging++;}}}
  ondragleave={()=>dragging=Math.max(0,dragging-1)} ondragover={e=>e.preventDefault()} ondrop={drop}>
  <header class="head">
-  <h1>{project.name}</h1>
+  <div class="title-block">{#if course||project.week}<span class="crumb">{course?.name||'未归类'}{project.week?' · 第 '+project.week+' 周':''}</span>{/if}<h1>{project.name}</h1></div>
   <div class="end">
    <button class="btn btn-primary" onclick={()=>picker?.click()} disabled={locked}>＋ 添加文件</button>
    <div class="menu">
     <button class="btn btn-quiet icon" onclick={()=>weekMenu=!weekMenu} aria-haspopup="menu" aria-expanded={weekMenu} title="更多" aria-label="本周更多操作">⋯</button>
     {#if weekMenu}
      <div class="menu-list" role="menu">
-      <button role="menuitem" disabled={locked} onclick={()=>{weekMenu=false;nameInput=project.name;dialogError='';dialog={kind:'rename-week'};}}>重命名本周</button>
+      <button role="menuitem" disabled={locked} onclick={openRenameWeek}>本周名称和课程…</button>
       <div class="menu-sep" role="separator"></div><span class="menu-label">高级</span>
       <a role="menuitem" href={api.pptSkillUrl()}>下载 PPT 外部解析 Skill</a>
       <div class="menu-sep" role="separator"></div>
@@ -233,9 +246,14 @@
 {/if}
 
 {#if dialog}
- <Modal title={dialog.kind==='rename-class'?'重命名课堂':dialog.kind==='rename-week'?'重命名本周':dialog.kind==='delete-class'?'删除这节课':'删除整周课程'} onclose={()=>dialog=null} busy={dialogBusy}>
+ <Modal title={dialog.kind==='rename-class'?'重命名课堂':dialog.kind==='rename-week'?'本周名称和课程':dialog.kind==='delete-class'?'删除这节课':'删除整周课程'} onclose={()=>dialog=null} busy={dialogBusy}>
   {#if dialog.kind==='rename-class'||dialog.kind==='rename-week'}
    <label class="field">名称<input type="text" bind:value={nameInput} maxlength="120"/></label>
+   {#if dialog.kind==='rename-week'}
+    <label class="field">所属课程<select bind:value={placeCourse}><option value="">未归类</option>{#each store.courses as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select></label>
+    <label class="field">第几周<select bind:value={placeWeek}><option value={0}>不写周次</option>{#each Array.from({length:MAX_WEEK},(_,i)=>i+1) as n}<option value={n} disabled={!!placeCourse&&takenWeeks.has(n)}>第 {n} 周{placeCourse&&takenWeeks.has(n)?'（这门课已有）':''}</option>{/each}</select></label>
+    {#if !store.courses.length}<p class="hint">还没有课程。可以在左栏底部"新建课程"。</p>{/if}
+   {/if}
   {:else}
    <p>将永久删除：</p><p><b>{dialog.text}</b></p><p>此操作不能撤销。</p>
   {/if}
@@ -256,6 +274,9 @@
  .overview{position:relative;max-width:1080px;margin:0 auto;padding:var(--space-5) var(--space-5) var(--space-6);}
  .head{display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-3);}
  h1{font-size:var(--text-xl);margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .title-block{display:flex;flex-direction:column;min-width:0;}
+ .crumb{font-size:var(--text-xs);color:var(--fg-muted);}
+ .hint{margin:0;color:var(--fg-muted);}
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
  section{margin-top:var(--space-5);}
  .section-head{display:flex;align-items:baseline;gap:var(--space-2);margin-bottom:var(--space-2);}
@@ -298,6 +319,8 @@
  .hint{margin:var(--space-2) 0 0;}
  .warn{color:var(--status-stopped-fg);font-size:var(--text-sm);}
  .field{display:flex;flex-direction:column;gap:var(--space-1);}
+ .field+.field{margin-top:var(--space-3);}
+ .field select{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
  .field input{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);}
  .overview.dragging .box{outline:2px dashed var(--accent);outline-offset:2px;}
  .drop-hint{position:fixed;left:50%;bottom:var(--space-6);transform:translateX(-50%);padding:var(--space-2) var(--space-4);border-radius:999px;background:var(--accent-strong);color:var(--white);font-size:var(--text-sm);pointer-events:none;}

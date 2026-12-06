@@ -28,18 +28,31 @@
 | GET | `/parse-render.*`、`/render-audit.js`、`/pptx-frame.*`、`/reading-reference.js`、`/reading-reference.css` | 独立页面：原页渲染、实时 PPTX 预览、引文原文对照 |
 | GET | `/next/…` | 新前端构建产物，来自 `public/next/`。`index.html` 不缓存，其余带哈希的资源长期缓存；CSP 不允许内联脚本。未构建时返回 `404 {error:"新界面尚未构建。"}`；越出目录的路径返回 `400` |
 
+## 0. 课程（把不同周的同一门课归在一起，2026-12-06）
+
+课程清单存在 `data/courses.json`（`{schema:1, courses:[{id, name, created}]}`，文件不存在时为空）。每一周用项目对象的 `courseId` 和 `week`（1–30）记录归属，旧数据没有这两个字段时显示在"未归类"。课程的增删改结束后推送 `{type:"list"}`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/courses` | `{courses:[{id, name, created}]}` |
+| POST | `/api/courses` | 新建课程。体：`{name}`（1–60 字符，不与其他课程同名，大小写不敏感）。返回 `201` 和课程 |
+| POST | `/api/courses/:id/rename` | 体：`{name}` |
+| GET | `/api/courses/:id/delete-plan` | `{id, name, weeks, deletable}`：删除前的影响 |
+| POST | `/api/courses/:id/delete` | 体：`{confirm:true}`。只删除没有周的课程，不删除任何一周的资料 |
+
 ## 1. 每周课程（项目）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/projects` | 课程列表 |
-| POST | `/api/projects` | 新建课程。体：`{name}`。返回 `201` 和新项目对象 |
+| POST | `/api/projects` | 新建一周。体：`{name, courseId?, week?}`（`courseId`、`week` 可选，2026-12-06）；给了 `week` 而 `name` 为空时名称为 `Week N`；同一课程周次不能重复。返回 `201` 和新项目对象 |
 | GET | `/api/projects/:id` | 完整项目对象（轮询进度也用它）。若有未完成的材料删除，会附带 `materialDeletionPending` |
 | POST | `/api/projects/:id/week-rename` | 体：`{name}` |
+| POST | `/api/projects/:id/week-place` | 改所属课程和周次。体：`{courseId, week}`，`null` 表示未归类 / 不写周次；同一课程周次不能重复。返回项目对象（2026-12-06） |
 | GET | `/api/projects/:id/week-delete-plan` | 删除前的影响摘要 |
 | POST | `/api/projects/:id/week-delete` | 体：`{confirm:true}`。永久删除整周 |
 
-项目对象的主要字段：`id, name, created, status, stage, files[], bbText, revision, materialRevision, materialInputs, sessions[], chat[], tasks{}, preparation, generation`。`materialInputs`（2026-11-24）：`{revision, sources:{<材料 id 或 BB_Info>:{name, role, hash}}}`，本周各材料被"课程上下文"读取部分的指纹，`revision` 等于计算时的 `materialRevision`；讲稿（session）、`analysis` 和 `weekly` 生成时记下当时的 `sources`（字段名同为 `materialInputs`），用来判断 Deep Dive 是否过时（规则见 `lib/workflow.mjs`）。讲稿只在本节字幕更换时过时。
+项目对象的主要字段：`id, name, courseId?, week?, created, status, stage, files[], bbText, revision, materialRevision, materialInputs, sessions[], chat[], tasks{}, preparation, generation`。`materialInputs`（2026-11-24）：`{revision, sources:{<材料 id 或 BB_Info>:{name, role, hash}}}`，本周各材料被"课程上下文"读取部分的指纹，`revision` 等于计算时的 `materialRevision`；讲稿（session）、`analysis` 和 `weekly` 生成时记下当时的 `sources`（字段名同为 `materialInputs`），用来判断 Deep Dive 是否过时（规则见 `lib/workflow.mjs`）。讲稿只在本节字幕更换时过时。
 
 课程列表也返回各周的项目对象。顶栏和后台任务面板直接读取其中的 `tasks` 和 `files[].aiTask`，以及材料名和课堂名。
 
