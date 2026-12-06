@@ -9,7 +9,7 @@ import os from 'node:os';
 import {setTimeout as sleep} from 'node:timers/promises';
 
 const sha=b=>createHash('sha256').update(b).digest('hex');
-const base={status:'idle',stage:'',bbText:'',revision:1,materialRevision:1,schemaVersion:2,sourceLayoutVersion:1,sessions:[],chat:[]};
+const base={status:'idle',stage:'',bbText:'',revision:1,materialRevision:1,schemaVersion:2,sourceLayoutVersion:1,outputStorageVersion:1,sessions:[],chat:[]};
 async function put(file,value){await mkdir(path.dirname(file),{recursive:true});await writeFile(file,typeof value==='string'||Buffer.isBuffer(value)?value:JSON.stringify(value));}
 
 // Week A: course "Psychoanalysis" week 3, one courseware deck with a checked glossary.
