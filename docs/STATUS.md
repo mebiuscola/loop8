@@ -3,7 +3,7 @@
 > 规则见 `AGENTS.md`。每个助手开始时读这里，结束或换手前更新"当前状态"和"下一步"，与改动一起提交。
 > 只写事实和待办，写清日期；过时的条目删掉或移到"已完成"。
 
-最后更新：2026-12-03（Claude Code）
+最后更新：2026-12-06（Claude Code，云端会话）
 
 ## 当前状态
 
@@ -14,10 +14,12 @@
 
 ## 未合并的分支
 
+- `claude/project-thread-7u3p0z`（2026-12-06）：课程归类（卡 007）。在云端会话里由 Claude 直接实现（没有经过 Codex，云端没有 Windows 和 Codex），已开 PR 等用户合并；合并前请用户在本机跑全部测试，并在自己的应用里试"按名称自动归类"。
 没有。Codex 在新工作流之前做的三个分支（`fix/reference-stale-copy`、`fix/background-reference-translation`、`fix/reference-original-text`）已于 2026-11-30 由 Claude 审查后并入 `main`，审查记录见 `docs/tasks/000-codex-early-branches.md`。
 
 ## 下一步
 
+- **用户 2026-12-06 定的顺序：** 课程归类（卡 007，见上）→ 课前问题研究（BB 题目提取、和 AI 商量修改或手动修改答案；可以完全重写，旧的 `skills/preparation_*.md` 可以删）→ 重新设计（先出几套效果图，不只是换配色，还要解决操作逻辑上的问题）。
 0. **多任务并行（2026-12-01 完成，卡 002–005 都已验收并入并推送；未发版）：** 用户还没在自己的应用里用真实模型试过：同时生成两节讲稿、排队后取消排队、暂停/继续/取消、材料"使用中"。Antigravity、ChatGPT 的真实同时请求上限未测（用用户账号测试前要先问）；要超过 2 必须先找到官方说明。
 1. 开发流程整理（2026-11-24，已并入 `main`，2026-11-25 已推送；版本号仍为 2.33.0，未单独发版）：`.gitattributes` 统一换行符为 LF；`scripts/test-server.mjs` 启动测试副本（不自动连 Antigravity、不自动启动 PowerPoint）；接受 `localhost`；ACP 登录测试按时间等待；`AGENTS.md` 写入隐私文件和注意事项。
 2. 导读"按旧图生成"误判修复（2026-11-24，已并入 `main`，2026-11-25 已推送；版本号仍为 2.33.0，未单独发版）：页面缓存分出 `imageKey`，Edge 更新或改绘制代码不再让 PowerPoint / PDF 绘制的课件导读被判为过时，生成导读时也不再丢弃已完成的页（见 `docs/ARCHITECTURE.md` 第 2 节）。讲稿只跟随本节字幕；Deep Dive 按材料内容指纹判断是否过时（`lib/material-inputs.mjs`，`docs/ARCHITECTURE.md` 第 7 节）。2.33.0 改过绘制代码，用户更新到含此修复的版本前，PDF 课件的导读可能显示"按旧图生成"。新增 `docs/ARCHITECTURE.md`（系统结构与关键机制）。
