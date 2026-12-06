@@ -86,3 +86,15 @@ export function paragraphAt(paragraphs:{startMs:number;endMs:number}[],ms:number
  for(let i=0;i<paragraphs.length;i++){if(paragraphs[i].startMs<=ms)index=i;else break;}
  return Math.max(0,index);
 }
+
+/** Where a note is, in words (same wording as the server's export, lib/notes.mjs noteWhere). */
+export function noteWhere(p:{files:{id:string;name:string}[];sessions:{id:string;type:string;title:string}[]},a:NoteAnchor){
+ const file='sourceId' in a?p.files.find(f=>f.id===a.sourceId):undefined;
+ const side='side' in a&&a.side?(a.side==='translation'?'译文':'原文'):'';
+ if(a.type==='week')return '本周';
+ if(a.type==='source')return file?.name||'已删除的材料';
+ if(a.type==='ppt')return [file?.name||'已删除的课件','第 '+(a.pageIndex+1)+' 页',side].filter(Boolean).join(' · ');
+ if(a.type==='reading')return [file?.name||'已删除的文献',a.pageIndex===null?'页码未提供':'PDF 第 '+(a.pageIndex+1)+' 页',side].filter(Boolean).join(' · ');
+ const s=p.sessions.find(s=>s.id===a.sessionId);
+ return [s?s.type+' · '+s.title:'已删除的课堂',clock(a.atMs),side].filter(Boolean).join(' · ');
+}

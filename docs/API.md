@@ -104,7 +104,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 ## 4. 生成任务
 
-`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, pageIndex?, fresh?}`
+`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, pageIndex?, fresh?, useNotes?}`（`useNotes` 见第 6b 节）
 
 生成、PDF 解析和单独启动的 AI 解析都在后台运行。两个任务用到相同资源且至少一项要写入时，后到的任务返回 202 并排队。排队记录包含 `status:"queued"`、`stage`、`queued`、`request`、`resources`。依赖任务结束后会自动尝试启动，服务重启会恢复队列。已排队、运行或暂停的任务键再次提交时返回 400。
 
@@ -177,12 +177,37 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 ## 6. Ask 问答
 
-`POST /api/projects/:id/ask`，体：`{question, scope, focus}`
+`POST /api/projects/:id/ask`，体：`{question, scope, focus, useNotes?}`（`useNotes` 见第 6b 节）
 
 - `question`：1–10000 字符。
 - `scope`：默认 `week`；可指向某节课、某份课件或参考文献。`focus` 可指定页码等，由后端 `validFocus` 校验。
 - 同一 `[scope, focus]` 不能同时问两次。
 - 普通 API 模型直接返回结果；ChatGPT 订阅返回 `202 {chatgptJobId}`，ACP 返回对应 job。
+
+## 6b. 我的笔记（2026-12-06，任务卡 010）
+
+用户自己的划线和批注，每周一个文件 `Notes/notes.json`（`{schema:1, notes:[…]}`），不在 `project.json` 里；没有这个文件的旧周等于没有笔记。笔记只由用户写，模型只读不写。
+
+笔记：`{id, kind:"highlight"|"note", text, color:"yellow"|"green"|"blue"|"pink", anchor, created, updated}`。`text` 为空就是划线（`kind:"highlight"`），有文字就是批注。`anchor` 记住笔记在哪：
+
+- 课件：`{type:"ppt", sourceId, sourceHash?, pageIndex, paragraph, side:"original"|"translation", quote?, prefix?, suffix?}`（`paragraph` 是阅读数据里本页 `paragraphs` 的序号）
+- 参考文献：`{type:"reading", sourceId, sourceHash?, key, pageIndex, side, quote?, prefix?, suffix?}`（`key` 是 `reference-reader` 段落的 `key`）
+- 讲稿：`{type:"session", sessionId, srtId?, atMs, side?, quote?, prefix?, suffix?}`（`atMs` 是字幕时间，重新生成讲稿后不变）
+- 整份材料 `{type:"source", sourceId}`；本周 `{type:"week"}`
+
+`quote` 是划下的原话（≤2000 字），`prefix`、`suffix` 是前后各至多 60 字，用来在原文变化后重新找到位置：阅读页先在原段落找，找不到就在同一材料的其他段落找（"已移到别处"），还找不到就显示"原文已变化"，笔记和原话保留。讲稿笔记找不到原话时留在它的时间点。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/projects/:id/notes` | `{notes:[…]}`，按材料、页、时间排序 |
+| POST | `/api/projects/:id/notes` | 体：`{anchor, text?, color?}`。划线必须有 `quote`，批注必须有 `text`（≤5000 字）。返回 `201` 和笔记 |
+| POST | `/api/projects/:id/notes/:noteId` | 体：`{text?, color?}`，只改给出的字段 |
+| POST | `/api/projects/:id/notes/:noteId/delete` | 体：`{confirm:true}`（界面先确认） |
+| GET | `/api/projects/:id/notes-export` | Markdown 下载：按位置分组，每条带位置、原话和笔记 |
+
+删除计划：`week-delete-plan` 返回 `notes`（整周删除时一并删除的笔记数）；`material-delete-plan`、`session-delete-plan` 返回 `notes`（这份材料或这节课上的笔记数，删除后笔记保留，显示"原处已删除"）。
+
+提问和 Deep Dive：`ask` 体可带 `useNotes:false`（默认带上）；`process` 的 `analysis`、`week` 可带 `useNotes:false`（默认带上，保存在任务的 `request` 里）。带上时，模型输入多一个 `userNotes` 字段（`[{where, marked?, note? | kind:"highlight only"}]`）和 `userNotesRule`，与原文段落、课堂证据分开；按范围挑选：整周提问用全部，"本周教学材料"用材料和本周笔记，某节课只用这节课的，某份材料或某页只用那份或那页的；本节 Deep Dive 用本节课、材料和本周的笔记（不含别的课），整周 Deep Dive 用全部。Deep Dive 的 `analysis` 记下 `notesUsed`（实际交给模型的条数）。笔记变化不会让 Deep Dive 显示"过时"。
 
 ## 7. 后台任务（jobs）
 

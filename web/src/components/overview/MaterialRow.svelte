@@ -75,7 +75,7 @@
 
  // ---- dialogs ----
  let dialog=$state<''|'fresh'|'delete'|'partial'>('');
- let plan=$state<{name:string;sharedOriginal?:boolean}|null>(null);
+ let plan=$state<{name:string;sharedOriginal?:boolean;notes?:number}|null>(null);
  async function openDelete(){
   menuOpen=false;error='';
   try{plan=await api.materialDeletePlan(project.id,file.id);dialog='delete';}catch(e){error=fail(e);}
@@ -220,6 +220,7 @@
  <Modal title="删除材料" onclose={()=>dialog=''} busy={working}>
   <p><b>{plan.name}</b></p>
   <p>将清理这份材料的解析、缓存、翻译和解读。{plan.sharedOriginal?'原件仍被其他材料引用，会保留原件。':'本地原件也会一并删除。'}此操作不能撤销。</p>
+  {#if plan.notes}<p>这份材料上的 {plan.notes} 条我的笔记会保留在"我的笔记"里，标为找不到原处。</p>{/if}
   {#if deleteLock}<p>{deleteLock}</p>{/if}
   {#snippet actions()}<button class="btn danger" disabled={working||!!deleteLock} onclick={confirmDelete}>{working?'正在删除…':'永久删除材料'}</button>{/snippet}
  </Modal>

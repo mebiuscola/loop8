@@ -4,6 +4,11 @@
  import {onMount,untrack} from 'svelte';
  import {api,ApiError,type Project,type Transcript} from '../../lib/api';
  import {chapterStarts,clock,speakerLabel} from '../../lib/classroom';
+ import NoteText from '../notes/NoteText.svelte';
+ import NoteCards from '../notes/NoteCards.svelte';
+ import AddNote from '../notes/AddNote.svelte';
+ import {placeNotes,marksFor,paragraphAt,type NoteAnchor,type NoteSide} from '../../lib/notes';
+ import {notes} from '../../lib/notes.svelte';
 
  type Ready=Extract<Transcript,{available:true}>;
  let {projectId,sessionId,data,jump,onparagraph,onproject,onupload}:{
@@ -21,6 +26,18 @@
  const audio=$derived(data.audio);
  const playable=$derived(!!audio?.matched);
  const offset=$derived((audio?.offsetMs||0)/1000);
+
+ // 我的笔记 of this class. Each belongs to a moment (subtitle time), so it stays with the paragraph
+ // of that moment even when the transcript is made again; marked words are found in it if still there.
+ const mine=$derived(placeNotes(
+  notes.forSession(sessionId),
+  paragraphs.flatMap(p=>[{para:p.id,side:'original' as const,text:p.english},{para:p.id,side:'translation' as const,text:p.chinese}]),
+  n=>n.anchor.type==='session'&&paragraphs.length?paragraphs[paragraphAt(paragraphs,n.anchor.atMs)].id:null,
+  {keepAtHome:true}));
+ const anchor=(atMs:number,side?:NoteSide):NoteAnchor=>({type:'session',sessionId,srtId:data.srtId,atMs,...(side?{side}:{})});
+ const anchorText=(atMs:number,side:NoteSide)=>JSON.stringify(anchor(atMs,side));
+ /** A note at the moment the recording is at now (subtitle time). */
+ function noteNow(){if(!player)return;notes.editing={anchor:anchor(Math.max(0,Math.round((player.currentTime-offset)*1000)))};}
 
  let scroller:HTMLElement;
  let player=$state<HTMLAudioElement>();
@@ -112,6 +129,12 @@
   player.currentTime=t;follow=true;
   try{await player.play();}catch{message='无法播放这份录音。请检查格式，或点击播放器的播放按钮。';}
  }
+ /** Plays from a moment given in subtitle time (a note's time). */
+ async function seekMs(ms:number){
+  if(!player||!playable)return;
+  stopAt=null;pending=null;player.currentTime=Math.max(0,ms/1000+offset);follow=true;
+  try{await player.play();}catch{/* paused is fine: the position is set */}
+ }
  const nudge=(s:number)=>{if(!player)return;stopAt=null;pending=null;player.currentTime=Math.max(0,Math.min(Number.isFinite(player.duration)?player.duration:Infinity,player.currentTime+s));};
  function backToCurrent(){follow=true;if(active>=0)scrollTo(active,true);}
  $effect(()=>{if(player)player.playbackRate=rate;});
@@ -141,8 +164,10 @@
       {#if !prev||prev.speaker!==p.speaker||chapters.has(i)}<span class="speaker {p.speaker==='Lecturer'?'lecturer':p.speaker==='Student'?'student':'unclear'}">{speakerLabel[p.speaker]}</span>{/if}
       {#if issues.has(i)}<span class="check" title={issues.get(i)!.join('；')}>待核对</span>{/if}
      </div>
-     <p class="en">{p.english}</p>
-     <p class="zh">{p.chinese}</p>
+     <p class="en" lang="en" data-note-anchor={anchorText(p.startMs,'original')}><NoteText text={p.english} marks={marksFor(mine.placed,p.id,'original')}/></p>
+     <p class="zh" lang="zh-CN" data-note-anchor={anchorText(p.startMs,'translation')}><NoteText text={p.chinese} marks={marksFor(mine.placed,p.id,'translation')}/></p>
+     <NoteCards items={mine.placed.filter(x=>x.para===p.id)} onplay={playable?seekMs:undefined}/>
+     <AddNote anchor={anchor(p.startMs)}/>
      <details class="source">
       <summary>来源</summary>
       <p>字幕 {clock(p.startMs)} → {clock(p.endMs)} · 第 {p.cueIds[0]}–{p.cueIds.at(-1)} 条 · {p.speaker}</p>
@@ -184,6 +209,7 @@
     <select bind:value={rate} aria-label="播放速度">{#each [0.75,1,1.25,1.5,2] as r (r)}<option value={r}>{r}×</option>{/each}</select>
     <label class="follow"><input type="checkbox" bind:checked={follow}/>跟随讲稿</label>
     <button class="btn btn-quiet" type="button" onclick={backToCurrent} disabled={active<0}>回到当前段</button>
+    <button class="btn note-now" type="button" onclick={noteNow} title="在录音当前的时间点写一条我的笔记">此刻记一笔</button>
     <details class="calibrate" bind:open={calibrate}>
      <summary>时间校准</summary>
      <div class="pop">
@@ -208,7 +234,8 @@
  .k.speech{color:var(--kind-speech);background:var(--status-running-bg);}
  .k.translation{color:var(--kind-translation);background:var(--accent-soft);}
  h2{font-size:var(--text-lg);margin:var(--space-5) 0 var(--space-3);padding-top:var(--space-2);border-top:1px solid var(--line);}
- .para{padding:var(--space-2) var(--space-3);margin:0 0 var(--space-2);border-radius:var(--radius-sm);scroll-margin-top:var(--space-4);}
+ .para{position:relative;padding:var(--space-2) var(--space-3);margin:0 0 var(--space-2);border-radius:var(--radius-sm);scroll-margin-top:var(--space-4);}
+ .note-now{color:var(--kind-mine);border-color:var(--note-card-line);background:var(--note-card-bg);}
  .para.playing{background:var(--status-running-bg);}
  .para.flash{box-shadow:inset 3px 0 0 var(--accent);background:var(--accent-soft);transition:background .6s;}
  .meta{display:flex;align-items:center;gap:var(--space-2);margin-bottom:var(--space-1);}

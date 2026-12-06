@@ -11,6 +11,7 @@
  import {router,courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
  import {askContext} from '../../lib/ask-context.svelte';
+ import {notes} from '../../lib/notes.svelte';
  import {scriptStale} from '../../lib/classroom';
  import {sessionAnalysis,sessionDiveStatus,weekDiveStatus,weeklyAnalysis,shortDate} from '../../lib/deepdive';
  import {isActive,taskStage,taskWord} from '../../lib/task-controls';
@@ -76,12 +77,22 @@
   const what=session?'本节 Deep Dive':'整周 Deep Dive';
   return (result.available?'更新':'生成')+what;
  });
+ // 我的笔记: given to the model unless turned off here (remembered); what the result used is shown.
+ const NOTES_KEY='classroom.next.diveUseNotes';
+ let useNotes=$state((()=>{try{return localStorage.getItem(NOTES_KEY)!=='0';}catch{return true;}})());
+ $effect(()=>{try{localStorage.setItem(NOTES_KEY,useNotes?'1':'0');}catch{/* private mode */}});
+ const scopeNotes=$derived(notes.list.filter(n=>!session||n.anchor.type!=='session'||n.anchor.sessionId===session.id));
+ const meta=$derived(session?session.analysis:project.weekly?.analysis);
+ const notesUsed=$derived(meta?.notesUsed??0);
+ const generatedAt=$derived(session?session.analysis?.generated||session.generated:project.weekly?.generated);
+ // Notes are never a reason to call a Deep Dive outdated; this only says they changed since.
+ const notesChanged=$derived(result.available&&notes.loaded&&!!generatedAt&&(scopeNotes.some(n=>n.updated>generatedAt!)||scopeNotes.length<notesUsed));
  let starting=$state(false),actionError=$state('');
  async function generate(){
   starting=true;actionError='';menuOpen=false;
   try{
-   if(session)await api.process(project.id,'analysis',session.id);
-   else await api.processWeek(project.id,sessions.filter(s=>choice.has(s.id)).map(s=>s.id));
+   if(session)await api.processAnalysis(project.id,session.id,useNotes);
+   else await api.processWeek(project.id,sessions.filter(s=>choice.has(s.id)).map(s=>s.id),useNotes);
    await store.refresh();
   }catch(e){actionError=e instanceof ApiError?e.message:String(e);}
   finally{starting=false;}
@@ -127,6 +138,7 @@
     <StatusBadge kind={status.kind} text={status.text+(generated&&result.available?' · '+generated:'')}/>
    </div>
    <div class="end">
+    {#if !active&&canGenerate&&(action||result.available)}<label class="use-notes" title="把我的笔记作为单独的一栏交给 AI；用到时标（我的笔记），不当作课堂或文献证据"><input type="checkbox" bind:checked={useNotes}/>参考我的笔记{#if scopeNotes.length}（{scopeNotes.length} 条）{/if}</label>{/if}
     {#if task&&active}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
     {:else if action}<button class="btn btn-primary" onclick={generate} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
     <div class="menu" bind:this={menuWrap}>
@@ -159,11 +171,12 @@
    </div>
   {/if}
 
-  {#if actionError||active&&taskStage(task)||citationIssues||session&&result.available&&scriptStale(project,session)}
+  {#if actionError||active&&taskStage(task)||citationIssues||session&&result.available&&scriptStale(project,session)||result.available&&(notesUsed||notesChanged)}
    <div class="notes">
     {#if actionError}<ErrorNote text={actionError}/>{/if}
     {#if active&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
     {#if session&&result.available&&scriptStale(project,session)}<span class="note">这节课的讲稿需要先更新，之后才能更新本节 Deep Dive。<a href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂更新讲稿</a></span>{/if}
+    {#if result.available&&(notesUsed||notesChanged)}<span class="note mine">{notesUsed?'生成时参考了 '+notesUsed+' 条我的笔记。':'生成时没有参考我的笔记。'}{notesChanged?' 之后笔记有变化，需要时可重新生成。':''}</span>{/if}
     {#if citationIssues&&result.available}<span class="note">有 {citationIssues} 处引用未能在提供的原文中核对，文中标为"来源待核对"。</span>{/if}
    </div>
   {/if}
@@ -209,6 +222,8 @@
 
 <style>
  .fit{height:100%;min-height:0;container-type:inline-size;}
+ .use-notes{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--kind-mine);white-space:nowrap;}
+ .note.mine{color:var(--kind-mine);}
  .dive{display:grid;grid-template-columns:240px minmax(0,1fr);height:100%;min-height:0;}
  .list{display:flex;flex-direction:column;gap:2px;padding:var(--space-3) var(--space-2);border-right:1px solid var(--line);background:var(--bg-surface);overflow:auto;}
  .list a{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);color:var(--fg-muted);text-decoration:none;font-size:var(--text-sm);}

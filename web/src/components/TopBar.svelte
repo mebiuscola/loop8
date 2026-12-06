@@ -5,7 +5,7 @@
  import {router,workspaces} from '../lib/router.svelte';
  import {isActive} from '../lib/task-controls';
 
- let {askOpen=$bindable(false),askAvailable=false}:{askOpen?:boolean;askAvailable?:boolean}=$props();
+ let {askOpen=$bindable(false),notesOpen=$bindable(false),askAvailable=false}:{askOpen?:boolean;notesOpen?:boolean;askAvailable?:boolean}=$props();
  let tasksOpen=$state(false);
  let wrap:HTMLElement;
 
@@ -45,7 +45,9 @@
    {#if tasksOpen}<TaskPanel onclose={()=>tasksOpen=false}/>{/if}
   </div>
   {#if askAvailable}
-   <button class="btn" class:btn-primary={askOpen} onclick={()=>askOpen=!askOpen} aria-pressed={askOpen} title="提问"><Icon name="ask" size={16}/><span class="ask-label">提问</span></button>
+   <!-- My notes and Ask share the side area: opening one closes the other. -->
+   <button class="btn" class:btn-primary={notesOpen&&!askOpen} onclick={()=>{notesOpen=!(notesOpen&&!askOpen);if(notesOpen)askOpen=false;}} aria-pressed={notesOpen&&!askOpen} title="我的笔记"><Icon name="note" size={16}/><span class="ask-label">我的笔记</span></button>
+   <button class="btn" class:btn-primary={askOpen} onclick={()=>{askOpen=!askOpen;if(askOpen)notesOpen=false;}} aria-pressed={askOpen} title="提问"><Icon name="ask" size={16}/><span class="ask-label">提问</span></button>
   {/if}
  </div>
 </header>
@@ -59,6 +61,8 @@
  /* Narrow windows: the task button keeps its icon and count only. */
  .count{display:none;}
  @media (max-width:1100px){.long{display:none;}.count{display:inline;}}
+ /* With 我的笔记 next to 提问, both keep only their icons on a narrow window. */
+ @media (max-width:800px){.ask-label{display:none;}}
  .tabs a:hover{color:var(--fg);}
  .tabs a.active{color:var(--accent-strong);border-bottom-color:var(--accent);font-weight:var(--weight-medium);}
  .actions{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
@@ -72,5 +76,7 @@
   .tabs{gap:0;}
   .tabs a{padding:0 var(--space-2);}
   .ask-label{display:none;}
+  .actions{gap:var(--space-1);}
+  .actions .btn{padding:0 var(--space-2);}
  }
 </style>

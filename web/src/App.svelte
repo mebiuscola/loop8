@@ -3,6 +3,10 @@
  import Sidebar from './components/Sidebar.svelte';
  import TopBar from './components/TopBar.svelte';
  import AskPanel from './components/AskPanel.svelte';
+ import NotesPanel from './components/notes/NotesPanel.svelte';
+ import NoteEditor from './components/notes/NoteEditor.svelte';
+ import SelectionToolbar from './components/notes/SelectionToolbar.svelte';
+ import {notes} from './lib/notes.svelte';
  import ReadWorkspace from './components/read/ReadWorkspace.svelte';
  import ClassWorkspace from './components/class/ClassWorkspace.svelte';
  import DeepDiveWorkspace from './components/deepdive/DeepDiveWorkspace.svelte';
@@ -22,7 +26,10 @@
  // and it comes back when the window is wide again.
  let narrowWindow=false;
  $effect(()=>{const collapsed=sidebarCollapsed;if(!narrowWindow)write(SIDEBAR_KEY,collapsed);});
+ // 我的笔记 opens in the same side area as Ask; one of the two at a time.
+ let notesOpen=$state(read('classroom.next.notesOpen',false));
  $effect(()=>write('classroom.next.askOpen',askOpen));
+ $effect(()=>write('classroom.next.notesOpen',notesOpen));
  onMount(()=>{
   const narrow=matchMedia('(max-width: 760px)');
   const fit=()=>{narrowWindow=narrow.matches;sidebarCollapsed=narrow.matches||read(SIDEBAR_KEY,false);};
@@ -32,6 +39,7 @@
 
  const route=$derived(router.route);
  $effect(()=>{store.open(route.page==='course'?route.courseId:null);});
+ $effect(()=>{notes.open(route.page==='course'?route.courseId:null);});
  store.start();
 
  // Opening the app without a location returns to the last course.
@@ -42,13 +50,14 @@
  });
 
  const showAsk=$derived(route.page==='course'&&askOpen&&!!store.current);
+ const showNotes=$derived(route.page==='course'&&notesOpen&&!askOpen&&!!store.current);
 </script>
 
-<div class="frame" class:sidebar-collapsed={sidebarCollapsed} class:with-ask={showAsk}>
+<div class="frame" class:sidebar-collapsed={sidebarCollapsed} class:with-ask={showAsk||showNotes}>
  <div class="sidebar-slot"><Sidebar bind:collapsed={sidebarCollapsed}/></div>
 
  <div class="main">
-  <TopBar bind:askOpen askAvailable={route.page==='course'&&!!store.current}/>
+  <TopBar bind:askOpen bind:notesOpen askAvailable={route.page==='course'&&!!store.current}/>
   {#if store.connectionError}
    <p class="banner" role="alert">{store.connectionError}</p>
   {/if}
@@ -80,6 +89,12 @@
 
  {#if showAsk&&store.current}
   <div class="ask-slot"><AskPanel project={store.current} onclose={()=>askOpen=false}/></div>
+ {:else if showNotes&&store.current}
+  <div class="ask-slot"><NotesPanel project={store.current} onclose={()=>notesOpen=false}/></div>
+ {/if}
+ {#if route.page==='course'&&store.current&&store.current.id===route.courseId}
+  <SelectionToolbar/>
+  <NoteEditor project={store.current}/>
  {/if}
 </div>
 

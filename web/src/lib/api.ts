@@ -1,6 +1,8 @@
 // The only module that talks to the backend. Every call here is listed in docs/API.md.
 import type {Course} from './courses';
 export type {Course};
+import type {Note,NoteAnchor,NoteColor} from './notes';
+export type {Note,NoteAnchor,NoteColor};
 
 /** Background task state reported by the project (docs/API.md). */
 export type TaskStatus='queued'|'running'|'complete'|'partial'|'error'|'paused'|'cancelled'|'interrupted'|string;
@@ -25,9 +27,9 @@ export interface SourceFile{id:string;name:string;sessionId?:string;role:'bb'|'p
 export type Role='bb'|'ppt'|'reading';
 /** What a page redo does again: the whole page, or only its translation or explanation. */
 export type RedoPart='all'|'translation'|'explanation';
-export interface MaterialDeletePlan{name:string;sharedOriginal?:boolean;}
-export interface SessionDeletePlan{title:string;subtitles:number;recordings:number;versions?:number;}
-export interface WeekDeletePlan{name:string;sessions:number;materials:number;subtitles:number;recordings:number;}
+export interface MaterialDeletePlan{name:string;sharedOriginal?:boolean;notes?:number;}
+export interface SessionDeletePlan{title:string;subtitles:number;recordings:number;versions?:number;notes?:number;}
+export interface WeekDeletePlan{name:string;sessions:number;materials:number;subtitles:number;recordings:number;notes?:number;}
 export interface PartialResults{source:string;role:string;requiresComplete:boolean;total:number;completed:number;missing:number[];
  review?:DeckReview|null;reviewDiagnostics?:unknown[];
  pages:{page:number;status?:string;inspection?:{status?:string;fullPageViewed?:boolean};originalText?:{text:string}[];blocks?:{kind:string;text:string}[];learning?:{paragraphs?:{chinese:string}[];closeReading?:string};visualObservations?:{description:string;uncertainties?:string[]}[];analysis?:string[];uncertainties?:string[]}[];
@@ -36,7 +38,7 @@ export interface PartialResults{source:string;role:string;requiresComplete:boole
 export interface SessionAudio{fileId:string;srtId:string|null;srtHash:string|null;offsetMs:number;}
 /** Fingerprints of what the course context read from each material (lib/material-inputs.mjs). */
 export type MaterialInputs=Record<string,{name:string;role:string;hash:string}>;
-export interface AnalysisMeta{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;scriptGeneration?:string;outputRevision?:number;centralQuestion?:string;citationIssues?:unknown[];}
+export interface AnalysisMeta{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;scriptGeneration?:string;outputRevision?:number;centralQuestion?:string;citationIssues?:unknown[];/** 我的笔记 given to the model for this Deep Dive. */notesUsed?:number;}
 export interface Session{id:string;type:'Lecture'|'Seminar'|'Other'|string;title:string;date?:string;revision:number;srtId?:string;generation?:string;generated?:string;materialRevision?:number;materialInputs?:MaterialInputs;outputRevision?:number;analysis?:AnalysisMeta;artifactStatus?:{script?:string;deepDive?:string};analysisError?:string;audio?:SessionAudio;}
 export interface TranscriptParagraph{id:string;chapter:string;speaker:'Lecturer'|'Student'|'Unclear speaker';startMs:number;endMs:number;cueIds:number[];english:string;chinese:string;corrections:string[];}
 export interface TranscriptAudio extends SessionAudio{name:string;url:string;matched:boolean;}
@@ -122,7 +124,9 @@ export const api={
  queueCancel:(id:string,key:string)=>post<Project>(project(id)+'/queue-cancel',{key}),
  taskPause:(id:string,key:string)=>post<Project>(project(id)+'/task-pause',{key}),
  taskResume:(id:string,key:string)=>post<Project>(project(id)+'/task-resume',{key}),
- processWeek:(id:string,sessionIds:string[])=>post<unknown>(project(id)+'/process',{mode:'week',sessionIds}),
+ processWeek:(id:string,sessionIds:string[],useNotes=true)=>post<unknown>(project(id)+'/process',{mode:'week',sessionIds,...(useNotes?{}:{useNotes:false})}),
+ /** One class's Deep Dive; useNotes:false leaves 我的笔记 out this time. */
+ processAnalysis:(id:string,sessionId:string,useNotes=true)=>post<Project>(project(id)+'/process',{mode:'analysis',sessionId,...(useNotes?{}:{useNotes:false})}),
  /** A generated Markdown document (Deep Dive, transcript) as text. */
  outputText:async(id:string,name:string,scope:string)=>{
   let response:Response;
@@ -187,7 +191,13 @@ export const api={
  sessionRename:(id:string,sessionId:string,title:string)=>post<Project>(project(id)+'/session-rename',{sessionId,title}),
  sessionDeletePlan:(id:string,sessionId:string)=>request<SessionDeletePlan>(project(id)+'/session-delete-plan?session='+encodeURIComponent(sessionId)),
  sessionDelete:(id:string,sessionId:string)=>post<Project>(project(id)+'/session-delete',{sessionId,confirm:true}),
- ask:(id:string,question:string,scope:string,focus:unknown=null)=>post<AskResult>(project(id)+'/ask',{question,scope,focus}),
+ ask:(id:string,question:string,scope:string,focus:unknown=null,useNotes=true)=>post<AskResult>(project(id)+'/ask',{question,scope,focus,...(useNotes?{}:{useNotes:false})}),
+ /** 我的笔记 (docs/API.md 6b): the user's own highlights and notes of one week. */
+ notes:(id:string)=>request<{notes:Note[]}>(project(id)+'/notes').then(r=>r.notes),
+ createNote:(id:string,anchor:NoteAnchor,text='',color:NoteColor='yellow')=>post<Note>(project(id)+'/notes',{anchor,text,color}),
+ editNote:(id:string,noteId:string,change:{text?:string;color?:NoteColor})=>post<Note>(project(id)+'/notes/'+encodeURIComponent(noteId),change),
+ deleteNote:(id:string,noteId:string)=>post<{deleted:string}>(project(id)+'/notes/'+encodeURIComponent(noteId)+'/delete',{confirm:true}),
+ notesExportUrl:(id:string)=>project(id)+'/notes-export',
  job:(kind:JobKind,jobId:string)=>request<InteractiveJobView>('/api/'+kind+'/jobs/'+encodeURIComponent(jobId)),
  cancelJob:(kind:JobKind,jobId:string)=>post<unknown>('/api/'+kind+'/jobs/'+encodeURIComponent(jobId)+'/cancel',{}),
  answerPermission:(kind:JobKind,jobId:string,permissionId:string,optionId:string|null)=>post<unknown>('/api/'+kind+'/jobs/'+encodeURIComponent(jobId)+'/permission',{permissionId,optionId}),
