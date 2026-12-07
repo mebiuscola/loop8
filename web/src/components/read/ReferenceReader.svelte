@@ -4,6 +4,7 @@
  import {api,type ReferenceReader,type ReferenceParagraph} from '../../lib/api';
  import {openPdf,drawPage,type PdfDoc} from '../../lib/pdf';
  import NoteText from '../notes/NoteText.svelte';
+ import {concepts} from '../../lib/concepts.svelte';
  import NoteCards from '../notes/NoteCards.svelte';
  import LostNotes from '../notes/LostNotes.svelte';
  import AddNote from '../notes/AddNote.svelte';
@@ -156,7 +157,7 @@
       {#if g.carriedFrom!==undefined}<p class="carry">本页开头的文字接在第 {g.carriedFrom+1} 页的段落里。</p>{/if}
       {#each g.paragraphs as para (para.key)}
        <div class="para {para.kind}">
-        <p class="en" lang="en" data-note-anchor={anchorText(para,'original')}><NoteText text={para.english} marks={marksFor(mine.placed,para.key,'original')}/></p>
+        <p class="en" lang="en" data-note-anchor={anchorText(para,'original')}><NoteText text={para.english} marks={marksFor(mine.placed,para.key,'original')} terms={concepts.terms(para.english)}/></p>
         {#if para.chinese}<p class="zh" lang="zh-CN" data-note-anchor={anchorText(para,'translation')}><NoteText text={para.chinese} marks={marksFor(mine.placed,para.key,'translation')}/></p>
         {:else if para.status==='blocked'}<p class="blocked">模型过滤 · 待补译</p>
         {:else if para.earlierChinese}<p class="zh earlier" lang="zh-CN">{para.earlierChinese}</p><p class="missing">分段时的旧译文 · 待整段重新翻译</p>
@@ -178,7 +179,7 @@
   <section>
    <header class="pagehead">页码未提供</header>
    {#each groups.loose as para (para.key)}
-    <div class="para"><p class="en" lang="en" data-note-anchor={anchorText(para,'original')}><NoteText text={para.english} marks={marksFor(mine.placed,para.key,'original')}/></p>{#if para.chinese}<p class="zh" lang="zh-CN" data-note-anchor={anchorText(para,'translation')}><NoteText text={para.chinese} marks={marksFor(mine.placed,para.key,'translation')}/></p>{:else}<p class="missing">尚未翻译</p>{/if}<NoteCards items={mine.placed.filter(x=>x.para===para.key)}/><AddNote anchor={anchor(para)}/></div>
+    <div class="para"><p class="en" lang="en" data-note-anchor={anchorText(para,'original')}><NoteText text={para.english} marks={marksFor(mine.placed,para.key,'original')} terms={concepts.terms(para.english)}/></p>{#if para.chinese}<p class="zh" lang="zh-CN" data-note-anchor={anchorText(para,'translation')}><NoteText text={para.chinese} marks={marksFor(mine.placed,para.key,'translation')}/></p>{:else}<p class="missing">尚未翻译</p>{/if}<NoteCards items={mine.placed.filter(x=>x.para===para.key)}/><AddNote anchor={anchor(para)}/></div>
    {/each}
   </section>
  {/if}

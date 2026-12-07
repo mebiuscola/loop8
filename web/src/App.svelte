@@ -13,6 +13,10 @@
  import OverviewWorkspace from './components/overview/OverviewWorkspace.svelte';
  import PrepWorkspace from './components/prep/PrepWorkspace.svelte';
  import SettingsPage from './components/settings/SettingsPage.svelte';
+ import ConceptsPage from './components/concepts/ConceptsPage.svelte';
+ import ConceptEntry from './components/concepts/ConceptEntry.svelte';
+ import ConceptDialogs from './components/concepts/ConceptDialogs.svelte';
+ import {concepts} from './lib/concepts.svelte';
  import {store} from './lib/store.svelte';
  import {router,courseHref} from './lib/router.svelte';
 
@@ -42,6 +46,8 @@
  $effect(()=>{store.open(route.page==='course'?route.courseId:null);});
  $effect(()=>{notes.open(route.page==='course'?route.courseId:null);});
  store.start();
+ // The reader underlines entries of the concept index: read the list once a week is open.
+ $effect(()=>{if(route.page==='course')void concepts.load();});
 
  // Opening the app without a location returns to the last course.
  $effect(()=>{
@@ -65,6 +71,8 @@
   <main class="content" class:flush={route.page==='settings'||route.page==='course'&&(route.workspace==='read'||route.workspace==='class'||route.workspace==='deepdive'||route.workspace==='prep')}>
    {#if route.page==='settings'}
     <SettingsPage/>
+   {:else if route.page==='concepts'}
+    {#if route.entryId}{#key route.entryId}<ConceptEntry entryId={route.entryId}/>{/key}{:else}<ConceptsPage/>{/if}
    {:else if route.page==='course'}
     {#if store.currentError}
      <section class="message"><h1>无法打开课程</h1><p>{store.currentError}</p></section>
@@ -99,6 +107,7 @@
   <SelectionToolbar/>
   <NoteEditor project={store.current}/>
  {/if}
+ <ConceptDialogs/>
 </div>
 
 <style>

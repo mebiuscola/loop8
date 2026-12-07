@@ -10,7 +10,7 @@
  let wrap:HTMLElement;
 
  const route=$derived(router.route);
- const title=$derived(route.page==='course'?(store.current?.name||store.projects.find(p=>p.id===route.courseId)?.name||''):route.page==='settings'?'设置':'');
+ const title=$derived(route.page==='course'?(store.current?.name||store.projects.find(p=>p.id===route.courseId)?.name||''):route.page==='settings'?'设置':route.page==='concepts'?'概念索引':'');
  const running=$derived(store.tasks.filter(t=>t.task.status==='running').length);
  const queued=$derived(store.tasks.filter(t=>t.task.status==='queued').length);
  const paused=$derived(store.tasks.filter(t=>t.task.status==='paused').length);

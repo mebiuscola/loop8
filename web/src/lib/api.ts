@@ -3,6 +3,7 @@ import type {Course} from './courses';
 export type {Course};
 import type {Note,NoteAnchor,NoteColor} from './notes';
 export type {Note,NoteAnchor,NoteColor};
+import type {ConceptListItem,ConceptRelation,SkippedWeek,EntryDetail,DeletePlan,EntryType,RelationKind,ConceptAnchor} from './concepts';
 
 /** Background task state reported by the project (docs/API.md). */
 export type TaskStatus='queued'|'running'|'complete'|'partial'|'error'|'paused'|'cancelled'|'interrupted'|string;
@@ -114,6 +115,7 @@ async function request<T>(path:string,init?:RequestInit):Promise<T>{
 }
 const post=<T>(path:string,body:unknown)=>request<T>(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 const project=(id:string)=>'/api/projects/'+encodeURIComponent(id);
+const concept=(id:string)=>'/api/concepts/'+encodeURIComponent(id);
 
 export const api={
  /** Server push of course changes (GET /api/events). */
@@ -220,6 +222,21 @@ export const api={
  editNote:(id:string,noteId:string,change:{text?:string;color?:NoteColor})=>post<Note>(project(id)+'/notes/'+encodeURIComponent(noteId),change),
  deleteNote:(id:string,noteId:string)=>post<{deleted:string}>(project(id)+'/notes/'+encodeURIComponent(noteId)+'/delete',{confirm:true}),
  notesExportUrl:(id:string)=>project(id)+'/notes-export',
+
+ // Concept index across weeks and courses (docs/API.md 0b).
+ concepts:()=>request<{entries:ConceptListItem[];relations:ConceptRelation[];skippedWeeks:SkippedWeek[]}>('/api/concepts'),
+ concept:(id:string)=>request<EntryDetail>(concept(id)),
+ createConcept:(value:{type:EntryType;name:string;aliases?:string[];chinese?:string;note?:string})=>post<ConceptListItem>('/api/concepts',value),
+ updateConcept:(id:string,change:{type?:EntryType;name?:string;aliases?:string[];chinese?:string;note?:string})=>post<ConceptListItem>(concept(id)+'/update',change),
+ mergeConcept:(id:string,from:string)=>post<ConceptListItem>(concept(id)+'/merge',{from}),
+ splitConcept:(id:string,from:string)=>post<{restored:string}>(concept(id)+'/split',{from}),
+ hideConceptHit:(id:string,hit:string,hidden:boolean)=>post<unknown>(concept(id)+'/hide',{hit,hidden}),
+ fileConceptHit:(id:string,projectId:string,anchor:ConceptAnchor)=>post<{id:string}>(concept(id)+'/hits',{projectId,anchor}),
+ removeConceptHit:(id:string,hitId:string)=>post<unknown>(concept(id)+'/hits/'+encodeURIComponent(hitId)+'/delete',{confirm:true}),
+ conceptDeletePlan:(id:string)=>request<DeletePlan>(concept(id)+'/delete-plan'),
+ deleteConcept:(id:string)=>post<unknown>(concept(id)+'/delete',{confirm:true}),
+ addConceptRelation:(value:{from:string;to:string;kind:RelationKind;note?:string})=>post<ConceptRelation>('/api/concepts/relations',value),
+ deleteConceptRelation:(relationId:string)=>post<unknown>('/api/concepts/relations/'+encodeURIComponent(relationId)+'/delete',{confirm:true}),
 
  // Pre-class questions (docs/API.md §6A).
  prep:(id:string)=>request<PrepView>(project(id)+'/prep'),
