@@ -3,7 +3,7 @@
 - 状态：审查中（待本机验证）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-vy4via`
-- PR：（推送后填写）
+- PR：https://github.com/mebiuscola/loop8/pull/12
 - 用户批准：2026-12-07（用户在讨论串里选"开始，A→B→C 依次做"；方案见项目文件 `transcription/录音转字幕-方案.md`）
 
 ## 目标（用户能感到的变化）
