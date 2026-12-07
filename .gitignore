@@ -12,3 +12,6 @@ claude-agent-acp/
 # Windows clutter
 Thumbs.db
 desktop.ini
+
+# Local speech recognition components (downloaded in Settings)
+/asr/

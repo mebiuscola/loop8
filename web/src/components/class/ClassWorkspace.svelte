@@ -4,7 +4,7 @@
  import ErrorNote from '../ErrorNote.svelte';
  import TaskButtons from '../TaskButtons.svelte';
  import ClassReader from './ClassReader.svelte';
- import {api,ApiError,type Project,type Session,type Transcript} from '../../lib/api';
+ import {api,ApiError,type AsrStatus,type Project,type Session,type Transcript} from '../../lib/api';
  import {router,courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
  import {askContext} from '../../lib/ask-context.svelte';
@@ -29,6 +29,32 @@
  const uploadLock=$derived(session?lockText(project,['session:'+session.id]):null);
  const srt=$derived(session?project.files.find(f=>f.id===session.srtId):undefined);
  const recording=$derived(session?.audio?project.files.find(f=>f.id===session.audio!.fileId):undefined);
+
+ // ---- local speech recognition of the recording (card 018) ----
+ const asrKey=$derived('transcribe:'+session?.id);
+ const asrTask=$derived(project.tasks?.[asrKey]);
+ const subtitles=$derived(session?project.files.filter(f=>f.role==='srt'&&f.sessionId===session.id):[]);
+ const recognized=$derived(subtitles.filter(f=>f.origin?.kind==='asr'&&f.origin.audioId===recording?.id));
+ let asr=$state<AsrStatus|null>(null);
+ $effect(()=>{if(recording&&!asr)untrack(()=>api.asrStatus().then(s=>asr=s,()=>{}));});
+ const readyModels=$derived(asr?.models.filter(m=>!m.missing.length)||[]);
+ let asrModel=$state('');
+ const asrHint=$derived(asr&&!readyModels.length?'识别前要先在设置里下载语音识别组件（约 0.8 GB，只需一次）。':'');
+ const minutes=(ms:number)=>(ms/60000).toFixed(ms<600000?1:0);
+ async function recognize(fresh=false){
+  if(!session)return;
+  starting=true;actionError='';menuOpen=false;
+  try{await api.transcribe(project.id,session.id,asrModel||undefined,fresh);await store.refresh();}
+  catch(e){actionError=e instanceof ApiError?e.message:String(e);}
+  finally{starting=false;}
+ }
+ async function useSubtitles(fileId:string){
+  if(!session)return;
+  menuOpen=false;actionError='';
+  try{await api.sessionSrt(project.id,session.id,fileId);await store.refresh();}
+  catch(e){actionError=e instanceof ApiError?e.message:String(e);}
+ }
+ const openAsrSettings=()=>{try{localStorage.setItem('classroom.next.settingsSection','asr');}catch{/* private mode */}};
 
  // ---- transcript, cached per class and version ----
  let transcripts=$state<Record<string,Transcript|null>>({});
@@ -135,14 +161,15 @@
     {#each sessions as s (s.id)}<option value={s.id}>{s.type} · {s.title}{s.date?' · '+s.date:''}</option>{/each}
    </select>
    <ul class="have" aria-label="本节材料">
-    <li class:yes={!!srt} title={srt?.name||'还没有字幕'}>字幕 {srt?'✓':'–'}</li>
+    <li class:yes={!!srt} title={srt?.name||'还没有字幕'}>{srt?.origin?'字幕（自动识别）':'字幕'} {srt?'✓':'–'}</li>
     <li class:yes={!!recording} title={recording?.name||'还没有录音（可选）'}>录音 {recording?'✓':'–'}</li>
     {#if session.generation&&status?.kind==='stale'}<li class="stale" title="字幕已更换，建议更新讲稿">讲稿待更新</li>
     {:else}<li class:yes={!!session.generation} title={session.generation?'已生成':'未生成'}>讲稿 {session.generation?'✓':'–'}</li>{/if}
    </ul>
    <a class="link" href={courseHref(project.id,'deepdive',encodeURIComponent(session.id))}>查看本节 Deep Dive</a>
    <div class="end">
-    {#if task&&isActive(task)}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
+    {#if asrTask&&isActive(asrTask)}<TaskButtons courseId={project.id} taskKey={asrKey} task={asrTask} primary disabled={starting}/>
+    {:else if task&&isActive(task)}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
     {:else if action}<button class="btn btn-primary" onclick={generate} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
     <div class="menu" bind:this={menuWrap}>
      <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多">⋯</button>
@@ -150,10 +177,17 @@
       <div class="menu-list" role="menu">
        <button role="menuitem" disabled={!!uploadLock||!!uploading} onclick={()=>pick(srtInput)}>{srt?'替换字幕':'上传字幕'}</button>
        <button role="menuitem" disabled={!!uploadLock||!!uploading} onclick={()=>pick(audioInput)}>{recording?'替换录音':'上传录音'}</button>
+       {#if recording&&!isActive(asrTask)}<button role="menuitem" disabled={starting||!!uploadLock} onclick={()=>recognize(asrTask?.status==='complete')}>{asrTask&&asrTask.status!=='complete'?'继续识别录音':recognized.length?'重新识别录音':'把录音识别为字幕'}</button>{/if}
+       {#if subtitles.length>1}
+        <div class="menu-sep" role="separator"></div><span class="menu-label">本节使用的字幕</span>
+        {#each subtitles as f (f.id)}<button role="menuitemradio" aria-checked={f.id===session.srtId} disabled={!!uploadLock} onclick={()=>useSubtitles(f.id)}>{f.id===session.srtId?'● ':'○ '}{f.origin?'自动识别（'+f.origin.modelName+'）':f.name}</button>{/each}
+       {/if}
        {#if session.generation&&status.kind==='done'}<button role="menuitem" disabled={starting} onclick={generate}>重新生成讲稿</button>{/if}
        {#if session.generation||srt||recording}<div class="menu-sep" role="separator"></div><span class="menu-label">下载</span>{/if}
        {#if session.generation}<a role="menuitem" href={api.outputUrl(project.id,'Class_Script_Bilingual.md',session.id)}>双语讲稿（Markdown）</a>{/if}
-       {#if srt}<a role="menuitem" href={api.sourceUrl(project.id,srt.id)}>字幕原件</a>{/if}
+       {#if srt}<a role="menuitem" href={api.sourceUrl(project.id,srt.id)}>{srt.origin?'字幕（SRT，自动识别）':'字幕原件'}</a>
+        <a role="menuitem" href={api.subtitleUrl(project.id,srt.id,'vtt')}>字幕（WebVTT）</a>
+        <a role="menuitem" href={api.subtitleUrl(project.id,srt.id,'txt')}>字幕文字（纯文本）</a>{/if}
        <div class="menu-sep" role="separator"></div>
        <a role="menuitem" href={courseHref(project.id,'overview')}>重命名、删除这节课（在概览中）</a>
       </div>
@@ -163,9 +197,12 @@
   </div>
 
   <div class="statusline">
-   <StatusBadge kind={taskDisplay(task)?.kind||status.kind} text={taskDisplay(task)?.text||status.text}/>
+   <StatusBadge kind={((isActive(asrTask)?taskDisplay(asrTask):null)||taskDisplay(task))?.kind||status.kind} text={((isActive(asrTask)?taskDisplay(asrTask):null)||taskDisplay(task))?.text||status.text}/>
+   {#if isActive(asrTask)}<span class="note">录音识别{taskStage(asrTask)?' · '+taskStage(asrTask).replace(/^识别中 · /,''):''}</span>{#if asrTask?.recognized?.totalMs}<progress class="asr" max={asrTask.recognized.totalMs} value={asrTask.recognized.doneMs} aria-label="识别进度"></progress>{/if}
+   {:else if asrTask?.status==='complete'&&asrTask.result&&!asrTask.result.adopted&&session.srtId!==asrTask.result.fileId&&subtitles.some(f=>f.id===asrTask.result?.fileId)}<span class="note">录音已识别为字幕（{asrTask.result.cues} 条）；本节仍使用你上传的字幕。</span><button class="btn btn-quiet" onclick={()=>useSubtitles(asrTask.result!.fileId)}>改用识别的字幕</button>
+   {:else if asrTask?.status==='error'&&asrTask.error&&!asrTask.dismissed}<ErrorNote text={'录音识别未完成：'+asrTask.error}/>{/if}
    {#if isActive(task)&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
-   {#if uploadLock}<span class="note">{uploadLock}</span>{/if}
+   {#if uploadLock&&!isActive(asrTask)}<span class="note">{uploadLock}</span>{/if}
    {#if status.kind==='stale'&&session.generation}<span class="note">下面仍显示旧讲稿，更新后替换。</span>{/if}
    {#if uploading}<span class="note">{uploading}</span>{:else if uploadNote}<span class="note">{uploadNote}</span>{/if}
    {#if actionError}<ErrorNote text={actionError}/>{:else if status.kind==='failed'&&task?.error}<ErrorNote text={task.error}/>{/if}
@@ -174,13 +211,26 @@
   <div class="body">
    {#if !session.srtId}
     <div class="drop" class:on={dragging} role="region" aria-label="上传字幕" ondragover={e=>{e.preventDefault();dragging=true;}} ondragleave={()=>dragging=false} ondrop={drop}>
-     <h2>先上传这节课的字幕</h2>
-     <p>讲稿按字幕整理，时间来自字幕。录音可选，有录音时可以点段落时间播放。</p>
-     <div class="row">
-      <button class="btn btn-primary" onclick={()=>srtInput?.click()} disabled={!!uploading||!!uploadLock}>选择 .srt 字幕</button>
-      <button class="btn" onclick={()=>audioInput?.click()} disabled={!!uploading||!!uploadLock}>{recording?'替换录音':'上传录音（可选）'}</button>
-     </div>
-     <small>也可以把文件直接拖到这里。</small>
+     {#if recording}
+      <h2>{isActive(asrTask)?'正在把录音识别为字幕':'把录音识别为字幕，或上传字幕'}</h2>
+      <p>{isActive(asrTask)?'识别在后台进行，可以先去读别的材料；完成后字幕会出现在这里，然后就能生成讲稿。':'讲稿按字幕整理。可以在这台电脑上把录音识别成字幕（录音不会上传），也可以上传已有的 .srt 字幕。'}</p>
+      {#if !isActive(asrTask)}
+       <div class="row">
+        {#if readyModels.length>1}<select aria-label="识别模型" bind:value={asrModel}>{#each readyModels as m (m.id)}<option value={m.id}>{m.name}</option>{/each}</select>{/if}
+        <button class="btn btn-primary" onclick={()=>recognize(false)} disabled={starting||!!uploadLock||!readyModels.length&&!!asr}>{starting?'正在开始…':asrTask&&['paused','error','cancelled','interrupted'].includes(asrTask.status)?'继续识别':'识别为字幕'}</button>
+        <button class="btn" onclick={()=>srtInput?.click()} disabled={!!uploading||!!uploadLock}>选择 .srt 字幕</button>
+       </div>
+       {#if asrHint}<p class="hint">{asrHint} <a href="#/settings" onclick={openAsrSettings}>去设置下载</a></p>{/if}
+      {/if}
+     {:else}
+      <h2>先上传这节课的字幕或录音</h2>
+      <p>讲稿按字幕整理，时间来自字幕。只有录音时，可以在这台电脑上把录音识别成字幕；有录音时还可以点段落时间播放。</p>
+      <div class="row">
+       <button class="btn btn-primary" onclick={()=>srtInput?.click()} disabled={!!uploading||!!uploadLock}>选择 .srt 字幕</button>
+       <button class="btn" onclick={()=>audioInput?.click()} disabled={!!uploading||!!uploadLock}>上传录音</button>
+      </div>
+     {/if}
+     {#if !isActive(asrTask)}<small>也可以把文件直接拖到这里。</small>{/if}
     </div>
    {:else if !session.generation}
     <div class="empty">
@@ -232,6 +282,9 @@
  .row{display:flex;gap:var(--space-2);flex-wrap:wrap;margin:var(--space-3) 0 var(--space-2);}
  small{color:var(--fg-muted);font-size:var(--text-xs);}
  .loading{padding:var(--space-5);color:var(--fg-muted);}
+ .hint{font-size:var(--text-sm);}
+ .hint a{color:var(--accent);}
+ progress.asr{width:160px;}
  /* A narrow work area keeps the toolbar on one line: the subtitle / recording / script marks are
     left out (the notice below the toolbar and the ⋯ menu say the same). */
  @container (max-width:900px){.have{display:none;}select{max-width:260px;}}
