@@ -38,7 +38,8 @@
  .note-mark.annotated{box-shadow:inset 0 -2px 0 var(--kind-mine);}
  .note-mark:focus-visible{outline:2px solid var(--kind-mine);outline-offset:1px;}
  /* An entry of the concept index: a faint dotted line, so the original stays easy to read. */
- .concept-term{text-decoration:underline dotted var(--concept-line);text-decoration-thickness:1.5px;text-underline-offset:3px;cursor:pointer;}
+ .concept-term{text-decoration:underline solid var(--concept-line);text-decoration-thickness:2px;text-underline-offset:3px;cursor:pointer;}
+ .concept-term:hover{background:var(--concept-soft);}
  .concept-term:hover{text-decoration-color:var(--concept-strong);background:var(--concept-soft);}
  .concept-term:focus-visible{outline:2px solid var(--concept-strong);outline-offset:1px;}
 </style>
