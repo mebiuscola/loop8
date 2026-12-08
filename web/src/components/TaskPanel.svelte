@@ -17,7 +17,7 @@
  }
  function href(row:TaskRow){
   const split=row.key.indexOf(':'),target=split<0?'':encodeURIComponent(row.key.slice(split+1));
-  if(row.key.startsWith('script:'))return courseHref(row.courseId,'class',target);
+  if(row.key.startsWith('script:')||row.key.startsWith('transcribe:'))return courseHref(row.courseId,'class',target);
   if(row.key.startsWith('analysis:')||row.key==='week')return courseHref(row.courseId,'deepdive',target||'week');
   if(row.key==='preparation')return courseHref(row.courseId,'read','ppt');
   if(row.key.startsWith('reference:'))return courseHref(row.courseId,'read','ref/'+target+'/p/1');
