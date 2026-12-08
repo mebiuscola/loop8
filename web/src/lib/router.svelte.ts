@@ -16,6 +16,8 @@ function storage<T>(key:string,fallback:T):T{try{const v=localStorage.getItem(ke
 function store(key:string,value:unknown){try{localStorage.setItem(key,JSON.stringify(value));}catch{/* private mode */}}
 function rememberPlace(route:Route,hash:string){
  if(route.page!=='course')return;
+ const home=courseHref(route.courseId,route.workspace);
+ if(hash!==home&&!hash.startsWith(home+'/'))return;   // e.g. an unknown workspace name shown as the overview
  const all=storage<Record<string,Record<string,string>>>(PLACE_KEY,{});
  (all[route.courseId]??={})[route.workspace]=hash;store(PLACE_KEY,all);
 }
@@ -57,7 +59,12 @@ class Router{
  }
  /** A workspace tab returns to the last place viewed in that workspace of the course. */
  placeHref(courseId:string,workspace:Workspace){
-  return storage<Record<string,Record<string,string>>>(PLACE_KEY,{})[courseId]?.[workspace]||courseHref(courseId,workspace);
+  const home=courseHref(courseId,workspace);
+  // The overview has no inner places. A remembered place is used only if it really is in that
+  // workspace of that course: a stray value once sent the 概览 tab to 课前问题.
+  if(workspace==='overview')return home;
+  const saved=storage<Record<string,Record<string,string>>>(PLACE_KEY,{})[courseId]?.[workspace];
+  return saved&&(saved===home||saved.startsWith(home+'/'))?saved:home;
  }
  /** Course to show when the app opens with no hash. */
  lastCourse():string|null{return storage<string|null>(COURSE_KEY,null);}
