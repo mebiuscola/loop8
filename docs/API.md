@@ -133,7 +133,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 ## 4. 生成任务
 
-`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, pageIndex?, fresh?, useNotes?}`（`useNotes` 见第 6b 节）
+`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, pageIndex?, fresh?, useNotes?, refreshStale?}`（`useNotes` 见第 6b 节；`refreshStale` 见下方"用旧设置生成的结果"）
 
 生成、PDF 解析和单独启动的 AI 解析都在后台运行。两个任务用到相同资源且至少一项要写入时，后到的任务返回 202 并排队。排队记录包含 `status:"queued"`、`stage`、`queued`、`request`、`resources`。依赖任务结束后会自动尝试启动，服务重启会恢复队列。已排队、运行或暂停的任务键再次提交时返回 400。
 
@@ -170,6 +170,14 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | POST | `/api/projects/:id/task-resume` | 体：`{key}`。从已暂停的任务保存的参数和缓存继续，返回 202 和项目对象。资源冲突时排队 |
 | POST | `/api/projects/:id/queue-cancel` | 「取消排队」按钮使用。体：`{key}`，仅在任务仍排队时恢复先前记录或移除队列条目。任务已开始时返回 400 |
 | POST | `/api/projects/:id/reference-cancel` | 旧版参考文献停止入口。体：`{sourceId,runId}`，只停止对应的这一次运行。返回 202 |
+
+### 用旧设置生成的结果（2026-12-09，卡 021）
+
+保存的模型结果只在**换了模型**（种类、名称、API 地址）或**请求带图片而"看图"开关变了**时才不再使用。思考强度、最大输出长度、上下文长度、密钥、程序路径变了，已有结果照常使用，并记为"用旧设置生成"。
+
+- `GET /api/projects/:id/stale-results` → `{context, items:[{mode:'session'|'analysis'|'week', sessionId?, label, count}]}`。`count` 是这一项里用旧设置生成、按现在设置仍会复用的结果数；`context` 是本周共用的课程上下文里这样的结果数（只报告，不单独重做）。参考文献按段保存译文，不在这里列出。
+- `POST /api/projects/:id/process` 带 `refreshStale:true`（只对 `session`、`analysis`、`week`，且不与 `fresh` 同用）：这次运行里，本项自己的、用旧设置生成的结果用现在的设置重做，其他结果照常复用；课程上下文不重做。重做失败时旧结果保留。
+- 任务完成时，`tasks[key].staleUsed` 记这次用了多少条旧设置的结果（没有时不出现）。
 
 ## 5. 阅读
 

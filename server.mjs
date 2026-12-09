@@ -4,7 +4,7 @@ import {readReferenceTerms} from './lib/reference-terms.mjs';
 import {readingIndex,searchReading} from './lib/reading-index.mjs';
 import {registerReadingReferences} from './lib/reading-references.mjs';
 import {renderReadingCitations} from './lib/deep-dive.mjs';
-import {resolveModel,mergeModelProfiles,validateModelRouting,publicProfiles,taskForStage,migrateModelSettings,acpPathsForSettings,setAcpPaths,shareConnection,connectionOf} from './lib/model-routing.mjs';
+import {resultIdentity,resultSettings,resolveModel,mergeModelProfiles,validateModelRouting,publicProfiles,taskForStage,migrateModelSettings,acpPathsForSettings,setAcpPaths,shareConnection,connectionOf} from './lib/model-routing.mjs';
 import {acpInteraction} from './lib/acp-interaction.mjs';
 import {acpRuntime,createAcpPool,acpTimings,describeAcpTiming,isAcpProvider} from './lib/acp-client.mjs';
 import {interactiveJobs} from './lib/acp-jobs.mjs';
@@ -42,7 +42,7 @@ import {complete,setChatGPTPlan,setProviderRequests} from './lib/adapters.mjs';
 import {createChatGPTPlan} from './lib/chatgpt-plan.mjs';
 import {materialRouteConfigured} from './lib/page-rounds.mjs';
 import {testConnection,diagnosticError,MODEL_TEST_SECONDS} from './lib/diagnostics.mjs';
-import {pipeline,forgetMaterialCache} from './lib/pipeline.mjs';
+import {pipeline,forgetMaterialCache,readPipelineCache,staleResults} from './lib/pipeline.mjs';
 import {mapPool,semaphore,serialByKey,serialWriter} from './lib/concurrency.mjs';
 import {parseReadingPdf,parseSourceOf,repairReadingPdf,pdfRepairSource,saveReadingBase,fillArchivedPdf} from './lib/reading-parse.mjs';
 import {contentListDocument,manualDocument,materialParts,contentHash} from './lib/materials.mjs';
@@ -390,10 +390,26 @@ function stopTask(task,control){
  delete task.error;delete task.parallel;delete task.parallelTasks;
  clearReferenceRequest(task);
 }
+// Results kept although they were made with older thinking/output settings, by what they belong to
+// (docs/tasks/021-cache-reuse.md). Course context is shared by the week and is only reported;
+// references keep their own saved paragraphs, so they are not listed.
+function staleView(p,counts){
+ const items=[];
+ for(const [scope,count] of Object.entries(counts)){
+  const [kind,id]=scope.split(/:(.*)/s);
+  const session=p.sessions.find(s=>s.id===id);
+  if(kind==='session'&&session)items.push({mode:'session',sessionId:id,label:session.title+' · 讲稿',count});
+  else if(kind==='analysis'&&session)items.push({mode:'analysis',sessionId:id,label:session.title+' · Deep Dive',count});
+  else if(kind==='week')items.push({mode:'week',label:'整周 Deep Dive',count});
+ }
+ return {context:counts.materials||0,items};
+}
 function processRequest(p,input){
  const mode=input.mode||(p.sessions.some(s=>s.srtId)?'session':'preparation');
  if(!['preparation','session','analysis','week','reading','reference','ai'].includes(mode))throw Error('无效处理任务。');
  const request={mode,fresh:input.fresh===true};
+ // Redo only results made with older thinking/output settings (docs/tasks/021-cache-reuse.md).
+ if(input.refreshStale===true&&['session','analysis','week'].includes(mode)&&!request.fresh)request.refreshStale=true;
  if(mode==='session'||mode==='analysis')request.sessionId=input.sessionId||p.sessions.find(s=>s.srtId)?.id;
  if(['reference','reading','ai'].includes(mode))request.sourceId=input.sourceId;
  if(mode==='reading'&&input.engine!==undefined){
@@ -526,7 +542,7 @@ async function launchTask(p,key,record,settings,{file,models,referenceProvider,a
  const transport=interactive?'acp':chatgpt?'chatgpt':'api';
  const stage=mode==='reading'?'PDF 解析中':mode==='ai'?'准备 AI 解析':reference?'准备参考文献翻译':'准备处理';
  const {queued,beforeQueue,resume,...task}=record;
- Object.assign(task,{status:'running',stage,started:new Date().toISOString()});
+ Object.assign(task,{status:'running',stage,started:new Date().toISOString()});delete task.staleUsed;
  if(reference)Object.assign(task,{phase:'starting',models:{},transport,previous:previousReferenceRun(beforeQueue)||record.previous});
  const reading=mode==='reading'?{id,sourceId,taskKey:key,progress:'准备解析',started:task.started}:null;
  const release=reading?claimMaterial(dir,sourceId,'PDF 解析'):undefined;
@@ -613,7 +629,7 @@ async function controlTask(p,key,action){
  const saved=await putClass(p);scheduleDrain(p.id);return saved;
 }
 async function updateStage(p,key,text){p.tasks[key].stage=text;p.updated=new Date().toISOString();await putClass(p);}
-async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,sessionIds,sourceId,referenceProvider,control,onProgress,useNotes=true}={}){
+async function run(p,settings,{origin,fresh=false,refreshStale=false,mode='preparation',sessionId,sessionIds,sourceId,referenceProvider,control,onProgress,useNotes=true}={}){
  const dir=classDir(p.id);let model,rawModel;const warnings=[],usedModels={},busyMaterials=new Set();
  const {signal,requestSignal}=control;
  const reference=mode==='reference',key=taskKey(mode,reference?sourceId:sessionId);
@@ -680,12 +696,12 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
   }
   const prompts={};for(const name of ['source_normalization','class_script','translation','deep_dive','deep_dive_plan','ppt_translation','ppt_close_reading','weekly_synthesis','class_script_repair','class_script_restore','reference_translation','reference_terminology','page_break_check'])prompts[name]=await skill(name);
   const rootTask=mode==='session'?'classroom':mode==='analysis'?'deepDive':mode==='week'?'weeklyDeepDive':mode==='reference'?'referenceTranslation':'pptExplanation',resolved=resolveModel(settings,rootTask);
-  rawModel=await pipeline(dir,{...resolved,modelProfiles:settings.modelProfiles,redactionKeys:[settings.apiKey,settings.parseApiKey,settings.fallbackApiKey]},{fresh,scope:['session','analysis'].includes(mode)?mode+':'+sessionId:mode==='reference'?'reference:'+sourceId:mode,onStatus:text=>stage(p,text),signal:requestSignal,dispatchSignal:signal});
+  rawModel=await pipeline(dir,{...resolved,modelProfiles:settings.modelProfiles,redactionKeys:[settings.apiKey,settings.parseApiKey,settings.fallbackApiKey]},{fresh,refreshStale,scope:['session','analysis'].includes(mode)?mode+':'+sessionId:mode==='reference'?'reference:'+sourceId:mode,onStatus:text=>stage(p,text),signal:requestSignal,dispatchSignal:signal});
   async function routedRequest(name,options,send){
    const taskName=taskForStage(mode,name),provider=reference&&options?.provider||resolveModel(settings,taskName);
-   if(!reference){usedModels[taskName]={model:provider.model,baseUrl:provider.baseUrl,profileId:provider.profileId||null};return send({...options,provider});}
+   if(!reference){usedModels[taskName]={model:provider.model,baseUrl:provider.baseUrl,profileId:provider.profileId||null};return send({...options,provider,route:taskName});}
    const request=Symbol();
-   try{return await send({...options,provider,onRequest:async()=>{
+   try{return await send({...options,provider,route:taskName,onRequest:async()=>{
     if(!waiting.has(request)){
      waiting.set(request,new Date().toISOString());
      p.tasks[key].models[taskName]={model:provider.model,provider:provider.provider};
@@ -733,8 +749,10 @@ async function run(p,settings,{origin,fresh=false,mode='preparation',sessionId,s
    signal?.throwIfAborted();
    await publishResult(p,sessionId,{'Deep_Dive.md':analysis.text},{merge:true,kind:'analysis',artifactStatus:{script:'complete',deepDive:'complete'},analysisError:'',analysis:analysis.metadata},common);
   }else if(mode==='week')await weekly(p,settings,common);
+  const staleUsed=rawModel.staleUsed?.()||0;
   await model.finish?.();
   const task=p.tasks[key];
+  if(staleUsed)task.staleUsed=staleUsed;else delete task.staleUsed;
   task.stage=mode==='preparation'?'PPT 导读已完成':mode==='session'?'本节讲稿已完成':mode==='analysis'?'本节 Deep Dive 已完成':reference?(referencePartial?'参考文献部分已翻译，待补译':'参考文献翻译已完成'):'整周 Deep Dive 已完成';
   task.warnings=warnings;
   delete task.parallel;delete task.parallelTasks;
@@ -1061,6 +1079,7 @@ const server=http.createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':'text/markdown; charset=utf-8','Content-Disposition':"attachment; filename*=UTF-8''"+name,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
     return res.end(notesMarkdown(p,await readNotes(dir)));
    }
+   if(action==='stale-results'&&method==='GET'){const settings=await config();return respond(res,200,staleView(p,staleResults(await readPipelineCache(dir),route=>{const m=resolveModel(settings,route);return {tag:resultSettings(m),model:resultIdentity(m,{images:false})};})));}
    if(action==='week-delete-plan'&&method==='GET'){const pending=await weekJournal(DATA,id);return respond(res,200,pending?.summary||{...weekSummary(p),notes:(await notesOrNone(dir)).length});}
    if(action==='week-place'&&method==='POST'){const b=await payload(req),place=checkPlacement({courseId:b.courseId,week:b.week},await listCourses(DATA),await classes(),id);await writeProject(id,latest=>{if(!latest)return latest;for(const [k,v] of Object.entries(place)){if(v===null)delete latest[k];else latest[k]=v;}return latest;});return respond(res,200,await getClass(id));}
    if(action==='week-rename'&&method==='POST'){if(p.deletionPending)throw Error('请先完成课堂清理。');const b=await payload(req);return respond(res,200,await withPublication(id,()=>renameWeek(DATA,p,b.name,putClass)));}
