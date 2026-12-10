@@ -27,10 +27,13 @@ import {readNotes,notesOrNone,createNote,editNote,deleteNote,notesForAsk,notesFo
 import {deletionPlan,deleteSession,renameSession,titledOutput} from './lib/session-actions.mjs';
 import {materialDeleteJournal,materialDeletionPlan,deleteMaterial} from './lib/material-delete.mjs';
 import {legacyReading} from './lib/reader.mjs';
-import {receiveAudio,serveAudio,serveLocalFile} from './lib/audio.mjs';
+import {receiveAudio,serveAudio,serveLocalFile,streamHash} from './lib/audio.mjs';
 import {resolveReadingReference} from './lib/reading-index.mjs';
 import {migrateReadingCitations} from './lib/reading-references.mjs';
 import {loadTranscript,digest} from './lib/transcript.mjs';
+import {asrService} from './lib/asr/service.mjs';
+import {asrRoot} from './lib/asr/install.mjs';
+import {exportSubtitles} from './lib/asr/export.mjs';
 import http from 'node:http';
 import {readFile,writeFile,mkdir,readdir,rm,copyFile,access,stat} from 'node:fs/promises';
 import path from 'node:path';
@@ -156,6 +159,7 @@ const chatgptBatchJobs=interactiveJobs({label:'ChatGPT',starting:'准备 ChatGPT
 const referenceJobs=interactiveJobs({label:'文献翻译',starting:'准备参考文献翻译',abandonMs:0});
 const referenceTransport={acp:acpJobs,chatgpt:chatgptBatchJobs,api:referenceJobs};
 // Pre-class question requests keep running when the page is closed (abandonMs 0), like generation.
+const asr=asrService(asrRoot(ROOT));
 const prepJobs=interactiveJobs({label:'课前问题',starting:'准备课前问题请求',abandonMs:0});
 const usesChatGPT=profiles=>profiles.some(profile=>profile.provider==='chatgpt-plan');
 async function checkModelConnections(profiles){
@@ -329,8 +333,8 @@ function setTaskRecord(p,key,task){
 const taskStates={queued:'排队中',running:'运行中',paused:'已暂停'};
 function taskName(p,key){
  const [mode,target]=key.split(/:(.*)/s);
- const name={preparation:'课件导读',script:'讲稿',analysis:'本节 Deep Dive',week:'整周 Deep Dive',reference:'参考文献翻译',reading:'PDF 解析',ai:'AI 解析'}[mode]||key;
- const label=['script','analysis'].includes(mode)?p.sessions.find(s=>s.id===target)?.title:p.files.find(f=>f.id===target)?.name;
+ const name={transcribe:'录音识别',preparation:'课件导读',script:'讲稿',analysis:'本节 Deep Dive',week:'整周 Deep Dive',reference:'参考文献翻译',reading:'PDF 解析',ai:'AI 解析'}[mode]||key;
+ const label=['script','analysis','transcribe'].includes(mode)?p.sessions.find(s=>s.id===target)?.title:p.files.find(f=>f.id===target)?.name;
  return label?name+' · '+label:name;
 }
 function assertEditable(p,resources){
@@ -392,9 +396,10 @@ function stopTask(task,control){
 }
 function processRequest(p,input){
  const mode=input.mode||(p.sessions.some(s=>s.srtId)?'session':'preparation');
- if(!['preparation','session','analysis','week','reading','reference','ai'].includes(mode))throw Error('无效处理任务。');
+ if(!['preparation','session','analysis','week','reading','reference','ai','transcribe'].includes(mode))throw Error('无效处理任务。');
  const request={mode,fresh:input.fresh===true};
  if(mode==='session'||mode==='analysis')request.sessionId=input.sessionId||p.sessions.find(s=>s.srtId)?.id;
+ if(mode==='transcribe'){request.sessionId=String(input.sessionId||'');request.model=asr.model(input.model).id;}
  if(['reference','reading','ai'].includes(mode))request.sourceId=input.sourceId;
  if(mode==='reading'&&input.engine!==undefined){
   if(!['mineru',...repairEngines].includes(input.engine))throw Error('无效的 PDF 解析方式。');
@@ -416,6 +421,12 @@ async function validateRun(p,request,settings,{starting=false}={}){
  const active=key=>ACTIVE_STATUSES.has(scheduled.tasks[key]?.status);
  const file=p.files.find(f=>f.id===sourceId);
  let referenceProvider,models;
+ if(mode==='transcribe'){
+  const session=p.sessions.find(s=>s.id===sessionId),audio=p.files.find(f=>f.id===session?.audio?.fileId&&f.sessionId===sessionId&&f.role==='audio');
+  if(!audio)throw Error('请先为这节课上传录音。');
+  await asr.ready(request.model);
+  return {models:[]};
+ }
  if(mode==='reading'){
   if(!file||!['reading','bb'].includes(file.role)||!/\.pdf$/i.test(file.name))throw Error('请选择 Reading 或 BB PDF。');
   if(repairEngines.includes(request.engine)&&!await pdfRepairSource(classDir(p.id),file))throw Error('请先用 PDF 自带文字或 MinerU 解析这份材料。');
@@ -449,6 +460,12 @@ async function validateRun(p,request,settings,{starting=false}={}){
 }
 let stopping=false;
 const pendingDrains=new Set();
+const transcribing=new Set(),asrWaiting=new Set();
+function releaseAsr(id,key){
+ if(!transcribing.delete(id+'\n'+key))return;
+ for(const other of asrWaiting)scheduleDrain(other);
+ asrWaiting.clear();
+}
 function scheduleDrain(id){
  if(stopping||pendingDrains.has(id))return;
  pendingDrains.add(id);
@@ -458,6 +475,12 @@ function waitReason(p,key,task,settings){
  const blocker=taskBlocker(scheduledProject(p),key,task);
  if(blocker)return taskName(p,blocker);
  if(task.request.mode==='reading'&&readingJobs(p.id).length>=settings.uploadConcurrency)return '现有 PDF 解析';
+ // Recognition fills the processor, so the whole app runs one at a time (docs/tasks/018-transcription-parakeet.md).
+ if(task.request.mode==='transcribe'){
+  const slot=p.id+'\n'+key;
+  if(transcribing.size&&!transcribing.has(slot)){asrWaiting.add(p.id);return '另一节录音识别';}
+  transcribing.add(slot);   // reserved now, so a start in another course cannot slip in while this one is validated
+ }
 }
 async function drain(id){
  const release=await requestLocks.acquire(id);
@@ -479,6 +502,7 @@ async function drain(id){
    if(waiting){const stage='排队中：等「'+waiting+'」完成';if(stage!==old.stage||!old.resources){record.stage=stage;await putClass(p);}continue;}
    try{await launchTask(p,key,record,settings,await validateRun(p,request,settings,{starting:true}));}
    catch(error){
+    if(request.mode==='transcribe')releaseAsr(id,key);
     // Reload before writing so a failed start cannot roll back another worker's result.
     const latest=await getClass(id);
     const task=taskRecord(latest,key);
@@ -515,8 +539,10 @@ async function submitTask(p,input,key,prior){
   record.stage='排队中：等「'+waiting+'」完成';
   const saved=await putClass(p);scheduleDrain(p.id);return saved;
  }
- await validateRun(p,request,settings,{starting:true});
- return launchTask(p,key,record,settings,prepared);
+ try{
+  await validateRun(p,request,settings,{starting:true});
+  return await launchTask(p,key,record,settings,prepared);
+ }catch(error){if(request.mode==='transcribe')releaseAsr(p.id,key);throw error;}
 }
 async function launchTask(p,key,record,settings,{file,models,referenceProvider,acpFallback}){
  const {request}=record,{mode,sourceId}=request,id=p.id,dir=classDir(id),workerKey=readingKey(id,key);
@@ -524,7 +550,7 @@ async function launchTask(p,key,record,settings,{file,models,referenceProvider,a
  control.done=done.promise;
  const interactive=acpFallback||models.some(model=>isAcpProvider(model.provider)),chatgpt=usesChatGPT(models);
  const transport=interactive?'acp':chatgpt?'chatgpt':'api';
- const stage=mode==='reading'?'PDF 解析中':mode==='ai'?'准备 AI 解析':reference?'准备参考文献翻译':'准备处理';
+ const stage=mode==='reading'?'PDF 解析中':mode==='ai'?'准备 AI 解析':reference?'准备参考文献翻译':mode==='transcribe'?'准备识别':'准备处理';
  const {queued,beforeQueue,resume,...task}=record;
  Object.assign(task,{status:'running',stage,started:new Date().toISOString()});
  if(reference)Object.assign(task,{phase:'starting',models:{},transport,previous:previousReferenceRun(beforeQueue)||record.previous});
@@ -539,6 +565,7 @@ async function launchTask(p,key,record,settings,{file,models,referenceProvider,a
   else interaction.signal?.addEventListener('abort',abort,{once:true});
   try{
    if(reading)await runReading(reading,file,settings,request,control);
+   else if(mode==='transcribe')await runTranscription(id,key,task,request,control);
    else if(mode==='ai'){
     control.signal.throwIfAborted();
     const entry=await materialParser.start(id,sourceId,settings,{...request,origin:serverOrigin(),signal:control.requestSignal,dispatchSignal:control.signal,inputFiles:task.inputFiles,
@@ -565,6 +592,7 @@ async function launchTask(p,key,record,settings,{file,models,referenceProvider,a
    interaction.signal?.removeEventListener('abort',abort);
    reading&&mineruJobs.delete(readingKey(id,sourceId));
    release?.();runningTasks.delete(workerKey);done.resolve();scheduleDrain(id);
+   if(mode==='transcribe')releaseAsr(id,key);
   }
  }
  try{
@@ -583,9 +611,61 @@ async function launchTask(p,key,record,settings,{file,models,referenceProvider,a
   ready.resolve(true);
   if(!job)void work().catch(()=>{});
   return {...saved,...(interactive?{acpJobId:job.id}:chatgpt?{chatgptJobId:job.id}:{})};
- }catch(error){ready.resolve(false);release?.();throw error;}
+ }catch(error){ready.resolve(false);release?.();if(mode==='transcribe')releaseAsr(id,key);throw error;}
 }
 const serverOrigin=()=> 'http://127.0.0.1:'+server.address().port;
+// Makes `file` the class's subtitles. The recording alignment is kept per subtitle file, so switching
+// back to an uploaded SRT restores the offset the user set for it; subtitles recognised from this very
+// recording are aligned exactly (offset 0).
+function useSubtitles(session,file,hash){
+ if(session.srtId!==file.id){session.srtId=file.id;session.revision=(session.revision||0)+1;}
+ const audio=session.audio;
+ if(!audio)return;
+ const saved={...audio.saved};
+ if(audio.srtId)saved[audio.srtId]={srtHash:audio.srtHash,offsetMs:audio.offsetMs||0};
+ const own=file.origin?.kind==='asr'&&file.origin.audioId===audio.fileId,before=saved[file.id];
+ if(own)session.audio={...audio,srtId:file.id,srtHash:hash,offsetMs:0,saved};
+ else if(before)session.audio={...audio,srtId:file.id,srtHash:before.srtHash,offsetMs:before.offsetMs,saved};
+ else session.audio={...audio,saved};
+}
+// Local speech recognition of one class recording (docs/tasks/018-transcription-parakeet.md). The
+// result is a new SRT file marked as machine output; originals are never changed. It becomes the
+// class's subtitles unless the user uploaded their own, which stays in use.
+async function runTranscription(id,key,task,request,control){
+ const dir=classDir(id),p=await getClass(id),session=p.sessions.find(s=>s.id===request.sessionId);
+ const audio=p.files.find(f=>f.id===session?.audio?.fileId&&f.sessionId===session.id&&f.role==='audio');
+ if(!audio)throw Error('这节课的录音已不存在。');
+ audio.sha256??=await streamHash(sourcePath(dir,audio.stored));
+ const minutes=ms=>(ms/60000).toFixed(ms<600000?1:0);
+ let shown=0,chain=Promise.resolve();
+ const progress=async({doneMs,totalMs})=>{
+  const now=Date.now();if(now-shown<2000&&doneMs<totalMs)return;shown=now;
+  const latest=await getClass(id),current=taskRecord(latest,key);if(current?.status!=='running')return;
+  current.stage='识别中 · '+minutes(doneMs)+(totalMs?' / '+minutes(totalMs):'')+' 分钟';current.recognized={doneMs,totalMs};
+  await putClass(latest);
+ };
+ const result=await asr.run({classDir:dir,sessionId:session.id,audio,audioPath:sourcePath(dir,audio.stored),modelId:request.model,fresh:request.fresh,signal:control.signal,
+  onProgress:value=>{chain=chain.then(()=>progress(value)).catch(()=>{});}});
+ await chain;
+ control.signal.throwIfAborted();control.publishing=true;
+ const bytes=Buffer.from(result.srt,'utf8');parseSrt(result.srt);
+ const latest=await getClass(id),target=latest.sessions.find(s=>s.id===session.id);
+ if(!target)throw Error('这节课已被删除。');
+ const name=audio.name.replace(/\.[^.]+$/,'')+' · 自动识别 '+result.model.name+'.srt';
+ const placed=await storeSource(latest,dir,{name,role:'srt',session:target,bytes});
+ let file=placed.existing;
+ if(!file){file={id:randomUUID(),name:placed.name,originalName:name,stored:placed.stored,sha256:placed.sha256,role:'srt',sessionId:target.id,size:bytes.length,parseStatus:'ready'};latest.files.push(file);}
+ // Same bytes as a file the user uploaded: that file stays theirs (rule 2), only machine files get the mark.
+ if(!placed.existing||placed.existing.origin?.kind==='asr')file.origin={kind:'asr',model:result.model.id,modelName:result.model.name,engine:result.model.engine,audioId:audio.id,audioSha256:audio.sha256,created:new Date().toISOString()};
+ const current=latest.files.find(f=>f.id===target.srtId),adopted=!current||current.origin?.kind==='asr';
+ if(adopted)useSubtitles(target,file,digest(bytes));
+ latest.revision++;
+ const record=taskRecord(latest,key);
+ Object.assign(record,{status:'complete',stage:'识别完成 · '+result.cues+' 条字幕'+(adopted?'':'；本节已有上传的字幕，仍在使用'),finished:new Date().toISOString(),
+  result:{fileId:file.id,cues:result.cues,durationMs:result.durationMs,model:result.model.id,adopted}});
+ delete record.recognized;
+ await putClass(latest);
+}
 async function controlTask(p,key,action){
  const task=taskRecord(p,key);
  if(!task||!ACTIVE_STATUSES.has(task.status))throw Error('这个任务当前没有排队、运行或暂停。');
@@ -1002,6 +1082,9 @@ const server=http.createServer(async(req,res)=>{
    return respond(res,202,job);
   }
   if(parts[0]==='api'&&parts[1]==='settings'&&parts[2]==='test'&&parts[3]&&method==='GET'){const job=diagnostics.get(parts[3]);if(!job)return respond(res,404,{error:'测试记录不存在或服务已重启。'});return respond(res,200,job);}
+  if(url.pathname==='/api/asr'&&method==='GET')return respond(res,200,await asr.status());
+  if(url.pathname==='/api/asr/install'&&method==='POST'){asr.install(String((await payload(req)).id||''));return respond(res,202,await asr.status());}
+  if(url.pathname==='/api/asr/install-cancel'&&method==='POST'){asr.cancelInstall(String((await payload(req)).id||''));return respond(res,200,await asr.status());}
   if(url.pathname==='/api/settings'){
    if(method==='GET'){const s=await config();return respond(res,200,{...s,modelProfiles:publicProfiles(s),apiKey:undefined,fallbackApiKey:undefined,hasFallbackApiKey:!!s.fallbackApiKey,parseApiKey:undefined,hasParseApiKey:!!s.parseApiKey,mineruKey:undefined,mineruToken:undefined,hasApiKey:!!s.apiKey,hasMineruKey:!!s.mineruKey,hasMineruToken:!!s.mineruToken});}
    if(method==='POST'){const input=await payload(req),s=mergeSettings(await config(),input);await saveSettings(s);return respond(res,200,{ok:true});}
@@ -1176,9 +1259,25 @@ const server=http.createServer(async(req,res)=>{
     assertEditable(p,['session:'+session.id]);
     const result=await receiveAudio(req,p,session,dir,decodeURIComponent(req.headers['x-file-name']||''));if(!p.files.some(f=>f.id===result.file.id))p.files.push(result.file);
     const srt=p.files.find(f=>f.id===session.srtId&&f.sessionId===session.id&&f.role==='srt');session.audio={fileId:result.file.id,srtId:srt?.id||null,srtHash:srt?digest(await readFile(sourcePath(dir,srt.stored))):null,offsetMs:0};
-    p.lastUpload={kind:result.kind,name:result.file.name};p.revision++;await putClass(p);return respond(res,201,p);
+    p.lastUpload={kind:result.kind,name:result.file.name};p.revision++;await putClass(p);
+    // Recognition progress of a recording that is no longer this class's is not needed any more.
+    const asrDir=path.join(dir,'Parsed','asr',session.id);
+    for(const name of await readdir(asrDir).catch(()=>[]))if(name!==result.file.id)await rm(path.join(asrDir,name),{recursive:true,force:true});
+    return respond(res,201,p);
    }
    if(action==='audio'&&['GET','HEAD'].includes(method)){const file=p.files.find(f=>f.id===url.searchParams.get('id')&&f.role==='audio');if(!file)throw Error('录音不存在。');return await serveAudio(req,res,dir,file);}
+   if(action==='session-srt'&&method==='POST'){
+    const b=await payload(req),session=p.sessions.find(s=>s.id===b.sessionId),file=p.files.find(f=>f.id===b.fileId&&f.role==='srt'&&f.sessionId===session?.id);
+    if(!file)throw Error('这节课没有这份字幕。');
+    assertEditable(p,['session:'+session.id]);
+    if(session.srtId!==file.id){useSubtitles(session,file,digest(await readFile(sourcePath(dir,file.stored))));p.revision++;}
+    await putClass(p);return respond(res,200,p);
+   }
+   if(action==='subtitle-export'&&method==='GET'){
+    const file=p.files.find(f=>f.id===url.searchParams.get('id')&&f.role==='srt');if(!file)throw Error('字幕不存在。');
+    const out=exportSubtitles(await readFile(sourcePath(dir,file.stored),'utf8'),url.searchParams.get('format')||'srt'),name=file.name.replace(/\.srt$/i,'')+out.ext;
+    res.writeHead(200,{'Content-Type':out.mime,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(name)}`,'Cache-Control':'private, no-store'});return res.end(out.body);
+   }
    if(action==='audio-binding'&&method==='POST'){
     const b=await payload(req),session=p.sessions.find(s=>s.id===b.sessionId);if(!session?.audio||!p.files.some(f=>f.id===session.audio.fileId&&f.sessionId===session.id&&f.role==='audio'))throw Error('本节课尚未上传录音。');
     assertEditable(p,['session:'+session.id]);
@@ -1373,7 +1472,7 @@ for(const event of ['SIGINT','SIGTERM'])process.once(event,async()=>{
  const guard=setTimeout(()=>process.exit(0),4000);guard.unref();
  const controls=[...runningTasks.values()];
  for(const control of controls)if(!control.publishing)control.cancel('service_interrupted');
- await Promise.all([previewJobs.close(),prepJobs.close(),acpJobs.close(),chatgptJobs.close(),chatgptBatchJobs.close(),referenceJobs.close(),...controls.map(control=>control.done)]);
+ await Promise.all([asr.close(),previewJobs.close(),prepJobs.close(),acpJobs.close(),chatgptJobs.close(),chatgptBatchJobs.close(),referenceJobs.close(),...controls.map(control=>control.done)]);
  await acpPool.close();await acpRuntime.disconnect();process.exit(0);
 });
 // A random port (PORT=0, used by the tests) that browsers and fetch refuse (lib/ports.mjs) is drawn again.
