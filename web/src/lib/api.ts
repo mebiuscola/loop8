@@ -13,7 +13,7 @@ export interface TaskRun{
  progress?:{total:number;completed:number;blocked:number;reused?:number};
  models?:Partial<Record<'referenceTerms'|'referenceTranslation',{model:string;provider?:string}>>;
 }
-export interface Task extends TaskRun{stage?:string;error?:string;queued?:string;request?:{sourceId?:string;sessionIds?:string[];model?:string};
+export interface Task extends TaskRun{stage?:string;error?:string;queued?:string;request?:{sourceId?:string;sessionIds?:string[];model?:string;useNotes?:boolean};staleUsed?:number;
  /** Recognition only: where it is in the recording, and what it made. */
  recognized?:{doneMs:number;totalMs:number};result?:{fileId:string;cues:number;durationMs:number;model:string;adopted:boolean};resources?:{reads:string[];writes:string[]};waitingSince?:string;previous?:TaskRun;warnings?:unknown[];/** Run acknowledged with "知道了" (server rule taskRun). */dismissed?:string;}
 /** Per-file AI parsing progress (lib/ai-material.mjs). Fields are optional: older projects lack some. */
@@ -53,6 +53,9 @@ export interface TranscriptParagraph{id:string;chapter:string;speaker:'Lecturer'
 export interface TranscriptAudio extends SessionAudio{name:string;url:string;matched:boolean;}
 export type Transcript={available:false;message:string}|{available:true;sessionId:string;srtId:string;paragraphs:TranscriptParagraph[];contentAudit?:{segmentIndex:number;issues:string[]}[];legacy:boolean;audio:TranscriptAudio|null};
 export interface ChatMessage{role:'user'|'assistant';text:string;scope:string;focus:unknown;contextLabel?:string;at:string;requestId?:string;}
+/** One output with results made with older thinking/output settings; context counts the shared course context. */
+export interface StaleItem{mode:'session'|'analysis'|'week';sessionId?:string;label:string;count:number;}
+export interface StaleResults{context:number;items:StaleItem[];}
 export interface ProjectSummary{id:string;name:string;courseId?:string;week?:number;created?:string;status?:string;stage?:string;error?:string;tasks?:Record<string,Task>;files?:SourceFile[];sessions?:Session[];job?:{sourceId?:string};}
 export interface SessionInput{id:string;revision:number;generation?:string|null;}
 export interface Weekly{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;selectedSessionIds?:string[];availableSessionIds?:string[];knownSessionIds?:string[];sessionInputs?:SessionInput[];pendingSessionInputs?:SessionInput[];analysis?:AnalysisMeta;}
@@ -152,6 +155,10 @@ export const api={
  /** Weekly Deep Dive over the chosen classes (only classes that have a transcript). */
  /** Translates a reference; with a profile, the remaining paragraphs use that model this time only. */
  processReference:(id:string,sourceId:string,referenceProfileId?:string)=>post<unknown>(project(id)+'/process',{mode:'reference',sourceId,...(referenceProfileId?{referenceProfileId}:{})}),
+ /** Results kept although made with older thinking/output settings (docs/tasks/021-cache-reuse.md). */
+ staleResults:(id:string)=>request<StaleResults>(project(id)+'/stale-results'),
+ /** Makes again only the results of one output that were made with older settings. */
+ redoOlder:(id:string,item:StaleItem,request?:{sessionIds?:string[];useNotes?:boolean})=>post<unknown>(project(id)+'/process',{mode:item.mode,refreshStale:true,...(item.sessionId?{sessionId:item.sessionId}:{}),...(item.mode==='week'&&request?.sessionIds?{sessionIds:request.sessionIds}:{}),...(request?.useNotes===false?{useNotes:false}:{})}),
  taskCancel:(id:string,key:string)=>post<Project>(project(id)+'/task-cancel',{key}),
  queueCancel:(id:string,key:string)=>post<Project>(project(id)+'/queue-cancel',{key}),
  taskPause:(id:string,key:string)=>post<Project>(project(id)+'/task-pause',{key}),

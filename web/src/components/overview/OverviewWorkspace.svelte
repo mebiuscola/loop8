@@ -8,7 +8,7 @@
  import ErrorNote from '../ErrorNote.svelte';
  import MaterialRow from './MaterialRow.svelte';
  import AddFiles from './AddFiles.svelte';
- import {api,ApiError,type CoursewareReader,type Project,type ReferenceReader,type Session} from '../../lib/api';
+ import {api,ApiError,type CoursewareReader,type Project,type ReferenceReader,type Session,type StaleItem,type StaleResults} from '../../lib/api';
  import {router,courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
  import {readerCache,readerSignature} from '../../lib/reader-cache.svelte';
@@ -116,6 +116,24 @@
   finally{dialogBusy=false;}
  }
 
+ // ---- results made with older thinking/output settings (docs/tasks/021-cache-reuse.md) ----
+ // They are still used; each output can make just those again with the current settings.
+ let older=$state<StaleResults|null>(null),olderError=$state(''),olderBusy=$state<string|null>(null);
+ const olderKey=(item:StaleItem)=>item.mode==='session'?'script:'+item.sessionId:item.mode==='analysis'?'analysis:'+item.sessionId:'week';
+ let olderFor='';
+ $effect(()=>{
+  // Read again when a task ends; not while one is running or queued (a paused one does not hold it back).
+  const id=project.id,tasks=taskEntries(project),busy=tasks.some(([,task])=>task.status==='running'||task.status==='queued');tasks.map(([key,task])=>key+':'+task.status).join();
+  untrack(()=>{if(olderFor!==id){older=null;olderFor=id;}});
+  if(busy)return;
+  untrack(()=>api.staleResults(id).then(r=>{if(project.id===id)older=r;},()=>{if(project.id===id)older=null;}));
+ });
+ async function redoOlder(item:StaleItem){
+  const key=olderKey(item),previous=project.tasks?.[key]?.request;olderBusy=key;olderError='';
+  try{await api.redoOlder(project.id,item,{sessionIds:item.mode==='week'?previous?.sessionIds??project.weekly?.selectedSessionIds:undefined,useNotes:previous?.useNotes});await store.refresh();}
+  catch(e){olderError=fail(e);}
+  finally{olderBusy=null;}
+ }
  const week=$derived(weekDiveStatus(project));
  const weekEmpty=$derived(!project.sessions.length&&!project.files.some(f=>f.role==='ppt'||f.role==='reading'));
  const weekIncluded=$derived(weeklyAnalysis(project).available?(project.weekly?.selectedSessionIds?.length??0):null);
@@ -220,6 +238,25 @@
   <p class="hint">字幕和录音可以在"添加文件"里指定给某节课，也可以打开这节课后上传。</p>
  </section>
 
+ {#if older?.items.length}
+  <section class="older" aria-label="用旧设置生成的结果">
+   <div class="section-head"><h2>用旧设置生成的结果</h2></div>
+   <div class="box">
+    <p class="older-note">改过思考强度或输出长度后，已有结果照常使用，不会自动重做。想用新设置时，可以只重做下面这些项。</p>
+    {#each older.items as item (olderKey(item))}
+     <div class="class-row">
+      <span class="tag">旧</span>
+      <div class="name"><span class="title">{item.label}</span><small>{item.count} 项用旧设置生成</small></div>
+      <span></span>
+      <div class="act"><button class="btn" disabled={locked||!!olderBusy||isActive(project.tasks?.[olderKey(item)])} onclick={()=>redoOlder(item)}>{olderBusy===olderKey(item)?'正在开始…':'只重做这些'}</button></div>
+     </div>
+    {/each}
+    {#if older.context}<p class="older-note">另有课程上下文 {older.context} 项用旧设置生成。它被本周所有讲稿和 Deep Dive 共用，重做会让它们全部跟着重新生成，所以这里不单独重做。</p>{/if}
+    {#if olderError}<p class="older-note"><ErrorNote text={olderError}/></p>{/if}
+   </div>
+  </section>
+ {/if}
+
  <section>
   <div class="section-head"><h2>整周</h2><span class="when">周末</span></div>
   <div class="box">
@@ -322,6 +359,7 @@
  .field+.field{margin-top:var(--space-3);}
  .field select{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
  .field input{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);}
+ .older-note{margin:0;padding:var(--space-2) var(--space-3);color:var(--fg-muted);font-size:var(--text-xs);border-bottom:1px solid var(--line);}
  .overview.dragging .box{outline:2px dashed var(--accent);outline-offset:2px;}
  .drop-hint{position:fixed;left:50%;bottom:var(--space-6);transform:translateX(-50%);padding:var(--space-2) var(--space-4);border-radius:999px;background:var(--accent-strong);color:var(--white);font-size:var(--text-sm);pointer-events:none;}
  @media (max-width:760px){
