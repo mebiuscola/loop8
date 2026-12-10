@@ -14,6 +14,7 @@
 
 ## 未合并的分支
 
+- `claude/whisper-turbo`（2026-12-10）：卡 019 Whisper，等用户本机检查后合并。
 - `claude/project-thread-c6ojk5`（2026-12-06）：卡 016 概念索引界面，等用户本机检查后合并。
 
 没有。Codex 在新工作流之前做的三个分支（`fix/reference-stale-copy`、`fix/background-reference-translation`、`fix/reference-original-text`）已于 2026-11-30 由 Claude 审查后并入 `main`，审查记录见 `docs/tasks/000-codex-early-branches.md`。
@@ -56,6 +57,8 @@
 - 课件原页图片：缓存后每张约 6 毫秒；第一次打开慢通常是字体扫描或页面还没渲染。
 
 ## 已完成（最近）
+
+- 2026-12-10（未合并，分支 `claude/whisper-turbo`）：录音识别加 Whisper large-v3-turbo（卡 019）：设置 → 语音识别可下载 Whisper 识别程序（whisper.cpp 官方 CUDA 版）和模型（q8_0），课堂页可在 Parakeet 和 Whisper 之间选，记住上次的选择；识别进度写明用显卡还是处理器。真实显卡（RTX 5060）上的启动、速度和识别质量待本机验证。
 
 - 2026-12-09（PR 13，2026-12-10 并入 main）：改思考强度不再整批重做（卡 021）：保存的模型结果只在换模型或看图开关变化时作废；思考强度、输出长度等变了照常复用并记为"用旧设置生成"，概览可按讲稿、Deep Dive 只重做这些；旧缓存和课件导读规则平滑迁移，不重做。起因：测试副本改了思考强度后"构建课程上下文"34 项全部重调。
 

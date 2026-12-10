@@ -146,6 +146,8 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 组件：`runtime`（sherpa-onnx 2.0.3 的 Node 插件，来自 npm）、`ffmpeg`（仅 Windows，gyan.dev 9.0.2 essentials；其他系统用 PATH 里的 ffmpeg）、`vad`（Silero VAD）、`parakeet-v3`（Parakeet TDT 0.6B v3 int8，来自 Hugging Face）。每个文件都核对大小和 sha256 / sha512，装在应用文件夹的 `asr/`（不在 `data/`）。识别本身是 `process` 的 `transcribe` 任务（第 4 节）。
 
+卡 019（2026-12-10）加 Whisper large-v3-turbo（模型 id `whisper-turbo`，只在 Windows x64 提供）：组件 `whisper-cpp`（whisper.cpp b5454 的 CUDA 12.4 版压缩包，只解出 `whisper-server.exe` 和它用的库，约 1.1 GB）和 `whisper-turbo`（`ggml-large-v3-turbo-q8_0.bin`，874 MB）。`models[]` 每项多了 `missingIds`（缺的组件 id）。识别中的 `stage` 写明用的是"显卡"还是"处理器"。
+
 ## 4. 生成任务
 
 `POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, pageIndex?, fresh?, useNotes?, model?, refreshStale?}`（`useNotes` 见第 6b 节；`refreshStale` 见下方"用旧设置生成的结果"）

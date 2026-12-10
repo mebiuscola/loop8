@@ -43,6 +43,8 @@
 - 加模型：同一引擎的新模型只在 `catalog.mjs` 加组件和 `MODELS` 条目；新格式才加引擎文件（卡 019 的 whisper.cpp）。`CLASSROOM_ASR_FAKE=1` 加一个测试用假模型；`CLASSROOM_ASR_DIR`、`CLASSROOM_ASR_MIRROR` 供测试换组件目录和下载地址。
 - 识别结果是机器转写：存为新的 SRT 文件并标 `origin.kind:'asr'`，从不覆盖上传的字幕；讲稿流程照常读 `session.srtId`。识别用 sherpa-onnx 的 `decodeAsync`（在它自己的线程里），一半 CPU 核，全应用一次一个（`server.mjs` 的 `transcribing`），不阻塞阅读。
 
+- **Whisper（卡 019）：** `engines/whisper-cpp.mjs` 同样用 sherpa-onnx 的 Silero VAD 切出语音段（`createDetector`），每段转成 16 kHz WAV 发给本机的 `whisper-server`（`--host 127.0.0.1`、空闲端口、`-l en`、模型只加载一次），启动后先发 1 秒静音预热，请求用 node:http 不设回应超时（第一次在新显卡上可能要现编译），应用退出时一并结束它，识别完关掉。whisper.cpp 的 CUDA 12.4 版带 PTX，RTX 50 第一次用时由显卡驱动即时编译；没有可用显卡时 ggml 自动用处理器。需要系统装有 Microsoft Visual C++ 运行库。
+
 ### 课前问题（任务 008、010）
 
 - **题组（010）：** `schema: 2` 的 `groups[]` 存前提和点名文献，题目用 `groupId`、`number` 挂在组下。找题时把本周参考文献编成 `R1…` 交给模型，模型只能用这些编号点名文献，服务器映射回 `sourceId`（`checkFoundGroups`）；重新找题按前提原句合并，手动指定过的文献不被覆盖。起草和讨论把前提、同组其他题目交给模型，证据先取点名文献（`gatherEvidence` 的 `focus`），再取其他文献和课件。旧的 `schema: 1` 文件读作空的（用户决定不迁移），下次写入时改名为 `questions.v1.json` 留着；打开课前问题页时刷新 `prep` 摘要，概览不会显示旧数字。

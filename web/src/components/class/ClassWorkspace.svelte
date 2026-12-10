@@ -38,13 +38,16 @@
  let asr=$state<AsrStatus|null>(null);
  $effect(()=>{if(recording&&!asr)untrack(()=>api.asrStatus().then(s=>asr=s,()=>{}));});
  const readyModels=$derived(asr?.models.filter(m=>!m.missing.length)||[]);
- let asrModel=$state('');
+ // The model last chosen here is remembered for the next class.
+ let asrModel=$state((()=>{try{return localStorage.getItem('classroom.next.asrModel')||'';}catch{return '';}})());
+ $effect(()=>{const id=asrModel;untrack(()=>{try{if(id)localStorage.setItem('classroom.next.asrModel',id);}catch{/* private mode */}});});
+ const chosenModel=$derived(readyModels.some(m=>m.id===asrModel)?asrModel:'');
  const asrHint=$derived(asr&&!readyModels.length?'识别前要先在设置里下载语音识别组件（约 0.8 GB，只需一次）。':'');
  const minutes=(ms:number)=>(ms/60000).toFixed(ms<600000?1:0);
  async function recognize(fresh=false){
   if(!session)return;
   starting=true;actionError='';menuOpen=false;
-  try{await api.transcribe(project.id,session.id,asrModel||undefined,fresh);await store.refresh();}
+  try{await api.transcribe(project.id,session.id,chosenModel||undefined,fresh);await store.refresh();}
   catch(e){actionError=e instanceof ApiError?e.message:String(e);}
   finally{starting=false;}
  }
