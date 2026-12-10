@@ -43,6 +43,8 @@
 - 加模型：同一引擎的新模型只在 `catalog.mjs` 加组件和 `MODELS` 条目；新格式才加引擎文件（卡 019 的 whisper.cpp）。`CLASSROOM_ASR_FAKE=1` 加一个测试用假模型；`CLASSROOM_ASR_DIR`、`CLASSROOM_ASR_MIRROR` 供测试换组件目录和下载地址。
 - 识别结果是机器转写：存为新的 SRT 文件并标 `origin.kind:'asr'`，从不覆盖上传的字幕；讲稿流程照常读 `session.srtId`。识别用 sherpa-onnx 的 `decodeAsync`（在它自己的线程里），一半 CPU 核，全应用一次一个（`server.mjs` 的 `transcribing`），不阻塞阅读。
 
+- **讲师 / 学生（卡 020）：** 识别完成后，如果装了 `speakers` 组件，就在单独的 Node 子进程（`lib/asr/diarize-child.mjs`）里跑 sherpa-onnx 的离线说话人区分（这一步要整段录音一次算完，会占住进程），结果存在 `speakers.json`。再用 `labelCues` 按用户定的规则给字幕加标签：讲师要占一半以上且至少是第二名的两倍，每条字幕要有一个人占 70% 以上，不到 3 秒的人不算。标签是机器判断，记在字幕文件的 `origin.speakers`。
+
 ### 课前问题（任务 008、010）
 
 - **题组（010）：** `schema: 2` 的 `groups[]` 存前提和点名文献，题目用 `groupId`、`number` 挂在组下。找题时把本周参考文献编成 `R1…` 交给模型，模型只能用这些编号点名文献，服务器映射回 `sourceId`（`checkFoundGroups`）；重新找题按前提原句合并，手动指定过的文献不被覆盖。起草和讨论把前提、同组其他题目交给模型，证据先取点名文献（`gatherEvidence` 的 `focus`），再取其他文献和课件。旧的 `schema: 1` 文件读作空的（用户决定不迁移），下次写入时改名为 `questions.v1.json` 留着；打开课前问题页时刷新 `prep` 摘要，概览不会显示旧数字。

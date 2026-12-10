@@ -39,6 +39,7 @@
       {#if m.missing.length}<span class="tag">还需要：{m.missing.join('、')}</span>{:else}<span class="tag ok">可以使用</span>{/if}</li>
     {/each}
    </ul>
+   <p class="muted">自动区分讲师和学生：{status.speakers?.installed?'已可用，每次识别后自动标出。':'可选。下载"讲师 / 学生区分模型"（约 46 MB）后，每次识别都会自动标出。'}说得最多且明显占优的人标为讲师，其他能分清的人标为学生，拿不准的不标；没有明显的主讲人时都不标。这是机器判断，生成讲稿时照此使用。</p>
    {#if missingAll.length>1}<div><button class="btn btn-primary" onclick={installAll}>全部下载（{mb(missingAll.reduce((n,c)=>n+c.size,0))}）</button></div>{/if}
    {#if error}<p class="error">{error}</p>{/if}
   </section>

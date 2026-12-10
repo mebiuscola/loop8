@@ -654,10 +654,10 @@ async function runTranscription(id,key,task,request,control){
  audio.sha256??=await streamHash(sourcePath(dir,audio.stored));
  const minutes=ms=>(ms/60000).toFixed(ms<600000?1:0);
  let shown=0,chain=Promise.resolve();
- const progress=async({doneMs,totalMs})=>{
+ const progress=async({doneMs,totalMs,phase})=>{
   const now=Date.now();if(now-shown<2000&&doneMs<totalMs)return;shown=now;
   const latest=await getClass(id),current=taskRecord(latest,key);if(current?.status!=='running')return;
-  current.stage='识别中 · '+minutes(doneMs)+(totalMs?' / '+minutes(totalMs):'')+' 分钟';current.recognized={doneMs,totalMs};
+  current.stage=phase==='speakers'?'区分讲师和学生…':'识别中 · '+minutes(doneMs)+(totalMs?' / '+minutes(totalMs):'')+' 分钟';current.recognized={doneMs,totalMs};
   await putClass(latest);
  };
  const result=await asr.run({classDir:dir,sessionId:session.id,audio,audioPath:sourcePath(dir,audio.stored),modelId:request.model,fresh:request.fresh,signal:control.signal,
@@ -672,16 +672,20 @@ async function runTranscription(id,key,task,request,control){
  let file=placed.existing;
  if(!file){file={id:randomUUID(),name:placed.name,originalName:name,stored:placed.stored,sha256:placed.sha256,role:'srt',sessionId:target.id,size:bytes.length,parseStatus:'ready'};latest.files.push(file);}
  // Same bytes as a file the user uploaded: that file stays theirs (rule 2), only machine files get the mark.
- if(!placed.existing||placed.existing.origin?.kind==='asr')file.origin={kind:'asr',model:result.model.id,modelName:result.model.name,engine:result.model.engine,audioId:audio.id,audioSha256:audio.sha256,created:new Date().toISOString()};
+ if(!placed.existing||placed.existing.origin?.kind==='asr')file.origin={kind:'asr',model:result.model.id,modelName:result.model.name,engine:result.model.engine,audioId:audio.id,audioSha256:audio.sha256,created:new Date().toISOString(),
+  // Lecturer / Student labels in this file are the machine's guess (card 020), never the user's.
+  ...(result.speakers?{speakers:result.speakers}:{})};
  const current=latest.files.find(f=>f.id===target.srtId),adopted=!current||current.origin?.kind==='asr';
  if(adopted)useSubtitles(target,file,digest(bytes));
  latest.revision++;
  const record=taskRecord(latest,key);
- Object.assign(record,{status:'complete',stage:'识别完成 · '+result.cues+' 条字幕'+(adopted?'':'；本节已有上传的字幕，仍在使用'),finished:new Date().toISOString(),
-  result:{fileId:file.id,cues:result.cues,durationMs:result.durationMs,model:result.model.id,adopted}});
+ Object.assign(record,{status:'complete',stage:'识别完成 · '+result.cues+' 条字幕'+speakerNote(result.speakers)+(adopted?'':'；本节已有上传的字幕，仍在使用'),finished:new Date().toISOString(),
+  result:{fileId:file.id,cues:result.cues,durationMs:result.durationMs,model:result.model.id,adopted,...(result.speakers?{speakers:result.speakers}:{})}});
  delete record.recognized;
  await putClass(latest);
 }
+// What the speaker step found, in the task's closing line (card 020).
+const speakerNote=s=>!s?'':s.error?'；未能区分讲师和学生':s.lecturer?'；已标出讲师'+(s.students?'和 '+s.students+' 位学生':''):'；没有明显的主讲人，未标说话人';
 async function controlTask(p,key,action){
  const task=taskRecord(p,key);
  if(!task||!ACTIVE_STATUSES.has(task.status))throw Error('这个任务当前没有排队、运行或暂停。');
