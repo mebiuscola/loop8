@@ -3,7 +3,7 @@
 - 状态：审查中（待本机验证）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/whisper-turbo`
-- PR：（开 PR 后填写）
+- PR：https://github.com/mebiuscola/loop8/pull/14
 - 用户批准：2026-12-07（"开始，A→B→C 依次做"，本卡是 B）；2026-12-10 用户说"添加Whisper"
 
 ## 目标（用户能感到的变化）
