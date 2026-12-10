@@ -131,9 +131,24 @@
 
 SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/projects/:id/session-srt` | 体：`{sessionId, fileId}`，本节改用这节的另一份字幕（上传的或自动识别的）。改成录音识别出的字幕时，录音对齐也指向它（偏移 0）。任务使用这节时返回 400 |
+| GET | `/api/projects/:id/subtitle-export?id=&format=srt\|vtt\|txt` | 下载字幕的另一种格式（WebVTT、每条一行的纯文本） |
+
+### 3b. 本机语音识别（2026-12-07，卡 018）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/asr` | `{components:[{id,name,license,credit,supported,size,installed,job}], models:[{id,name,languages,missing:[组件名]}], defaultModel}`。`job` 是本次运行中的下载：`{status:running\|done\|error\|cancelled, received, total, error}` |
+| POST | `/api/asr/install` | 体：`{id}`，开始下载一个组件（立即返回 202 和新状态；同一组件正在下载时不重复开始）。手机、平板远程访问时拒绝 |
+| POST | `/api/asr/install-cancel` | 体：`{id}`，取消下载，不留半个文件 |
+
+组件：`runtime`（sherpa-onnx 2.0.3 的 Node 插件，来自 npm）、`ffmpeg`（仅 Windows，gyan.dev 9.0.2 essentials；其他系统用 PATH 里的 ffmpeg）、`vad`（Silero VAD）、`parakeet-v3`（Parakeet TDT 0.6B v3 int8，来自 Hugging Face）。每个文件都核对大小和 sha256 / sha512，装在应用文件夹的 `asr/`（不在 `data/`）。识别本身是 `process` 的 `transcribe` 任务（第 4 节）。
+
 ## 4. 生成任务
 
-`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, pageIndex?, fresh?, useNotes?, refreshStale?}`（`useNotes` 见第 6b 节；`refreshStale` 见下方"用旧设置生成的结果"）
+`POST /api/projects/:id/process`，体：`{mode, sessionId?, sessionIds?, sourceId?, referenceProfileId?, engine?, pageIndex?, fresh?, useNotes?, model?, refreshStale?}`（`useNotes` 见第 6b 节；`refreshStale` 见下方"用旧设置生成的结果"）
 
 生成、PDF 解析和单独启动的 AI 解析都在后台运行。两个任务用到相同资源且至少一项要写入时，后到的任务返回 202 并排队。排队记录包含 `status:"queued"`、`stage`、`queued`、`request`、`resources`。依赖任务结束后会自动尝试启动，服务重启会恢复队列。已排队、运行或暂停的任务键再次提交时返回 400。
 
@@ -144,6 +159,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | `analysis` | 本节课 Deep Dive | context, deepDive |
 | `week` | 整周 Deep Dive | context, weeklyDeepDive |
 | `reference` | 参考文献翻译（2026-11-24 起）：先从这篇文献本身整理术语表（每约 3 万字一次请求，模型给出的词必须在原文中出现才保留，最多 120 条，存于 `Parsed/<id>/reference-terms.json`，原文解析不变时复用；失败时照常翻译并给出提示），再按约 4000 字符 / 12 段一批翻译（可跨页），按"材料解析并发数"同时进行；每批只带上批内出现的术语 `referenceTerminology`，不带课件的本周术语表 | referenceTranslation, referenceTerms（参考文献术语整理；未单独指定时跟随 referenceTranslation） |
+| `transcribe` | 把本节录音在本机识别成字幕（需 `sessionId`；`model` 默认 `parakeet-v3`；`fresh:true` 从头识别，否则接着上次已识别的部分）。任务键 `transcribe:<sessionId>`，写入 `session:<id>`；全应用同一时间只运行一个识别。任务记录有 `recognized:{doneMs,totalMs}`，完成后有 `result:{fileId,cues,durationMs,model,adopted}`。结果存为本节的新 SRT 文件（带 `origin:{kind:'asr',…}`）；本节没有字幕或当前字幕也是自动识别的时设为本节字幕（`adopted:true`），否则保留用户上传的字幕 | —（本机模型，不用模型连接） |
 | `reading` | Reading / BB PDF 解析（需 `sourceId`）。先读 PDF 自带文字层，扫描件或文字损坏时交给 MinerU；`engine:"mineru"` 始终用 MinerU。完成后文件带 `parseSource`：`text-layer` 或 `mineru`（旧数据和导入的解析没有此字段） | — |
 
 使用 ACP 或 ChatGPT 订阅并立即启动时，返回值带 `acpJobId` 或 `chatgptJobId`，可用第 7 节的 jobs 接口查询和停止。排队和自动启动后的状态通过项目任务记录与事件流查询。切换或关闭网页不会结束后台生成。单次模型请求仍按连接各自的超时处理。

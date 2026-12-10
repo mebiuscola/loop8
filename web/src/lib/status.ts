@@ -67,7 +67,7 @@ export const referencePhase:Record<NonNullable<TaskRun['phase']>,string>={
  starting:'准备翻译',glossary:'术语整理',translation:'正文翻译',publishing:'发布译文'
 };
 
-const modeLabel:Record<string,string>={preparation:'课件导读',reading:'文献解析',reference:'文献翻译',script:'讲稿',analysis:'本节 Deep Dive',week:'整周 Deep Dive',ai:'AI 解析'};
+const modeLabel:Record<string,string>={transcribe:'录音识别',preparation:'课件导读',reading:'文献解析',reference:'文献翻译',script:'讲稿',analysis:'本节 Deep Dive',week:'整周 Deep Dive',ai:'AI 解析'};
 
 /** Human label for a task key such as "script:<sessionId>" or "reference:<fileId>". */
 export function taskLabel(key:string,project?:Pick<ProjectSummary,'files'|'sessions'>):{action:string;target:string}{

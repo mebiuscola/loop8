@@ -37,6 +37,12 @@
 - `lib/scheduler.mjs` 管理周内登记锁、队列顺序和冲突判断。启动、任务控制和编辑共用登记锁，后台执行在锁外进行。后到的冲突任务等待较早的队列任务，独立任务可以先开始。暂停任务继续持有资源，继续时可以先于原本等待它的任务。取消排队恢复原记录。
 - 暂停撤回等待发送的请求，等已发出的请求写入缓存后才改变状态。继续以 `fresh:false` 复用缓存。取消中止在途操作，缓存和已提交结果保留。
 
+### 本机语音识别（卡 018）
+
+- `lib/asr/`：`catalog.mjs` 列出可下载的组件和模型（每个文件写死地址、大小、校验值、许可）；`install.mjs` 下载到 `.part`、核对、解压到 `*.staging` 再改名就位；`audio.mjs` 用 FFmpeg（或直接读 16 位 WAV）流式解码成 16 kHz 单声道；`engines/` 下每种引擎一个文件，提供 `detector(base)`（切出说话段）和 `recognize(samples)`；`transcribe.mjs` 把每段结果追加到 `Parsed/asr/<课堂>/<录音>/<模型>/segments.jsonl`，继续时从最后一段的结束时间重新解码；`cues.mjs` 用词级时间把段落切成字幕条（≤ 7 秒、≤ 84 字符、句末断开）。
+- 加模型：同一引擎的新模型只在 `catalog.mjs` 加组件和 `MODELS` 条目；新格式才加引擎文件（卡 019 的 whisper.cpp）。`CLASSROOM_ASR_FAKE=1` 加一个测试用假模型；`CLASSROOM_ASR_DIR`、`CLASSROOM_ASR_MIRROR` 供测试换组件目录和下载地址。
+- 识别结果是机器转写：存为新的 SRT 文件并标 `origin.kind:'asr'`，从不覆盖上传的字幕；讲稿流程照常读 `session.srtId`。识别用 sherpa-onnx 的 `decodeAsync`（在它自己的线程里），一半 CPU 核，全应用一次一个（`server.mjs` 的 `transcribing`），不阻塞阅读。
+
 ### 课前问题（任务 008、010）
 
 - **题组（010）：** `schema: 2` 的 `groups[]` 存前提和点名文献，题目用 `groupId`、`number` 挂在组下。找题时把本周参考文献编成 `R1…` 交给模型，模型只能用这些编号点名文献，服务器映射回 `sourceId`（`checkFoundGroups`）；重新找题按前提原句合并，手动指定过的文献不被覆盖。起草和讨论把前提、同组其他题目交给模型，证据先取点名文献（`gatherEvidence` 的 `focus`），再取其他文献和课件。旧的 `schema: 1` 文件读作空的（用户决定不迁移），下次写入时改名为 `questions.v1.json` 留着；打开课前问题页时刷新 `prep` 摘要，概览不会显示旧数字。
