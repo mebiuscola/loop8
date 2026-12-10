@@ -3,7 +3,7 @@
 - 状态：审查中（待本机验证）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/speaker-labels`
-- PR：（开 PR 后填写）
+- PR：https://github.com/mebiuscola/loop8/pull/16
 - 用户批准：2026-12-07（"开始，A→B→C 依次做"，本卡是 C）；2026-12-10 用户反馈识别字幕生成的讲稿"出现大量 unclear"
 
 ## 目标（用户能感到的变化）
