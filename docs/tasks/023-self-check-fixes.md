@@ -3,7 +3,7 @@
 - 状态：审查中（待本机验证）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-s4gh6b`
-- PR：（开 PR 后补）
+- PR：https://github.com/mebiuscola/loop8/pull/19
 - 用户批准：2026-12-11（自查报告后用户回复"修复"，范围是报告里的第 1、2、3 条和概念索引测试的时序问题）
 
 ## 目标（用户能感到的变化）
