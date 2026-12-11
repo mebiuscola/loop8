@@ -1,4 +1,4 @@
-// Card 023 in the browser: recognise from the dialog with a chosen model, see which subtitles the class
+// Card 024 in the browser: recognise from the dialog with a chosen model, see which subtitles the class
 // uses in the recording strip, switch and delete versions there, and pick the default model in Settings.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {mkdtemp,rm,writeFile,mkdir} from 'node:fs/promises';

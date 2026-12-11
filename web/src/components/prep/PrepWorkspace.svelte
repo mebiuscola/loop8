@@ -298,6 +298,7 @@
 
 <svelte:window onbeforeunload={beforeUnload}/>
 
+<div class="fit">
 <div class="prep">
  <!-- Questions -->
  <aside class="list" aria-label="题目清单">
@@ -535,6 +536,7 @@
   {/if}
  </aside>
 </div>
+</div>
 
 {#snippet addForm()}
  <form class="add" onsubmit={addQuestion}>
@@ -631,15 +633,21 @@
 {/if}
 
 <style>
+ /* Columns follow the workspace width, not the window: a side panel (我的笔记, 提问) narrows the workspace. */
+ .fit{height:100%;min-height:0;container-type:inline-size;}
  .prep{display:grid;grid-template-columns:280px minmax(0,1fr) 320px;height:100%;min-height:0;}
  .list,.talk{display:flex;flex-direction:column;min-height:0;overflow:auto;background:var(--bg-surface);}
  .list{border-right:1px solid var(--line);}
  .talk{border-left:1px solid var(--line);padding:var(--space-3);gap:var(--space-2);}
  .answer{overflow:auto;padding:var(--space-4) var(--space-5) var(--space-6);min-width:0;}
- @media (max-width:1100px){
+ @container (max-width:1100px){
   .prep{grid-template-columns:240px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;}
   .list{grid-row:1 / span 2;}
   .talk{border-left:0;border-top:1px solid var(--line);max-height:45vh;}
+ }
+ @container (max-width:700px){
+  .prep{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;}
+  .list{grid-row:auto;max-height:30vh;border-right:0;border-bottom:1px solid var(--line);}
  }
  h1{font-size:var(--text-lg);}
  h2{font-size:var(--text-lg);}

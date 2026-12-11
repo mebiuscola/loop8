@@ -1,4 +1,4 @@
-// Fixed acceptance tests for docs/tasks/023-asr-versions.md: one recognised version per model and
+// Fixed acceptance tests for docs/tasks/024-asr-versions.md: one recognised version per model and
 // recording, versions the class or its script still use are kept, deleting takes two steps, and the
 // default model can be chosen.
 import test from 'node:test';import assert from 'node:assert/strict';

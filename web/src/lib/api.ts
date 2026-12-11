@@ -28,7 +28,7 @@ export interface SourceFile{id:string;name:string;sessionId?:string;role:'bb'|'p
  parseSource?:'text-layer'|'mineru';pdfRepairSource?:'text-layer'|'mineru';
  size?:number;parsed?:boolean;error?:string;aiParse?:AiParse|null;aiTask?:Task;externalAnalysis?:string;importSummary?:unknown;
  /** Subtitles made by local speech recognition from a recording (docs/tasks/018-transcription-parakeet.md). */
- origin?:{kind:'asr';model:string;modelName:string;engine:string;audioId:string;created:string;speakers?:SpeakerSummary;/** A newer recognition with the same model replaced it; kept only while the script still uses it (card 023). */replacedBy?:string};}
+ origin?:{kind:'asr';model:string;modelName:string;engine:string;audioId:string;created:string;speakers?:SpeakerSummary;/** A newer recognition with the same model replaced it; kept only while the script still uses it (card 024). */replacedBy?:string};}
 /** What the Lecturer / Student step found (card 020). */
 export interface SpeakerSummary{speakers?:number;lecturer?:boolean;lecturerShare?:number;labelled?:number;students?:number;error?:string;}
 /** Settings → 语音识别: downloadable components and the models they make usable. */
@@ -49,7 +49,8 @@ export interface PartialResults{source:string;role:string;requiresComplete:boole
  provenance?:({model?:string}|null)[];}
 export interface SessionAudio{fileId:string;srtId:string|null;srtHash:string|null;offsetMs:number;}
 /** Fingerprints of what the course context read from each material (lib/material-inputs.mjs). */
-export type MaterialInputs=Record<string,{name:string;role:string;hash:string}>;
+/** `pending`: not parsed yet (or its parse failed), so Deep Dives made now skip it (lib/workflow.mjs materialChanges). */
+export type MaterialInputs=Record<string,{name:string;role:string;hash:string;pending?:boolean}>;
 export interface AnalysisMeta{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;scriptGeneration?:string;outputRevision?:number;centralQuestion?:string;citationIssues?:unknown[];/** 我的笔记 given to the model for this Deep Dive, and which notes were read (null: turned off). */notesUsed?:number;notesKey?:string|null;}
 export interface Session{id:string;type:'Lecture'|'Seminar'|'Other'|string;title:string;date?:string;revision:number;srtId?:string;generation?:string;generated?:string;materialRevision?:number;materialInputs?:MaterialInputs;outputRevision?:number;analysis?:AnalysisMeta;artifactStatus?:{script?:string;deepDive?:string};analysisError?:string;audio?:SessionAudio;/** The subtitles the current script was made from. */sourceSrtId?:string;}
 export interface TranscriptParagraph{id:string;chapter:string;speaker:'Lecturer'|'Student'|'Unclear speaker';startMs:number;endMs:number;cueIds:number[];english:string;chinese:string;corrections:string[];}
@@ -82,7 +83,7 @@ export interface PrepView{/** The course description the questions are found in 
 export type PrepDiscussMode='revise'|'concise'|'chinese'|'on-topic'|'hints';
 export interface PrepJobStart{id:string;transport:'api'|'chatgpt'|'acp';}
 
-export interface Project extends ProjectSummary{prep?:PrepSummary;materialRevision?:number;materialInputs?:{revision:number;sources:MaterialInputs};weekly?:Weekly|null;bbText?:string;preparation?:{generation?:string;pages?:{sourceId:string}[]}|null;
+export interface Project extends ProjectSummary{prep?:PrepSummary;materialRevision?:number;materialInputs?:{revision:number;version?:number;sources:MaterialInputs};weekly?:Weekly|null;bbText?:string;preparation?:{generation?:string;pages?:{sourceId:string}[]}|null;
  deletionPending?:{sessionId:string;summary?:SessionDeletePlan}|null;materialDeletionPending?:({sourceId:string}&Partial<MaterialDeletePlan>)|null;weekDeletionPending?:boolean;
  lastUpload?:{kind:'reused'|'renamed'|'stored'|string;name:string;requestedName?:string};files:SourceFile[];sessions:Session[];chat?:ChatMessage[];job?:{mode:string;sessionId?:string;sourceId?:string};}
 export interface InteractiveJob{id:string;status:string;stage?:string;message?:string;}

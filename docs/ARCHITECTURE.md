@@ -45,7 +45,7 @@
 
 - **Whisper（卡 019）：** `engines/whisper-cpp.mjs` 同样用 sherpa-onnx 的 Silero VAD 切出语音段（`createDetector`），每段转成 16 kHz WAV 发给本机的 `whisper-server`（`--host 127.0.0.1`、空闲端口、`-l en`、模型只加载一次），启动后先发 1 秒静音预热，请求用 node:http 不设回应超时（第一次在新显卡上可能要现编译），应用退出时一并结束它，识别完关掉。whisper.cpp 的 CUDA 12.4 版带 PTX，RTX 50 第一次用时由显卡驱动即时编译；没有可用显卡时 ggml 自动用处理器。需要系统装有 Microsoft Visual C++ 运行库。
 - **讲师 / 学生（卡 020）：** 识别完成后，如果装了 `speakers` 组件，就在单独的 Node 子进程（`lib/asr/diarize-child.mjs`）里跑 sherpa-onnx 的离线说话人区分（这一步要整段录音一次算完，会占住进程），结果存在 `speakers.json`。再用 `labelCues` 按用户定的规则给字幕加标签：讲师要占一半以上且至少是第二名的两倍，每条字幕要有一个人占 70% 以上，不到 3 秒的人不算。标签是机器判断，记在字幕文件的 `origin.speakers`。
-- **字幕版本（卡 023）：** `lib/asr/versions.mjs` 决定哪些识别版本被新结果替换（同一节、同一份录音、同一个模型）、哪些可以删。本节正在用的（`srtId`）和当前讲稿依据的（`sourceSrtId`，旧讲稿读 `Transcript_Reader.json` 的 `srtId`）一律保留，否则旧讲稿打不开。识别完成、换字幕、讲稿生成完成后，`server.mjs` 的 `tidyVersions` / `dropVersions` 清掉不再被用到的旧版本，先保存清单再删文件。界面上，课堂工作区顶部的 `RecordingStrip`（录音和字幕）和 `RecognizeDialog`（识别录音小窗）是独立组件，重设计后放进本周页的课堂工作区；默认模型存在识别组件文件夹的 `preferences.json`。
+- **字幕版本（卡 024）：** `lib/asr/versions.mjs` 决定哪些识别版本被新结果替换（同一节、同一份录音、同一个模型）、哪些可以删。本节正在用的（`srtId`）和当前讲稿依据的（`sourceSrtId`，旧讲稿读 `Transcript_Reader.json` 的 `srtId`）一律保留，否则旧讲稿打不开。识别完成、换字幕、讲稿生成完成后，`server.mjs` 的 `tidyVersions` / `dropVersions` 清掉不再被用到的旧版本，先保存清单再删文件。界面上，课堂工作区顶部的 `RecordingStrip`（录音和字幕）和 `RecognizeDialog`（识别录音小窗）是独立组件，重设计后放进本周页的课堂工作区；默认模型存在识别组件文件夹的 `preferences.json`。
 
 ### 课前问题（任务 008、010）
 
@@ -142,6 +142,7 @@
 - 课件区分"原件已变更"（`sourceChanged`）和"材料有变化"（`stale`）。
 - **讲稿只跟随自己的字幕**（2026-11-24）：字幕是讲课内容的唯一来源，课件和文献只用来校对术语（`skills/class_script.md`）。只有本节字幕被更换（`outputRevision!==revision`）才算过时；材料变化不算。
 - **Deep Dive 跟随它读过的材料内容**：课件原文、画面描述、讲者备注、疑点、课程大纲、文献识别文字和课程介绍由 `lib/material-inputs.mjs` 算成指纹。打开本周时，如果 `materialRevision` 变过，就更新 `project.json` 的当前指纹。生成讲稿、本节 Deep Dive 或整周 Deep Dive 时，`buildContext` 根据实际读到的文字计算指纹，发布时保存该快照。界面用 `materialChanges` 比较指纹并标出变化的材料。只重新翻译或解读课件不改变指纹。共享的 `Parsed/context.json` 按周依次写入，保留较高的 `materialRevision`。
+- 还没解析或解析失败的材料在当前指纹里标 `pending`（2026-12-11）：Deep Dive 跳过它，所以结果里缺它不算"新增 · 建议更新"，解析后才算。没有 `version` 2 的旧指纹打开时重算一次。
 - 没有记下指纹的旧结果仍按材料计数判断；课件导读的上下文文字由 `learningNote` 生成，`lib/study.mjs` 与指纹共用，改上下文内容时两边自然一致。
 - 导读是否"按旧图生成"见第 2 节的 `sameImages`。
 

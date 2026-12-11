@@ -40,7 +40,7 @@
  $effect(()=>{if(recording&&!asr)untrack(()=>api.asrStatus().then(s=>asr=s,()=>{}));});
  const readyModels=$derived(asr?.models.filter(m=>!m.missing.length)||[]);
  const asrHint=$derived(asr&&!readyModels.length?'识别前要先在设置里下载语音识别组件（约 0.8 GB，只需一次）。':'');
- // Choosing the model and the Lecturer / Student step happens in one dialog (card 023).
+ // Choosing the model and the Lecturer / Student step happens in one dialog (card 024).
  let recognizeOpen=$state(false);
  async function openRecognize(){
   actionError='';menuOpen=false;

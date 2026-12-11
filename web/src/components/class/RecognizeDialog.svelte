@@ -1,5 +1,5 @@
 <script lang="ts">
- // "识别录音" (card 023): the one place to choose the model and the Lecturer / Student step. Every
+ // "识别录音" (card 024): the one place to choose the model and the Lecturer / Student step. Every
  // entry (empty class, the recording strip, later the week page's next step) opens this dialog.
  import Modal from '../Modal.svelte';
  import type {AsrStatus,Project,Session} from '../../lib/api';

@@ -1,5 +1,5 @@
 <script lang="ts">
- // "录音和字幕" (card 023): one line saying which subtitles the class uses, and a list of every
+ // "录音和字幕" (card 024): one line saying which subtitles the class uses, and a list of every
  // subtitle version to switch, add Lecturer / Student labels, delete recognised ones and download.
  // A standalone block so the redesigned week page can place it in its class workspace as is.
  import Modal from '../Modal.svelte';

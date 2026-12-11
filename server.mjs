@@ -418,7 +418,7 @@ function processRequest(p,input){
  if(mode==='session'||mode==='analysis')request.sessionId=input.sessionId||p.sessions.find(s=>s.srtId)?.id;
  if(mode==='transcribe'){
   request.sessionId=String(input.sessionId||'');request.model=asr.model(input.model).id;
-  // Card 023: the Lecturer / Student step can be turned off for a run; labelOnly = only add labels to a version, do not switch to it.
+  // Card 024: the Lecturer / Student step can be turned off for a run; labelOnly = only add labels to a version, do not switch to it.
   if(input.speakers===false)request.speakers=false;
   if(input.labelOnly===true)request.labelOnly=true;
  }
@@ -681,7 +681,7 @@ async function runTranscription(id,key,task,request,control){
  if(!placed.existing||placed.existing.origin?.kind==='asr')file.origin={kind:'asr',model:result.model.id,modelName:result.model.name,engine:result.model.engine,audioId:audio.id,audioSha256:audio.sha256,created:new Date().toISOString(),
   // Lecturer / Student labels in this file are the machine's guess (card 020), never the user's.
   ...(result.speakers?{speakers:result.speakers}:{})};
- // One recognised version per model and recording (card 023): older ones are replaced.
+ // One recognised version per model and recording (card 024): older ones are replaced.
  const replaced=isRecognised(file)?markReplaced(latest.files,target,file):[];
  const current=latest.files.find(f=>f.id===target.srtId);
  const adopted=!current||current.id===file.id||replaced.includes(current)||isRecognised(current)&&!request.labelOnly;
@@ -695,7 +695,7 @@ async function runTranscription(id,key,task,request,control){
  await putClass(latest);
  await unlinkVersions(dir,latest,gone);
 }
-// The subtitles the current script of a class was made from: kept while that script exists (card 023).
+// The subtitles the current script of a class was made from: kept while that script exists (card 024).
 async function scriptSrtId(dir,session){
  if(!session.generation)return null;
  if(session.sourceSrtId)return session.sourceSrtId;
@@ -1335,7 +1335,7 @@ const server=http.createServer(async(req,res)=>{
     const gone=dropVersions(p,session,prunable(p.files,session,await scriptSrtId(dir,session)));if(gone.length)p.revision++;
     await putClass(p);await unlinkVersions(dir,p,gone);return respond(res,200,p);
    }
-   // Recognised subtitle versions can be deleted in two steps; uploaded ones are originals (card 023).
+   // Recognised subtitle versions can be deleted in two steps; uploaded ones are originals (card 024).
    if(action==='subtitle-delete-plan'&&method==='GET'){
     const file=p.files.find(f=>f.id===url.searchParams.get('file')&&f.role==='srt'),session=p.sessions.find(s=>s.id===file?.sessionId);
     if(!file||!session)throw Error('这节课没有这份字幕。');
@@ -1545,7 +1545,8 @@ server.requestTimeout=0;
 const port=Number(process.env.PORT||4317);
 server.on('error',e=>{console.error(e.code==='EADDRINUSE'?`Port ${port} is already in use. Close the existing app or set PORT to another port.`:e.message);process.exitCode=1;});
 server.requestTimeout=30*60*1000;
-for(const event of ['SIGINT','SIGTERM'])process.once(event,async()=>{
+// SIGHUP: the Start.cmd window was closed (Windows gives a few seconds); background programs stop with the app.
+for(const event of ['SIGINT','SIGTERM','SIGHUP'])process.once(event,async()=>{
  stopping=true;
  const guard=setTimeout(()=>process.exit(0),4000);guard.unref();
  const controls=[...runningTasks.values()];
