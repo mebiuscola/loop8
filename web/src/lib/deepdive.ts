@@ -13,7 +13,7 @@ export function materialChanges(p:Project,saved?:MaterialInputs):MaterialChange[
  const now=p.materialInputs;
  if(!saved||!now?.sources||now.revision!==p.materialRevision)return null;
  const changes:MaterialChange[]=[];
- for(const [id,v] of Object.entries(now.sources)){const old=saved[id];if(!old)changes.push({id,name:v.name,change:'added'});else if(old.hash!==v.hash)changes.push({id,name:v.name,change:'changed'});}
+ for(const [id,v] of Object.entries(now.sources)){const old=saved[id];if(!old){if(!v.pending)changes.push({id,name:v.name,change:'added'});}else if(old.hash!==v.hash)changes.push({id,name:v.name,change:'changed'});}
  for(const [id,old] of Object.entries(saved))if(!now.sources[id])changes.push({id,name:old.name,change:'removed'});
  return changes;
 }
