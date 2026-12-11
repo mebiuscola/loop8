@@ -225,16 +225,16 @@ test('browser persists both provider limits from Advanced settings',async t=>{
    return ui.evaluate(`${JSON.stringify(labels)}.map(name=>{const select=[...document.querySelectorAll('main label')]
     .find(label=>label.textContent.trim().startsWith(name)).querySelector('select');return {value:select.value,options:[...select.options].map(o=>o.value)};})`);
   };
-  assert.deepEqual(await values(),labels.map(()=>({value:'2',options:['1','2']})));
+  assert.deepEqual(await values(),[{value:'2',options:['1','2']},{value:'2',options:['1','2','3','4','5']}]);
   await waitText(ui,'要超过 2，需先有 Google 官方说明。','main');
-  await waitText(ui,'要超过 2，需先有 OpenAI 官方说明。','main');
-  for(const label of labels)await fill(ui,label,'1');
+  await waitText(ui,'最多 5','main');
+  await fill(ui,labels[0],'1');await fill(ui,labels[1],'5');
   await click(ui,'保存','main button');
   await waitText(ui,'已保存','main');
   const settings=await host.call('/api/settings/editor');
-  assert.deepEqual([settings.acpConcurrency,settings.chatgptConcurrency],[1,1]);
+  assert.deepEqual([settings.acpConcurrency,settings.chatgptConcurrency],[1,5]);
   await reload(ui);
-  assert.deepEqual(await values(),labels.map(()=>({value:'1',options:['1','2']})));
+  assert.deepEqual(await values(),[{value:'1',options:['1','2']},{value:'5',options:['1','2','3','4','5']}]);
  }finally{await ui.close();}
 });
 
@@ -369,8 +369,10 @@ test('Antigravity and ChatGPT have separate shared limits across tasks, testing 
  }
  assert.equal(host.peak.acp,2);
  assert.equal(host.peak.chatgpt,2);
- const invalid=await host.post('/api/settings/editor',{section:'advanced',chatgptConcurrency:3},400);
- assert.match(invalid.error,/1.*2/);
+ const invalid=await host.post('/api/settings/editor',{section:'advanced',chatgptConcurrency:6},400);
+ assert.match(invalid.error,/1.*5/);
+ const invalidAcp=await host.post('/api/settings/editor',{section:'advanced',acpConcurrency:3},400);
+ assert.match(invalidAcp.error,/1.*2/);
  await host.post('/api/settings/editor',{section:'advanced',acpConcurrency:1,chatgptConcurrency:1});
  host.hold(r=>r.provider!=='api');
  await Promise.all([check(profiles[0]),check(profiles[0]),check(profiles[1]),check(profiles[1])]);

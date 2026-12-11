@@ -56,7 +56,7 @@ import {buildContext,classroom,clearContextCache,sessionDeepDive,preparation,pub
 import {analysisState,taskKey} from './lib/workflow.mjs';
 import {pauseInterruptedTasks,pauseTask,syncWeekState,taskJob} from './lib/task-state.mjs';
 import {ACTIVE_STATUSES,blockingTasks,materialResources,taskResources} from './lib/task-resources.mjs';
-import {PROVIDER_LIMIT,normalizeConcurrency,providerLimiter} from './lib/provider-limits.mjs';
+import {PROVIDER_LIMIT,PROVIDER_MAX,normalizeConcurrency,providerLimiter} from './lib/provider-limits.mjs';
 import {queuedTasks,taskBlocker,taskController,weekLocks} from './lib/scheduler.mjs';
 import {refreshMaterialInputs} from './lib/material-inputs.mjs';
 import {pptPages,pageText,pageImages} from './lib/pages.mjs';
@@ -948,7 +948,7 @@ async function conceptRoute(req,res,url,[id,action,sub,subAction],method){
 async function body(req,limit=2*1024*1024){let size=0,parts=[];for await(const part of req){size+=part.length;if(size>limit)throw Error('文件过大。单文件上限 150 MB；文本请求上限 2 MB。');parts.push(part);}return Buffer.concat(parts);}
 const payload=async req=>JSON.parse((await body(req)).toString('utf8')||'{}');
 function validateSettings(s){validateModelRouting(s);
- normalizeConcurrency(s.acpConcurrency);normalizeConcurrency(s.chatgptConcurrency);
+ normalizeConcurrency(s.acpConcurrency);normalizeConcurrency(s.chatgptConcurrency,PROVIDER_MAX['chatgpt-plan']);
  if(!['auto','powerpoint','libreoffice','manual'].includes(s.previewEngine))throw Error('无效预览转换方式。');
  if(typeof s.visionEnabled!=='boolean')throw Error('图片分析开关无效。');
  if(typeof s.structuredOutput!=='boolean')throw Error('结构化输出设置必须为布尔值。');
