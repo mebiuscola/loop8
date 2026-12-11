@@ -1,6 +1,6 @@
 # 024 · 录音识别：选模型和管理字幕版本
 
-- 状态：审查中（待本机验证）
+- 状态：已并入 main（2026-12-11，用户说"合并"）；真实课程待本机验证
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/asr-versions`
 - PR：https://github.com/mebiuscola/loop8/pull/21
