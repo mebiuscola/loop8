@@ -94,6 +94,8 @@ export interface CoursewareReader{sourceId:string;source:string;sourceHash:strin
 export interface ReferenceParagraph{key:string;pageIndex:number|null;endPageIndex?:number;earlierChinese?:string;printedPage?:string|null;kind:string;english:string;chinese:string;status:'complete'|'pending'|'blocked'|string;}
 /** A reference's own glossary, compiled by AI from its text before translating (docs/API.md). */
 export interface ReferenceTerm{english:string;chinese:string;scope?:string;pages:number[];alternatives?:string[];}
+/** Where a Reading citation sits in the bilingual reading page (docs/API.md "reading-reference-locate"). */
+export interface CitationLocation{status:'found'|'page'|'visual'|'stale'|'courseware'|'removed'|'invalid';message:string;sourceId:string|null;source:string|null;role:string|null;pageIndex:number|null;printedPage:string|null;excerpt:string|null;evidenceKind:string|null;paragraph:{key:string;english:string;chinese:string;status:string}|null;}
 export interface ReferenceReader{pageOrigins?:Record<number,'mineru'|'pdf-text-layer'>;reusableOcrPages?:number[];terminology?:{terms:ReferenceTerm[];status:'complete'|'partial'|string;error?:string;current:boolean}|null;sourceId:string;source:string;pdf:boolean;generated:boolean;stale:boolean;sourceChanged:boolean;needsReparse?:boolean;needsPublish?:boolean;pageBreakChecks?:number;paragraphs:ReferenceParagraph[];summary:{total:number;completed:number;blocked:number};taskStatus?:string;sourceWarnings?:{missingPages?:number[];uncertaintyCount?:number};}
 export type Provider='api'|'antigravity-acp'|'claude-acp'|'chatgpt-plan';
 /** connectionId groups API models sharing an address and key (absent: the model is its own connection). */
@@ -151,6 +153,7 @@ export const api={
  weekPlace:(id:string,courseId:string|null,week:number|null)=>post<Project>(project(id)+'/week-place',{courseId,week}),
  reader:(id:string,sourceId:string)=>request<CoursewareReader>(project(id)+'/reader?source='+encodeURIComponent(sourceId)),
  pageImageUrl:(id:string,sourceId:string,pageIndex:number,hash:string)=>project(id)+'/page-image?source='+encodeURIComponent(sourceId)+'&page='+(pageIndex+1)+'&hash='+encodeURIComponent(hash),
+ locateReference:(id:string,ref:string)=>request<CitationLocation>(project(id)+'/reading-reference-locate?ref='+encodeURIComponent(ref)),
  referenceReader:(id:string,sourceId:string)=>request<ReferenceReader>(project(id)+'/reference-reader?source='+encodeURIComponent(sourceId)),
  referenceFileUrl:(id:string,sourceId:string)=>project(id)+'/reference-file?source='+encodeURIComponent(sourceId),
  /** Starts a background generation; the task then shows up in project.tasks. */

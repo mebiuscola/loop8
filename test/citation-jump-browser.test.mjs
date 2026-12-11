@@ -9,7 +9,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {browserExecutable,launchRenderer} from '../lib/browser-render.mjs';
-import {openApp,waitFor,waitText,click,fill,has} from './helpers/app.mjs';
+import {openApp,reload,waitFor,waitText,click,fill,has} from './helpers/app.mjs';
 import {listenSafe} from '../lib/ports.mjs';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const opening='An opening paragraph that sets the scene on the first page of the reading.';
@@ -89,7 +89,8 @@ test('a Deep Dive citation opens the cited paragraph in the bilingual reading pa
   await importing(quote+' A restored qualification.');
   const stale=await api(route+'/reading-reference-locate?ref='+ref);assert.equal(stale.status,'stale');assert.equal(stale.sourceId,file.id);assert.equal(stale.paragraph,null);
   if(browser){
-   await openApp(ui,'/w/'+encodeURIComponent(p.id)+'/read/cite/'+ref);
+   // A fresh page load at the citation address (openApp would only change the hash here).
+   await ui.evaluate(`history.replaceState(null,'',${JSON.stringify('/#/w/'+encodeURIComponent(p.id)+'/read/cite/'+ref)});true`);await reload(ui);
    await waitFor(ui,`location.hash.includes('/read/ref/'+${JSON.stringify(encodeURIComponent(file.id))})`,{label:'stale citation still opens the reading'});
    await waitText(ui,'重新解析');
   }

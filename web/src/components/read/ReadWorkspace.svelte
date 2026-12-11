@@ -18,13 +18,14 @@
  import {coursewareStatus,referenceStatus,type MaterialStatus} from '../../lib/reading';
  import {isActive,lockText,pdfTaskKey,taskStage,taskWord} from '../../lib/task-controls';
  import {taskDisplay,taskLabel} from '../../lib/status';
+ import {citations} from '../../lib/citations.svelte';
 
  let {project,rest}:{project:Project;rest:string}=$props();
  // Original-page preview of the courseware shown (set up further below).
  let preview=$state<CoursePreview|null>(null);
 
  type Kind='ppt'|'ref';
- // rest = "<ppt|ref>/<sourceId>/p/<page>"
+ // rest = "<ppt|ref>/<sourceId>/p/<page>", or "cite/<ref>": a Reading citation, resolved to its page (card 024)
  // Each part of the address is its own plain value, so a refresh of the course data (which now
  // arrives whenever anything in the course is saved) never counts as a change of address and
  // never sends the reader back to the page first named in it.
@@ -97,6 +98,40 @@
   if(file){router.remember(href(kind,file.id,n));readerCache.setPage(project.id,kind,file.id,n);}
  }
  function goPage(n:number){if(!total)return;const target=Math.min(total,Math.max(1,n));page=target;jump={page:target,seq:++seq};if(file){router.remember(href(kind,file.id,target));readerCache.setPage(project.id,kind,file.id,target);}}
+ // ---- Reading citations (card 024) ----
+ // "cite/<ref>" is looked up once and replaced in history by the page it names, so the browser's
+ // back button returns to where the citation was clicked, not to this address.
+ const citeRef=$derived(urlKind==='cite'?parts[1]||'':'');
+ $effect(()=>{
+  const ref=citeRef;if(!ref)return;
+  untrack(()=>{
+   const done=(where:Parameters<typeof citations.show>[1])=>{
+    if(citeRef!==ref)return;
+    citations.show(ref,where);
+    if(citations.back&&!citations.back.sourceId)citations.back={...citations.back,sourceId:where.sourceId};
+    if(!where.sourceId||where.status==='removed'||where.status==='invalid'){router.replace(href('ref'));return;}
+    const k:Kind=where.status==='courseware'?'ppt':'ref';
+    // The cited paragraph is in the text column: show it even if it was turned off.
+    if(where.paragraph)columns.ref.translation=true;
+    router.replace(href(k,where.sourceId,where.pageIndex===null?readerCache.lastPage(project.id,k,where.sourceId):where.pageIndex+1));
+   };
+   citations.locate(project.id,ref).then(done,e=>done({status:'invalid',message:'无法读取这条引用：'+(e instanceof ApiError?e.message:String(e)),sourceId:null,source:null,role:null,pageIndex:null,printedPage:null,excerpt:null,evidenceKind:null,paragraph:null}));
+  });
+ });
+ const focus=$derived(citations.focus);
+ // The citation's note and the highlight belong to the material it names; choosing another material ends them.
+ const focusHere=$derived(!!focus&&!citeRef&&(!focus.sourceId||focus.sourceId===file?.id));
+ const citeFocus=$derived(focusHere&&kind==='ref'&&focus?.key?{key:focus.key,excerpt:focus.excerpt,seq:focus.seq}:null);
+ const back=$derived(citations.back&&(!citations.back.sourceId||citations.back.sourceId===file?.id)?citations.back:null);
+ $effect(()=>{
+  const id=file?.id;
+  if(citeRef||!id)return;
+  untrack(()=>{
+   if(citations.focus?.sourceId&&citations.focus.sourceId!==id)citations.focus=null;
+   if(citations.back?.sourceId&&citations.back.sourceId!==id)citations.back=null;
+  });
+ });
+
  $effect(()=>{
   if(!file){askContext.set(null);return;}
   askContext.set({label:file.name+' · 第 '+page+' 页',scope:'preparation',focus:{kind:'page',sourceId:file.id,pageIndex:page-1}});
@@ -179,6 +214,7 @@
 
 <div class="read">
  <div class="toolbar">
+  {#if back}<a class="btn btn-quiet back" href={back.hash}>← 回到 {back.label}</a>{/if}
   <div class="segmented" role="tablist" aria-label="材料类型">
    <a role="tab" href={href('ppt')} aria-selected={kind==='ppt'} class:on={kind==='ppt'}>课件</a>
    <a role="tab" href={href('ref')} aria-selected={kind==='ref'} class:on={kind==='ref'}>参考文献</a>
@@ -228,6 +264,7 @@
   </div>
  </div>
 
+ {#if !file&&focusHere&&focus?.message}<div class="statusline"><span class="note cite-msg" role="status">{focus.message}</span></div>{/if}
  {#if file&&status}
   {@const display=taskDisplay(task)||taskDisplay(pdfTask?.status==='cancelled'?pdfTask:undefined)||status}
   <div class="statusline">
@@ -248,6 +285,7 @@
    {#if kind==='ppt'&&current&&(current as CR).previewIssue}<span class="note">原页预览：{(current as CR).previewIssue}</span>{/if}
    {#if kind==='ref'&&current&&(current as RR).sourceWarnings?.missingPages?.length}<span class="note">有 {(current as RR).sourceWarnings!.missingPages!.length} 页原文未能解析</span>{/if}
    {#if kind==='ppt'&&list.length>1&&action}<span class="note">课件导读按整周生成，会处理本周全部课件。</span>{/if}
+   {#if focusHere&&focus?.message}<span class="note cite-msg" role="status">{focus.message}</span>{/if}
    {#if actionError}<ErrorNote text={actionError}/>{/if}
   </div>
  {/if}
@@ -270,7 +308,7 @@
    {/key}
   {:else}
    {#key file?.id}
-    <ReferenceReader projectId={project.id} reader={current as RR} columns={columns.ref} {jump} onpage={onPage} onpages={n=>pageCount=n}
+    <ReferenceReader projectId={project.id} reader={current as RR} columns={columns.ref} {jump} cite={citeFocus} onpage={onPage} onpages={n=>pageCount=n}
      canRepair={!!file?.pdfRepairSource} repairLocked={starting||!!materialLock||isActive(pdfTask)} onrepair={repairPage}/>
    {/key}
   {/if}
@@ -307,6 +345,8 @@
  .menu-label{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
  .statusline{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--line);font-size:var(--text-sm);}
  .note{color:var(--fg-muted);}
+ .note.cite-msg{color:var(--fg);}
+ .back{flex:none;color:var(--accent-strong);font-weight:var(--weight-medium);}
  .link{border:0;background:none;padding:0;color:var(--accent);font-size:inherit;cursor:pointer;}
  .body{flex:1;min-height:0;position:relative;}
  .empty{max-width:520px;margin:var(--space-6) auto;padding:0 var(--space-4);}

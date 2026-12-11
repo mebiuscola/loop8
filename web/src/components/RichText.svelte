@@ -1,11 +1,13 @@
 <script lang="ts">
  // Renders AI text from lib/markdown.ts data (never as HTML). "chat" is the compact
  // Ask style; "doc" is the reading style used for Deep Dive documents.
- // Class citations become links that open the class at that moment.
+ // Class citations become links that open the class at that moment; Reading citations open the
+ // cited paragraph in the reading page (CitationLink, card 024).
  import {blocks,type Inline} from '../lib/markdown';
  import {clock} from '../lib/classroom';
  import {courseHref} from '../lib/router.svelte';
  import type {Project} from '../lib/api';
+ import CitationLink from './CitationLink.svelte';
 
  let {text,project,variant='chat'}:{text:string;project:Project;variant?:'chat'|'doc'}=$props();
  const parsed=$derived(blocks(text));
@@ -18,7 +20,7 @@
   {:else if p.kind==='bold'}<strong>{@render parts(p.parts)}</strong>
   {:else if p.kind==='italic'}<em>{@render parts(p.parts)}</em>
   {:else if p.kind==='code'}<code>{p.text}</code>
-  {:else if p.kind==='reference'}<a href={p.href} target="_blank" rel="noopener noreferrer">{p.text}</a>
+  {:else if p.kind==='reference'}<CitationLink courseId={project.id} href={p.href} text={p.text}/>
   {:else if project.sessions.some(s=>s.id===p.sessionId)}<a class="cite" href={courseHref(project.id,'class',encodeURIComponent(p.sessionId)+(p.ms===null?'':'/t/'+p.ms))} title={p.ms===null?'打开这节课':'在课堂中打开这一刻'}>{sessionName(p.sessionId)}{p.ms===null?'':' · '+clock(p.ms)}</a>
   {:else}<span class="cite">{sessionName(p.sessionId)}{p.ms===null?'':' · '+clock(p.ms)}</span>{/if}
  {/each}

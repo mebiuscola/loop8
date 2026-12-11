@@ -69,6 +69,8 @@ class Router{
  /** Course to show when the app opens with no hash. */
  lastCourse():string|null{return storage<string|null>(COURSE_KEY,null);}
  go(hash:string){if(location.hash!==hash)location.hash=hash;else this.sync();}
+ /** Go to another place in place of the current history entry (e.g. a citation address resolved to its page). */
+ replace(hash:string){history.replaceState(null,'',hash);this.sync();}
  /** Record a new position (e.g. the page scrolled to) without a history entry or a re-render. */
  remember(hash:string){
   if(location.hash===hash)return;
