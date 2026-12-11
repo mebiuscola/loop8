@@ -1031,8 +1031,10 @@ const server=http.createServer(async(req,res)=>{
    const input=await payload(req);
    if(input.confirm!==true)throw Error('请先确认退出共享的账号。');
    const settings=await config();
-   const selected=settings.modelProfiles.find(p=>isAcpProvider(p.provider)&&p.id===input.profileId);
-   if(!selected)throw Error('请先保存并选择要退出的 Antigravity 或 Claude 模型连接。');
+   // A saved model connection, or (signed in but no model chosen yet) the same account probe that sign-in uses.
+   let selected=settings.modelProfiles.find(p=>isAcpProvider(p.provider)&&p.id===input.profileId);
+   if(!selected&&input.profile&&typeof input.profile==='object'&&isAcpProvider(input.profile.provider)){validateModelRouting({modelProfiles:[input.profile],modelRoutes:{}});selected=input.profile;}
+   if(!selected)throw Error('请先登录要退出的 Antigravity 或 Claude 账号。');
    const profile={...selected,acpExecutable:acpPathsForSettings(settings)[selected.acpEntry]||selected.acpExecutable};
    return respond(res,200,await acpAccount(()=>acpRuntime.run(profile,{action:'logout'})));
   }

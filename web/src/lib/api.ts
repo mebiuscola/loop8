@@ -291,7 +291,7 @@ export const api={
  settingsTest:(kind:string,settings:Record<string,unknown>)=>post<TestJob>('/api/settings/test',{kind,settings}),
  testJob:(jobId:string)=>request<TestJob>('/api/settings/test/'+encodeURIComponent(jobId)),
  cancelTest:(jobId:string)=>post<unknown>('/api/settings/test/'+encodeURIComponent(jobId)+'/cancel',{}),
- acpLogout:(profileId:string)=>post<{message?:string}>('/api/settings/acp-logout',{profileId,confirm:true}),
+ acpLogout:(profileId:string,profile?:ModelProfile)=>post<{message?:string}>('/api/settings/acp-logout',{profileId,profile,confirm:true}),
  chatgptStatus:()=>request<ChatgptStatus>('/api/chatgpt/status'),
  chatgptLogin:(reconsent=false)=>post<{authorizationUrl:string}>('/api/chatgpt/login',{reconsent}),
  chatgptDisconnect:()=>post<unknown>('/api/chatgpt/disconnect',{}),

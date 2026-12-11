@@ -48,9 +48,12 @@
   }catch(e){if(account.status!=='ok')failed(e);/* the message is shown by JobView */}
  }
  let confirmLogout=$state(false),logoutMessage=$state('');
+ // Signed in (or models read before) is enough to sign out; no model needs to be chosen first.
+ const canLogout=$derived(inUse.length>0||acpStatus==='ok'||available.length>0);
  async function logout(){
   confirmLogout=false;logoutMessage='正在退出…';
-  try{const r=await api.acpLogout(inUse[0].id);logoutMessage=r?.message||'已退出登录。';model.setAccountModels(kind,[]);account.status='needLogin';account.problem='';}
+  // Without a chosen model, sign out with the same account probe that signing in uses.
+  try{const probe=model.accountProbe(kind);const r=await api.acpLogout(inUse[0]?.id||probe.id,inUse.length?undefined:probe);logoutMessage=r?.message||'已退出登录。';model.setAccountModels(kind,[]);account.status='needLogin';account.problem='';}
   catch(e){logoutMessage=(e as Error).message;}
  }
 
@@ -121,7 +124,7 @@
   {/if}
   <div class="actions">
    <button class="btn btn-primary" type="button" disabled={accountsBusy||!program} onclick={signIn}>{acpStatus==='ok'?'刷新可用模型':acpStatus==='needLogin'?'重新登录':'登录并读取模型'}</button>
-   {#if inUse.length}
+   {#if canLogout}
     {#if confirmLogout}
      <span class="confirm">退出后，所有 {name} 模型都需要重新登录才能使用。<button class="btn" type="button" onclick={logout}>确定退出</button><button class="btn btn-quiet" type="button" onclick={()=>confirmLogout=false}>取消</button></span>
     {:else}<button class="btn btn-quiet" type="button" disabled={accountsBusy} onclick={()=>confirmLogout=true}>退出登录</button>{/if}
