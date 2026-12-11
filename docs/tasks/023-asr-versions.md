@@ -3,7 +3,7 @@
 - 状态：审查中（待本机验证）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/asr-versions`
-- PR：（开 PR 后填写）
+- PR：https://github.com/mebiuscola/loop8/pull/21
 - 用户批准：2026-12-11。用户问"怎么选择使用哪个模型"，要求"纵览全局，给出一个合适的方案"。方案文件：`/mnt/project-files/transcription/选模型与字幕版本-方案.md`。决策卡选"同一个模型重新识别时替换旧的那份"。默认模型放在设置里、不做对照，按方案的建议先做。
 
 ## 目标（用户能感到的变化）
