@@ -29,6 +29,7 @@ import {materialDeleteJournal,materialDeletionPlan,deleteMaterial} from './lib/m
 import {legacyReading} from './lib/reader.mjs';
 import {receiveAudio,serveAudio,serveLocalFile,streamHash} from './lib/audio.mjs';
 import {resolveReadingReference} from './lib/reading-index.mjs';
+import {locateReadingReference} from './lib/reading-locate.mjs';
 import {migrateReadingCitations} from './lib/reading-references.mjs';
 import {loadTranscript,digest} from './lib/transcript.mjs';
 import {asrService} from './lib/asr/service.mjs';
@@ -1138,7 +1139,7 @@ const server=http.createServer(async(req,res)=>{
    const pendingMaterial=p.weekDeletionPending?null:await materialDeleteJournal(dir);
    if(pendingMaterial&&!action&&method==='GET')return respond(res,200,{...p,materialDeletionPending:{sourceId:pendingMaterial.sourceId,...pendingMaterial.summary}});
    if(pendingMaterial&&action&&!['material-delete','material-delete-plan','task-cancel','queue-cancel'].includes(action))throw Error('请先完成待清理的材料删除。');
-   if(['reader','analysis','ask','output','transcript','reading-reference-data','reading-pdf','reference-reader','reference-file'].includes(action)&&await materialCommitPending(dir))return respond(res,409,{error:'材料结果正在提交；若持续出现，请重启以恢复完整提交。'});
+   if(['reader','analysis','ask','output','transcript','reading-reference-data','reading-reference-locate','reference-reader','reference-file'].includes(action)&&await materialCommitPending(dir))return respond(res,409,{error:'材料结果正在提交；若持续出现，请重启以恢复完整提交。'});
    if(['output','transcript','reader'].includes(action)&&await json(path.join(dir,'.output-transaction.json'),null))return respond(res,409,{error:'结果正在提交；如果此提示持续出现，请重启软件完成恢复。'});
    if(!action&&method==='GET'){
     for(const job of readingJobs(id)){
@@ -1152,9 +1153,10 @@ const server=http.createServer(async(req,res)=>{
     return respond(res,200,p);
    }
    if(p.weekDeletionPending&&!['week-delete','week-delete-plan'].includes(action))throw Error('整周课程尚未删除完成，请先继续删除。');
-   if(action==='reading-reference'&&method==='GET'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'",'X-Content-Type-Options':'nosniff'});return res.end(await readFile(path.join(ROOT,'public','reading-reference.html')));}
+   // Old citation addresses (exported Markdown, copied links) open the cited paragraph in the app's reading page (card 024).
+   if(action==='reading-reference'&&method==='GET'){const ref=url.searchParams.get('ref')||'';if(!/^[A-Za-z0-9_-]{1,1800}$/.test(ref))return respond(res,400,{error:'Reading 引用无效。'});res.writeHead(302,{'Location':'/#/w/'+encodeURIComponent(p.id)+'/read/cite/'+ref,'Cache-Control':'no-store'});return res.end();}
+   if(action==='reading-reference-locate'&&method==='GET')return respond(res,200,await locateReadingReference(p,dir,url.searchParams.get('ref')));
    if(action==='reading-reference-data'&&method==='GET'){const data=await resolveReadingReference(p,dir,url.searchParams.get('ref'));const {file,...publicData}=data;return respond(res,200,publicData);}
-   if(action==='reading-pdf'&&['GET','HEAD'].includes(method)){const data=await resolveReadingReference(p,dir,url.searchParams.get('ref'));if(!/\.pdf$/i.test(data.file.name))throw Error('原件不是 PDF。');return serveLocalFile(req,res,dir,data.file,{mime:'application/pdf'});}
    // 我的笔记 (docs/tasks/015-my-notes.md): the user's own words, stored in Notes/notes.json.
    if(action==='notes'){
     if(!parts[4]&&method==='GET')return respond(res,200,{notes:sortNotes(p,await readNotes(dir))});
@@ -1484,7 +1486,7 @@ const server=http.createServer(async(req,res)=>{
   // The old frontend was removed in 2.26.0; its address leads to the new one.
   if(method==='GET'&&(url.pathname==='/legacy'||url.pathname==='/legacy/')){res.writeHead(302,{Location:'/'});return res.end();}
   // Standalone pages' scripts and styles: page rendering (parse-render, pptx-frame) and the citation viewer.
-  if(method==='GET'&&['/parse-render.js','/render-audit.js','/pptx-frame.js','/reading-reference.js','/reading-reference.css'].includes(url.pathname)){const file=url.pathname.slice(1);res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css':'text/javascript','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; object-src 'none'; frame-src 'self'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'});return res.end(await readFile(path.join(ROOT,'public',file)));}
+  if(method==='GET'&&['/parse-render.js','/render-audit.js','/pptx-frame.js'].includes(url.pathname)){const file=url.pathname.slice(1);res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css':'text/javascript','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; object-src 'none'; frame-src 'self'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'});return res.end(await readFile(path.join(ROOT,'public',file)));}
   respond(res,404,{error:'未找到页面。'});
  }catch(e){respond(res,[404,409].includes(e.httpStatus)?e.httpStatus:400,{error:e.message});}finally{releaseRequest?.();if(!['GET','HEAD'].includes(req.method)&&/^\/api\/(projects|courses)(\/|$)/.test(req.url||''))broadcast({type:'list'});}
 });

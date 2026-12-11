@@ -15,7 +15,7 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 | `server.mjs` | HTTP 服务与全部路由 | 可以，但接口变化要同步 `docs/API.md` |
 | `lib/` | 业务逻辑（解析、模型路由、ACP、缓存、讲稿、Deep Dive 等） | 谨慎；改动必须有测试 |
 | `skills/` | **本应用调用 AI 时使用的提示词**（不是开发助手的 skills） | 只在明确要求时修改 |
-| `public/` | 新前端构建产物（`public/next/`）和几个独立页面（原页渲染、引文原文对照）与第三方库 | `public/next/` 只由构建生成，不手改 |
+| `public/` | 新前端构建产物（`public/next/`）和几个独立页面（原页渲染）与第三方库 | `public/next/` 只由构建生成，不手改 |
 | `test/` | `node --test` 测试 | 新功能和修复都要补测试 |
 | `docs/` | 开发文档：进度（`STATUS.md`）、系统结构与关键机制（`ARCHITECTURE.md`）、接口清单（`API.md`）、问题清单（`UI-ISSUES.md`）、信息架构（`IA-PROPOSAL.md`） | 随改随更新 |
 | `data/` | **用户的私人课程资料与设置（含凭据）** | **禁止读取内容、修改、删除或提交** |
@@ -168,7 +168,7 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
   - `web/`：前端源码。`web/src/lib/api.ts` 是唯一调用后端的地方；阅读数据缓存在 `web/src/lib/reader-cache.svelte.ts`（阅读页与概览共用）。
   - `public/next/`：构建产物，**提交进仓库**（用户不运行 npm）。改了 `web/` 必须重新构建并一起提交。
   - 页面在 `/` 提供，构建资源在 `/next/…`（`/next`、`/legacy` 跳回 `/`）。
-  - `public/` 根目录只剩服务端需要的独立页面：`parse-render.*`、`render-audit.js`、`pptx-frame.*`（原页渲染与实时预览）、`reading-reference.*`（引文原文对照）和 `vendor/`。新鲜度规则在 `lib/workflow.mjs`，`web/src/lib/classroom.ts`、`deepdive.ts` 与之保持一致。
+  - `public/` 根目录只剩服务端需要的独立页面：`parse-render.*`、`render-audit.js`、`pptx-frame.*`（原页渲染与实时预览）和 `vendor/`。新鲜度规则在 `lib/workflow.mjs`，`web/src/lib/classroom.ts`、`deepdive.ts` 与之保持一致。
   - 浏览器测试通过 `test/helpers/app.mjs` 驱动界面（按看得见的文字和标签找元素）。
 - **用户运行方式：** 双击 `Start.cmd`，不需要 npm、不需要构建。构建工具只是开发依赖，写在 `web/package.json`，装在 `web/node_modules/`（不碰根目录随包分发的 `node_modules/`）。用户运行的是这个文件夹当前检出的分支。
 - **样式：** 颜色、字号、间距、状态色全部用 `web/src/styles/tokens.css` 中的变量，组件里不写裸色值；状态词和按钮位置遵守 `docs/IA-PROPOSAL.md` 第 2 节。

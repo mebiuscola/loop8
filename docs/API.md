@@ -26,7 +26,7 @@
 | GET | `/` | 新前端页面（`public/next/index.html`） |
 | GET | `/next`、`/next/`、`/next/index.html` | `302` 跳到 `/`（地址栏中的 `#/…` 保留） |
 | GET | `/legacy`、`/legacy/` | `302` 跳到 `/`（旧前端已在 v2.26.0 删除） |
-| GET | `/parse-render.*`、`/render-audit.js`、`/pptx-frame.*`、`/reading-reference.js`、`/reading-reference.css` | 独立页面：原页渲染、实时 PPTX 预览、引文原文对照 |
+| GET | `/parse-render.*`、`/render-audit.js`、`/pptx-frame.*` | 独立页面：原页渲染、实时 PPTX 预览 |
 | GET | `/next/…` | 新前端构建产物，来自 `public/next/`。`index.html` 不缓存，其余带哈希的资源长期缓存；CSP 不允许内联脚本。未构建时返回 `404 {error:"新界面尚未构建。"}`；越出目录的路径返回 `400` |
 
 ## 0. 课程（把不同周的同一门课归在一起，2026-12-06）
@@ -226,9 +226,9 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 |---|---|---|
 | GET | `/api/projects/:id/reference-reader?source=` | 段落、译文和进度。段落是阅读用的整段：被换页、脚注或图隔开的同一句已接上，超过约 2500 字符的段只在句末分开；跨页的段落在开始页返回，带 `endPageIndex`（结束页，从 0 起）。`pageBreakChecks`：还要请模型判断的换页处数量（上一页的长段没有说完、下一页以大写或数字开始，规则判断不了）；下次翻译开始时先判断，答案存在 `Parsed/<id>/page-breaks.json`。`stale`：已发布译文对应的原件或解析与当前不同。`sourceChanged`：已发布译文记录了原件哈希，且与当前原件哈希不同。`terminology`：本文术语表 `{terms:[{english,chinese,scope,pages,alternatives?}],status:"complete"|"partial",error,current}` 或 null（current 为 false 表示原文解析已更新，下次翻译时重新整理）。AI 整理，界面与原文、译文分开显示 |
 | GET/HEAD | `/api/projects/:id/reference-file?source=` | 参考文献 PDF 原件 |
-| GET | `/api/projects/:id/reading-reference?ref=` | 独立的引用查看页面（HTML） |
-| GET | `/api/projects/:id/reading-reference-data?ref=` | 引用数据 |
-| GET/HEAD | `/api/projects/:id/reading-pdf?ref=` | 引用对应的 PDF |
+| GET | `/api/projects/:id/reading-reference?ref=` | 旧的引文地址（Deep Dive、提问回答、导出的 Markdown 里的 Reading 引文链接）。`302` 转到应用内 `/#/w/<id>/read/cite/<ref>`，由阅读页定位（卡 024；原来的独立页面已删除） |
+| GET | `/api/projects/:id/reading-reference-locate?ref=` | 引文在双语阅读页里的位置，供跳转和悬停小卡使用，不调用模型。总是 `200`：`{status, message, sourceId, source, role, pageIndex, printedPage, excerpt, evidenceKind, paragraph}`。`status`：`found`（找到段落）、`page`（引文有效但双语正文里没有这段，只能到页）、`visual`（引的是 AI 图像描述，不在双语正文里）、`stale`（原件或解析在生成后更新过，无法精确定位；只给 `sourceId`/`source`）、`courseware`（这份材料已改为课件，`pageIndex` 指课件页）、`removed`（材料已移除或改作 BB 材料）、`invalid`（本地引用记录不存在）。`paragraph`：`{key, english, chinese, status}`，`key` 与 `reference-reader` 段落的 `key` 相同；没有时为 null。`message`：给用户看的一句说明（`found` 时为空） |
+| GET | `/api/projects/:id/reading-reference-data?ref=` | 引用数据（兼容旧用法；原件或解析变化时 `400`） |
 
 复用课件解析的参考文献只在正文段落里返回原文，旧译文按原段落匹配。`needsReparse` 为真表示旧课件解析没有可读的文献原文，可重新解析 PDF。原件和解析报告仍保留。
 
