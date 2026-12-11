@@ -312,7 +312,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 ## 8. 设置与模型连接
 
-`acpConcurrency` 和 `chatgptConcurrency` 可通过 `/api/settings/editor` 的 `advanced` 分类保存，分别限制全应用同时进行的 Antigravity 和 ChatGPT 模型请求数，各自只接受整数 1 或 2，默认 2。生成、AI 解析、提问、单页试解析和模型测试共用这两个上限。超额请求等待空位。要超过 2，必须先找到 Google / OpenAI 官方说明并写进文档。
+`acpConcurrency` 和 `chatgptConcurrency` 可通过 `/api/settings/editor` 的 `advanced` 分类保存，分别限制全应用同时进行的 Antigravity 和 ChatGPT 模型请求数，默认都是 2；`acpConcurrency` 只接受整数 1 或 2，`chatgptConcurrency` 接受整数 1 到 5（用户 2026-12-11 要求放宽；OpenAI 只写了用量上限，额度用完时全应用暂停 ChatGPT 请求）。生成、AI 解析、提问、单页试解析和模型测试共用这两个上限。超额请求等待空位。Antigravity 要超过 2，必须先找到 Google 官方说明并写进文档。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|

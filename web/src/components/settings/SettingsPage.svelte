@@ -48,7 +48,7 @@
  ];
  const advancedFields:Field[]=[
   {key:'acpConcurrency',label:'Antigravity 同时请求数',type:'select',choices:[[1,'1'],[2,'2']],hint:'要超过 2，需先有 Google 官方说明。Claude 订阅也使用这个数。'},
-  {key:'chatgptConcurrency',label:'ChatGPT 同时请求数',type:'select',choices:[[1,'1'],[2,'2']],hint:'要超过 2，需先有 OpenAI 官方说明。'},
+  {key:'chatgptConcurrency',label:'ChatGPT 同时请求数',type:'select',choices:[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5']],hint:'最多 5。调高会更快用完 ChatGPT 额度；额度用完时会暂停所有 ChatGPT 请求。'},
   {key:'contextConcurrency',label:'材料背景整理并发数',type:'number',min:1,max:8},
   {key:'parseConcurrency',label:'材料解析并发数',type:'number',min:1,max:4},
   {key:'chunkChars',label:'分段字符数',type:'number',min:1500,max:15000},

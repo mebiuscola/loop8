@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {taskResources,conflicts,blockingTasks,ACTIVE_STATUSES} from '../lib/task-resources.mjs';
-import {providerLimiter,normalizeConcurrency,PROVIDER_LIMIT} from '../lib/provider-limits.mjs';
+import {providerLimiter,normalizeConcurrency,PROVIDER_LIMIT,PROVIDER_MAX} from '../lib/provider-limits.mjs';
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const week=()=>({id:'Week_S',bbText:'intro',
@@ -86,6 +86,25 @@ test('Antigravity and ChatGPT default to two requests at a time, and two is the 
  assert.equal(normalizeConcurrency(1),1);
  assert.equal(normalizeConcurrency(2),2);
  for(const bad of [0,3,4,1.5,'2',null])assert.throws(()=>normalizeConcurrency(bad),/1.*2/);
+});
+
+test('ChatGPT may be set to 1–5 requests at a time; Antigravity and Claude stay at most 2',async()=>{
+ assert.deepEqual(PROVIDER_MAX,{'antigravity-acp':2,'claude-acp':2,'chatgpt-plan':5});
+ for(const ok of [1,2,3,4,5])assert.equal(normalizeConcurrency(ok,5),ok);
+ assert.equal(normalizeConcurrency(undefined,5),2);
+ for(const bad of [0,6,2.5,'3',null])assert.throws(()=>normalizeConcurrency(bad,5),/1.*5/);
+ assert.throws(()=>providerLimiter({'antigravity-acp':3}),/1.*2/);
+ assert.throws(()=>providerLimiter({'claude-acp':3}),/1.*2/);
+ const limits=providerLimiter({'chatgpt-plan':5});
+ assert.throws(()=>limits.configure('antigravity-acp',3),/1.*2/);
+ assert.throws(()=>limits.configure('chatgpt-plan',6),/1.*5/);
+ let running=0,peak=0;
+ const call=()=>limits.run('chatgpt-plan',async()=>{running++;peak=Math.max(peak,running);await new Promise(r=>setTimeout(r,20));running--;});
+ await Promise.all(Array.from({length:8},call));
+ assert.equal(peak,5);
+ limits.configure('chatgpt-plan',3);peak=0;
+ await Promise.all(Array.from({length:8},call));
+ assert.equal(peak,3);
 });
 
 test('the limiter keeps each provider within its limit across all tasks, and providers do not wait for each other',async()=>{
