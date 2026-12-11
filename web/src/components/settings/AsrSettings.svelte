@@ -15,7 +15,8 @@
  async function act(run:()=>Promise<AsrStatus>){error='';try{status=await run();}catch(e){error=e instanceof ApiError?e.message:String(e);}}
  const mb=(n:number)=>n>=1e9?(n/1e9).toFixed(2)+' GB':Math.max(1,Math.round(n/1e6))+' MB';
  const missingAll=$derived(status?.components.filter(c=>c.supported&&!c.installed&&c.job?.status!=='running')||[]);
- async function installAll(){for(const c of missingAll)await act(()=>api.asrInstall(c.id));}
+ async function installSome(list:AsrComponent[]){for(const c of list)await act(()=>api.asrInstall(c.id));}
+ const installAll=()=>installSome(missingAll);
  function stateText(c:AsrComponent){
   if(c.job?.status==='running')return '下载中 '+Math.floor(c.job.received/Math.max(1,c.job.total)*100)+'%';
   if(c.installed)return '已下载';
@@ -36,7 +37,10 @@
    <ul class="models" aria-label="识别模型">
     {#each status.models as m (m.id)}
      <li><strong>{m.name}</strong><span class="muted">{m.languages}</span>
-      {#if m.missing.length}<span class="tag">还需要：{m.missing.join('、')}</span>{:else}<span class="tag ok">可以使用</span>{/if}</li>
+      {#if m.missing.length}<span class="tag">还需要：{m.missing.join('、')}</span>
+       {@const need=status.components.filter(c=>m.missingIds.includes(c.id)&&c.supported&&c.job?.status!=='running')}
+       {#if need.length&&status.models.length>1}<button class="btn" onclick={()=>installSome(need)}>下载这些（{mb(need.reduce((n,c)=>n+c.size,0))}）</button>{/if}
+      {:else}<span class="tag ok">可以使用</span>{/if}</li>
     {/each}
    </ul>
    <p class="muted">自动区分讲师和学生：{status.speakers?.installed?'已可用，每次识别后自动标出。':'可选。下载"讲师 / 学生区分模型"（约 46 MB）后，每次识别都会自动标出。'}说得最多且明显占优的人标为讲师，其他能分清的人标为学生，拿不准的不标；没有明显的主讲人时都不标。这是机器判断，生成讲稿时照此使用。</p>
@@ -45,7 +49,7 @@
   </section>
 
   <section class="card">
-   <header><h2>组件</h2><p>许可：Parakeet 模型按 CC-BY-4.0 署名使用；FFmpeg 为 GPL 程序，本应用只把它当作独立程序调用来解码录音。</p></header>
+   <header><h2>组件</h2><p>许可：Parakeet 模型按 CC-BY-4.0 署名使用；Whisper 模型和 whisper.cpp 为 MIT 许可，Whisper 识别程序里带有 NVIDIA 的 CUDA 运行库；FFmpeg 为 GPL 程序。本应用只把 FFmpeg 和 Whisper 识别程序当作独立程序调用。Whisper 第一次在显卡上运行时，显卡驱动可能要先准备几分钟。</p></header>
    <table>
     <thead><tr><th>组件</th><th>大小</th><th>许可 · 来源</th><th>状态</th><th></th></tr></thead>
     <tbody>
