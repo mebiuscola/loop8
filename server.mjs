@@ -1492,7 +1492,8 @@ server.requestTimeout=0;
 const port=Number(process.env.PORT||4317);
 server.on('error',e=>{console.error(e.code==='EADDRINUSE'?`Port ${port} is already in use. Close the existing app or set PORT to another port.`:e.message);process.exitCode=1;});
 server.requestTimeout=30*60*1000;
-for(const event of ['SIGINT','SIGTERM'])process.once(event,async()=>{
+// SIGHUP: the Start.cmd window was closed (Windows gives a few seconds); background programs stop with the app.
+for(const event of ['SIGINT','SIGTERM','SIGHUP'])process.once(event,async()=>{
  stopping=true;
  const guard=setTimeout(()=>process.exit(0),4000);guard.unref();
  const controls=[...runningTasks.values()];

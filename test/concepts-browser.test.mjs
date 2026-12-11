@@ -75,9 +75,11 @@ test('concept index: create an entry, follow it across weeks, underline in the r
   await select(ui,'main p[lang=en]','every quiet room');
   await click(ui,'归到条目…');
   await click(ui,'uncanny','dialog button');
+  // Wait until it is saved (the dialog offers 打开条目); the automatic place already shows these words.
+  await waitText(ui,'打开条目','dialog');
   await go(ui,entryHash.slice(1));
-  await waitText(ui,'every quiet room','main');
-  assert.match(await text(ui,'main'),/我归到这里的原文/);
+  await waitText(ui,'我归到这里的原文','main');
+  assert.match(await text(ui,'main'),/every quiet room/);
 
   // 5. Selected words become a new entry.
   await go(ui,'/w/'+weeks[0].id+'/read/ref/'+encodeURIComponent(weeks[0].ref)+'/p/1');
@@ -86,6 +88,7 @@ test('concept index: create an entry, follow it across weeks, underline in the r
   await waitFor(ui,"document.querySelector('dialog input')?.value==='Freud'",{label:'name prefilled'});
   await fill(ui,'类型','person');
   await click(ui,'保存','dialog button');
+  await waitText(ui,'打开条目','dialog');
   const list=await api('/api/concepts');
   const freud=list.entries.find(e=>e.name==='Freud');
   assert(freud,JSON.stringify(list.entries));assert.equal(freud.type,'person');assert.equal(freud.weeks,1);
