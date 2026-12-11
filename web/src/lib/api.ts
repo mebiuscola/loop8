@@ -32,7 +32,7 @@ export interface SourceFile{id:string;name:string;sessionId?:string;role:'bb'|'p
 /** Settings → 语音识别: downloadable components and the models they make usable. */
 export interface AsrComponent{id:string;name:string;license:string;credit:string;supported:boolean;size:number;installed:boolean;
  job:{status:'running'|'done'|'error'|'cancelled';received:number;total:number;error:string}|null;}
-export interface AsrStatus{components:AsrComponent[];models:{id:string;name:string;languages:string;missing:string[]}[];defaultModel:string;}
+export interface AsrStatus{components:AsrComponent[];models:{id:string;name:string;languages:string;missing:string[];missingIds:string[]}[];defaultModel:string;}
 export type Role='bb'|'ppt'|'reading';
 /** What a page redo does again: the whole page, or only its translation or explanation. */
 export type RedoPart='all'|'translation'|'explanation';

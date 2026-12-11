@@ -654,10 +654,10 @@ async function runTranscription(id,key,task,request,control){
  audio.sha256??=await streamHash(sourcePath(dir,audio.stored));
  const minutes=ms=>(ms/60000).toFixed(ms<600000?1:0);
  let shown=0,chain=Promise.resolve();
- const progress=async({doneMs,totalMs})=>{
+ const progress=async({doneMs,totalMs,device})=>{
   const now=Date.now();if(now-shown<2000&&doneMs<totalMs)return;shown=now;
   const latest=await getClass(id),current=taskRecord(latest,key);if(current?.status!=='running')return;
-  current.stage='识别中 · '+minutes(doneMs)+(totalMs?' / '+minutes(totalMs):'')+' 分钟';current.recognized={doneMs,totalMs};
+  current.stage='识别中'+(device?'（'+device+'）':'')+' · '+minutes(doneMs)+(totalMs?' / '+minutes(totalMs):'')+' 分钟';current.recognized={doneMs,totalMs};
   await putClass(latest);
  };
  const result=await asr.run({classDir:dir,sessionId:session.id,audio,audioPath:sourcePath(dir,audio.stored),modelId:request.model,fresh:request.fresh,signal:control.signal,
