@@ -28,17 +28,18 @@ export interface SourceFile{id:string;name:string;sessionId?:string;role:'bb'|'p
  parseSource?:'text-layer'|'mineru';pdfRepairSource?:'text-layer'|'mineru';
  size?:number;parsed?:boolean;error?:string;aiParse?:AiParse|null;aiTask?:Task;externalAnalysis?:string;importSummary?:unknown;
  /** Subtitles made by local speech recognition from a recording (docs/tasks/018-transcription-parakeet.md). */
- origin?:{kind:'asr';model:string;modelName:string;engine:string;audioId:string;created:string;speakers?:SpeakerSummary};}
+ origin?:{kind:'asr';model:string;modelName:string;engine:string;audioId:string;created:string;speakers?:SpeakerSummary;/** A newer recognition with the same model replaced it; kept only while the script still uses it (card 023). */replacedBy?:string};}
 /** What the Lecturer / Student step found (card 020). */
 export interface SpeakerSummary{speakers?:number;lecturer?:boolean;lecturerShare?:number;labelled?:number;students?:number;error?:string;}
 /** Settings → 语音识别: downloadable components and the models they make usable. */
 export interface AsrComponent{id:string;name:string;license:string;credit:string;supported:boolean;size:number;installed:boolean;
  job:{status:'running'|'done'|'error'|'cancelled';received:number;total:number;error:string}|null;}
-export interface AsrStatus{components:AsrComponent[];models:{id:string;name:string;languages:string;missing:string[];missingIds:string[]}[];defaultModel:string;speakers?:{installed:boolean};}
+export interface AsrStatus{components:AsrComponent[];models:{id:string;name:string;languages:string;summary:string;missing:string[];missingIds:string[]}[];defaultModel:string;speakers?:{installed:boolean};}
 export type Role='bb'|'ppt'|'reading';
 /** What a page redo does again: the whole page, or only its translation or explanation. */
 export type RedoPart='all'|'translation'|'explanation';
 export interface MaterialDeletePlan{name:string;sharedOriginal?:boolean;notes?:number;}
+export interface SubtitleDeletePlan{fileId:string;name:string;model:string|null;recognised:boolean;inUse:boolean;scriptBasis:boolean;deletable:boolean;reason:string;}
 export interface SessionDeletePlan{title:string;subtitles:number;recordings:number;versions?:number;notes?:number;}
 export interface WeekDeletePlan{name:string;sessions:number;materials:number;subtitles:number;recordings:number;notes?:number;}
 export interface PartialResults{source:string;role:string;requiresComplete:boolean;total:number;completed:number;missing:number[];
@@ -50,7 +51,7 @@ export interface SessionAudio{fileId:string;srtId:string|null;srtHash:string|nul
 /** Fingerprints of what the course context read from each material (lib/material-inputs.mjs). */
 export type MaterialInputs=Record<string,{name:string;role:string;hash:string}>;
 export interface AnalysisMeta{materialInputs?:MaterialInputs;generation?:string;generated?:string;materialRevision?:number;scriptGeneration?:string;outputRevision?:number;centralQuestion?:string;citationIssues?:unknown[];/** 我的笔记 given to the model for this Deep Dive, and which notes were read (null: turned off). */notesUsed?:number;notesKey?:string|null;}
-export interface Session{id:string;type:'Lecture'|'Seminar'|'Other'|string;title:string;date?:string;revision:number;srtId?:string;generation?:string;generated?:string;materialRevision?:number;materialInputs?:MaterialInputs;outputRevision?:number;analysis?:AnalysisMeta;artifactStatus?:{script?:string;deepDive?:string};analysisError?:string;audio?:SessionAudio;}
+export interface Session{id:string;type:'Lecture'|'Seminar'|'Other'|string;title:string;date?:string;revision:number;srtId?:string;generation?:string;generated?:string;materialRevision?:number;materialInputs?:MaterialInputs;outputRevision?:number;analysis?:AnalysisMeta;artifactStatus?:{script?:string;deepDive?:string};analysisError?:string;audio?:SessionAudio;/** The subtitles the current script was made from. */sourceSrtId?:string;}
 export interface TranscriptParagraph{id:string;chapter:string;speaker:'Lecturer'|'Student'|'Unclear speaker';startMs:number;endMs:number;cueIds:number[];english:string;chinese:string;corrections:string[];}
 export interface TranscriptAudio extends SessionAudio{name:string;url:string;matched:boolean;}
 export type Transcript={available:false;message:string}|{available:true;sessionId:string;srtId:string;paragraphs:TranscriptParagraph[];contentAudit?:{segmentIndex:number;issues:string[]}[];legacy:boolean;audio:TranscriptAudio|null};
@@ -199,7 +200,10 @@ export const api={
  asrStatus:()=>request<AsrStatus>('/api/asr'),
  asrInstall:(componentId:string)=>post<AsrStatus>('/api/asr/install',{id:componentId}),
  asrInstallCancel:(componentId:string)=>post<AsrStatus>('/api/asr/install-cancel',{id:componentId}),
- transcribe:(id:string,sessionId:string,model?:string,fresh=false)=>post<Project>(project(id)+'/process',{mode:'transcribe',sessionId,...(model?{model}:{}),...(fresh?{fresh:true}:{})}),
+ asrDefault:(model:string)=>post<AsrStatus>('/api/asr/default',{model}),
+ transcribe:(id:string,sessionId:string,o:{model?:string;fresh?:boolean;speakers?:boolean;labelOnly?:boolean}={})=>post<Project>(project(id)+'/process',{mode:'transcribe',sessionId,...(o.model?{model:o.model}:{}),...(o.fresh?{fresh:true}:{}),...(o.speakers===false?{speakers:false}:{}),...(o.labelOnly?{labelOnly:true}:{})}),
+ subtitleDeletePlan:(id:string,fileId:string)=>request<SubtitleDeletePlan>(project(id)+'/subtitle-delete-plan?file='+encodeURIComponent(fileId)),
+ subtitleDelete:(id:string,fileId:string)=>post<Project>(project(id)+'/subtitle-delete',{fileId,confirm:true}),
  sessionSrt:(id:string,sessionId:string,fileId:string)=>post<Project>(project(id)+'/session-srt',{sessionId,fileId}),
  subtitleUrl:(id:string,fileId:string,format:'srt'|'vtt'|'txt')=>project(id)+'/subtitle-export?id='+encodeURIComponent(fileId)+'&format='+format,
 

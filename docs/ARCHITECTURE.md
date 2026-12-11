@@ -45,6 +45,7 @@
 
 - **Whisper（卡 019）：** `engines/whisper-cpp.mjs` 同样用 sherpa-onnx 的 Silero VAD 切出语音段（`createDetector`），每段转成 16 kHz WAV 发给本机的 `whisper-server`（`--host 127.0.0.1`、空闲端口、`-l en`、模型只加载一次），启动后先发 1 秒静音预热，请求用 node:http 不设回应超时（第一次在新显卡上可能要现编译），应用退出时一并结束它，识别完关掉。whisper.cpp 的 CUDA 12.4 版带 PTX，RTX 50 第一次用时由显卡驱动即时编译；没有可用显卡时 ggml 自动用处理器。需要系统装有 Microsoft Visual C++ 运行库。
 - **讲师 / 学生（卡 020）：** 识别完成后，如果装了 `speakers` 组件，就在单独的 Node 子进程（`lib/asr/diarize-child.mjs`）里跑 sherpa-onnx 的离线说话人区分（这一步要整段录音一次算完，会占住进程），结果存在 `speakers.json`。再用 `labelCues` 按用户定的规则给字幕加标签：讲师要占一半以上且至少是第二名的两倍，每条字幕要有一个人占 70% 以上，不到 3 秒的人不算。标签是机器判断，记在字幕文件的 `origin.speakers`。
+- **字幕版本（卡 023）：** `lib/asr/versions.mjs` 决定哪些识别版本被新结果替换（同一节、同一份录音、同一个模型）、哪些可以删。本节正在用的（`srtId`）和当前讲稿依据的（`sourceSrtId`，旧讲稿读 `Transcript_Reader.json` 的 `srtId`）一律保留，否则旧讲稿打不开。识别完成、换字幕、讲稿生成完成后，`server.mjs` 的 `tidyVersions` / `dropVersions` 清掉不再被用到的旧版本，先保存清单再删文件。界面上，课堂工作区顶部的 `RecordingStrip`（录音和字幕）和 `RecognizeDialog`（识别录音小窗）是独立组件，重设计后放进本周页的课堂工作区；默认模型存在识别组件文件夹的 `preferences.json`。
 
 ### 课前问题（任务 008、010）
 

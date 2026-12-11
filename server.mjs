@@ -34,6 +34,7 @@ import {loadTranscript,digest} from './lib/transcript.mjs';
 import {asrService} from './lib/asr/service.mjs';
 import {asrRoot} from './lib/asr/install.mjs';
 import {exportSubtitles} from './lib/asr/export.mjs';
+import {isRecognised,markReplaced,prunable,deletePlan} from './lib/asr/versions.mjs';
 import http from 'node:http';
 import {readFile,writeFile,mkdir,readdir,rm,copyFile,access,stat} from 'node:fs/promises';
 import path from 'node:path';
@@ -415,7 +416,12 @@ function processRequest(p,input){
  // Redo only results made with older thinking/output settings (docs/tasks/021-cache-reuse.md).
  if(input.refreshStale===true&&['session','analysis','week'].includes(mode)&&!request.fresh)request.refreshStale=true;
  if(mode==='session'||mode==='analysis')request.sessionId=input.sessionId||p.sessions.find(s=>s.srtId)?.id;
- if(mode==='transcribe'){request.sessionId=String(input.sessionId||'');request.model=asr.model(input.model).id;}
+ if(mode==='transcribe'){
+  request.sessionId=String(input.sessionId||'');request.model=asr.model(input.model).id;
+  // Card 023: the Lecturer / Student step can be turned off for a run; labelOnly = only add labels to a version, do not switch to it.
+  if(input.speakers===false)request.speakers=false;
+  if(input.labelOnly===true)request.labelOnly=true;
+ }
  if(['reference','reading','ai'].includes(mode))request.sourceId=input.sourceId;
  if(mode==='reading'&&input.engine!==undefined){
   if(!['mineru',...repairEngines].includes(input.engine))throw Error('无效的 PDF 解析方式。');
@@ -660,7 +666,7 @@ async function runTranscription(id,key,task,request,control){
   current.stage=phase==='speakers'?'区分讲师和学生…':'识别中'+(device?'（'+device+'）':'')+' · '+minutes(doneMs)+(totalMs?' / '+minutes(totalMs):'')+' 分钟';current.recognized={doneMs,totalMs};
   await putClass(latest);
  };
- const result=await asr.run({classDir:dir,sessionId:session.id,audio,audioPath:sourcePath(dir,audio.stored),modelId:request.model,fresh:request.fresh,signal:control.signal,
+ const result=await asr.run({classDir:dir,sessionId:session.id,audio,audioPath:sourcePath(dir,audio.stored),modelId:request.model,fresh:request.fresh,speakers:request.speakers!==false,signal:control.signal,
   onProgress:value=>{chain=chain.then(()=>progress(value)).catch(()=>{});}});
  await chain;
  control.signal.throwIfAborted();control.publishing=true;
@@ -675,14 +681,42 @@ async function runTranscription(id,key,task,request,control){
  if(!placed.existing||placed.existing.origin?.kind==='asr')file.origin={kind:'asr',model:result.model.id,modelName:result.model.name,engine:result.model.engine,audioId:audio.id,audioSha256:audio.sha256,created:new Date().toISOString(),
   // Lecturer / Student labels in this file are the machine's guess (card 020), never the user's.
   ...(result.speakers?{speakers:result.speakers}:{})};
- const current=latest.files.find(f=>f.id===target.srtId),adopted=!current||current.origin?.kind==='asr';
+ // One recognised version per model and recording (card 023): older ones are replaced.
+ const replaced=isRecognised(file)?markReplaced(latest.files,target,file):[];
+ const current=latest.files.find(f=>f.id===target.srtId);
+ const adopted=!current||current.id===file.id||replaced.includes(current)||isRecognised(current)&&!request.labelOnly;
  if(adopted)useSubtitles(target,file,digest(bytes));
+ const gone=dropVersions(latest,target,prunable(latest.files,target,await scriptSrtId(dir,target)));
  latest.revision++;
  const record=taskRecord(latest,key);
  Object.assign(record,{status:'complete',stage:'识别完成 · '+result.cues+' 条字幕'+speakerNote(result.speakers)+(adopted?'':'；本节已有上传的字幕，仍在使用'),finished:new Date().toISOString(),
   result:{fileId:file.id,cues:result.cues,durationMs:result.durationMs,model:result.model.id,adopted,...(result.speakers?{speakers:result.speakers}:{})}});
  delete record.recognized;
  await putClass(latest);
+ await unlinkVersions(dir,latest,gone);
+}
+// The subtitles the current script of a class was made from: kept while that script exists (card 023).
+async function scriptSrtId(dir,session){
+ if(!session.generation)return null;
+ if(session.sourceSrtId)return session.sourceSrtId;
+ try{return JSON.parse(await readFile(path.join(dir,'Output','Sessions',session.id,'Transcript_Reader.json'),'utf8')).srtId||null;}catch{return null;}
+}
+// Takes recognised subtitle versions out of the class (the caller saves it, then unlinks the files).
+function dropVersions(p,session,files){
+ const ids=new Set(files.map(f=>f.id));if(!ids.size)return [];
+ p.files=p.files.filter(f=>!ids.has(f.id));
+ if(session.audio?.saved)for(const id of ids)delete session.audio.saved[id];
+ return files;
+}
+async function unlinkVersions(dir,p,files){
+ for(const f of files)if(!p.files.some(x=>x.stored===f.stored))await rm(sourcePath(dir,f.stored),{force:true}).catch(e=>console.warn('识别字幕旧版本未清理：'+e.code));
+}
+// Replaced versions the class no longer uses, after its script or subtitles changed.
+async function tidyVersions(id,sessionId){
+ const p=await getClass(id),session=p.sessions.find(s=>s.id===sessionId);if(!session)return;
+ const gone=dropVersions(p,session,prunable(p.files,session,await scriptSrtId(classDir(id),session)));
+ if(!gone.length)return;
+ p.revision++;await putClass(p);await unlinkVersions(classDir(id),p,gone);
 }
 // What the speaker step found, in the task's closing line (card 020).
 const speakerNote=s=>!s?'':s.error?'；未能区分讲师和学生':s.lecturer?'；已标出讲师'+(s.students?'和 '+s.students+' 位学生':''):'；没有明显的主讲人，未标说话人';
@@ -828,6 +862,7 @@ async function run(p,settings,{origin,fresh=false,refreshStale=false,mode='prepa
    await publishResult(p,sessionId,result.files,{merge:true,kind:'script',evidence:result.evidence,coverage:result.coverage,sourceSrtId:result.sourceSrtId,sourceSrtHash:result.sourceSrtHash,contentAudit:result.contentAudit,analysis:previous,artifactStatus:{script:'complete',deepDive:previous?'complete':'not_generated'}},common);
    // Keep the legacy endpoint available without changing older output files.
    p.generation=p.sessions.find(s=>s.id===sessionId).generation;p.coverage=result.coverage;p.outputRevision=p.revision;await putClass(p);
+   await tidyVersions(p.id,sessionId).catch(e=>console.warn('识别字幕旧版本未清理：'+e.message));
   }else if(mode==='analysis'){
    const entry=p.sessions.find(s=>s.id===sessionId),analysis=await sessionDeepDive(p,entry,common);
    signal?.throwIfAborted();
@@ -1108,6 +1143,7 @@ const server=http.createServer(async(req,res)=>{
   if(parts[0]==='api'&&parts[1]==='settings'&&parts[2]==='test'&&parts[3]&&method==='GET'){const job=diagnostics.get(parts[3]);if(!job)return respond(res,404,{error:'测试记录不存在或服务已重启。'});return respond(res,200,job);}
   if(url.pathname==='/api/asr'&&method==='GET')return respond(res,200,await asr.status());
   if(url.pathname==='/api/asr/install'&&method==='POST'){asr.install(String((await payload(req)).id||''));return respond(res,202,await asr.status());}
+  if(url.pathname==='/api/asr/default'&&method==='POST')return respond(res,200,await asr.setDefault(String((await payload(req)).model||'')));
   if(url.pathname==='/api/asr/install-cancel'&&method==='POST'){asr.cancelInstall(String((await payload(req)).id||''));return respond(res,200,await asr.status());}
   if(url.pathname==='/api/settings'){
    if(method==='GET'){const s=await config();return respond(res,200,{...s,modelProfiles:publicProfiles(s),apiKey:undefined,fallbackApiKey:undefined,hasFallbackApiKey:!!s.fallbackApiKey,parseApiKey:undefined,hasParseApiKey:!!s.parseApiKey,mineruKey:undefined,mineruToken:undefined,hasApiKey:!!s.apiKey,hasMineruKey:!!s.mineruKey,hasMineruToken:!!s.mineruToken});}
@@ -1296,7 +1332,24 @@ const server=http.createServer(async(req,res)=>{
     if(!file)throw Error('这节课没有这份字幕。');
     assertEditable(p,['session:'+session.id]);
     if(session.srtId!==file.id){useSubtitles(session,file,digest(await readFile(sourcePath(dir,file.stored))));p.revision++;}
-    await putClass(p);return respond(res,200,p);
+    const gone=dropVersions(p,session,prunable(p.files,session,await scriptSrtId(dir,session)));if(gone.length)p.revision++;
+    await putClass(p);await unlinkVersions(dir,p,gone);return respond(res,200,p);
+   }
+   // Recognised subtitle versions can be deleted in two steps; uploaded ones are originals (card 023).
+   if(action==='subtitle-delete-plan'&&method==='GET'){
+    const file=p.files.find(f=>f.id===url.searchParams.get('file')&&f.role==='srt'),session=p.sessions.find(s=>s.id===file?.sessionId);
+    if(!file||!session)throw Error('这节课没有这份字幕。');
+    return respond(res,200,deletePlan(p.files,session,file,await scriptSrtId(dir,session)));
+   }
+   if(action==='subtitle-delete'&&method==='POST'){
+    const b=await payload(req),file=p.files.find(f=>f.id===b.fileId&&f.role==='srt'),session=p.sessions.find(s=>s.id===file?.sessionId);
+    if(!file||!session)throw Error('这节课没有这份字幕。');
+    assertEditable(p,['session:'+session.id]);
+    const plan=deletePlan(p.files,session,file,await scriptSrtId(dir,session));
+    if(!plan.deletable)throw Error(plan.reason);
+    if(b.confirm!==true)throw Error('删除前请先确认。');
+    const gone=dropVersions(p,session,[file]);p.revision++;await putClass(p);await unlinkVersions(dir,p,gone);
+    return respond(res,200,p);
    }
    if(action==='subtitle-export'&&method==='GET'){
     const file=p.files.find(f=>f.id===url.searchParams.get('id')&&f.role==='srt');if(!file)throw Error('字幕不存在。');

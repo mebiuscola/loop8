@@ -36,13 +36,15 @@
    </header>
    <ul class="models" aria-label="识别模型">
     {#each status.models as m (m.id)}
-     <li><strong>{m.name}</strong><span class="muted">{m.languages}</span>
+     <li><strong>{m.name}</strong><span class="muted">{m.languages}{m.summary?' · '+m.summary:''}</span>
       {#if m.missing.length}<span class="tag">还需要：{m.missing.join('、')}</span>
        {@const need=status.components.filter(c=>m.missingIds.includes(c.id)&&c.supported&&c.job?.status!=='running')}
        {#if need.length&&status.models.length>1}<button class="btn" onclick={()=>installSome(need)}>下载这些（{mb(need.reduce((n,c)=>n+c.size,0))}）</button>{/if}
-      {:else}<span class="tag ok">可以使用</span>{/if}</li>
+      {:else}<span class="tag ok">可以使用</span>{/if}
+      {#if status.models.length>1}{#if m.id===status.defaultModel}<span class="tag ok">默认</span>{:else if !m.missing.length}<button class="btn btn-quiet" onclick={()=>act(()=>api.asrDefault(m.id))}>设为默认</button>{/if}{/if}</li>
     {/each}
    </ul>
+   {#if status.models.length>1}<p class="muted">识别时在课堂页的"识别录音"小窗里选模型，预先选好的是默认模型；每个模型给同一段录音只留一份结果，再识别会替换它。</p>{/if}
    <p class="muted">自动区分讲师和学生：{status.speakers?.installed?'已可用，每次识别后自动标出。':'可选。下载"讲师 / 学生区分模型"（约 46 MB）后，每次识别都会自动标出。'}说得最多且明显占优的人标为讲师，其他能分清的人标为学生，拿不准的不标；没有明显的主讲人时都不标。这是机器判断，生成讲稿时照此使用。</p>
    {#if missingAll.length>1}<div><button class="btn btn-primary" onclick={installAll}>全部下载（{mb(missingAll.reduce((n,c)=>n+c.size,0))}）</button></div>{/if}
    {#if error}<p class="error">{error}</p>{/if}
