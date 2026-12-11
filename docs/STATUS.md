@@ -14,7 +14,6 @@
 
 ## 未合并的分支
 
-- `claude/whisper-turbo`（2026-12-10）：卡 019 Whisper，等用户本机检查后合并。
 - `claude/project-thread-c6ojk5`（2026-12-06）：卡 016 概念索引界面，等用户本机检查后合并。
 
 没有。Codex 在新工作流之前做的三个分支（`fix/reference-stale-copy`、`fix/background-reference-translation`、`fix/reference-original-text`）已于 2026-11-30 由 Claude 审查后并入 `main`，审查记录见 `docs/tasks/000-codex-early-branches.md`。
@@ -57,6 +56,8 @@
 - 课件原页图片：缓存后每张约 6 毫秒；第一次打开慢通常是字体扫描或页面还没渲染。
 
 ## 已完成（最近）
+
+- 2026-12-10（卡 020，PR 16，2026-12-11 并入 main）：录音识别自动区分讲师和学生（卡 020）：下载约 46 MB 的区分模型后，识别出的字幕会标"Lecturer:"/"Student:"（明显占优的人是讲师，拿不准的不标），讲稿不再满篇 Unclear；已识别的字幕可只补标。真实课堂录音的效果待本机验证。
 
 - 2026-12-10（卡 019，PR 14，2026-12-11 并入 main）：录音识别加 Whisper large-v3-turbo（卡 019）：设置 → 语音识别可下载 Whisper 识别程序（whisper.cpp 官方 CUDA 版）和模型（q8_0），课堂页可在 Parakeet 和 Whisper 之间选，记住上次的选择；识别进度写明用显卡还是处理器。真实显卡（RTX 5060）上的启动、速度和识别质量待本机验证。
 

@@ -44,10 +44,12 @@
  const chosenModel=$derived(readyModels.some(m=>m.id===asrModel)?asrModel:'');
  const asrHint=$derived(asr&&!readyModels.length?'识别前要先在设置里下载语音识别组件（约 0.8 GB，只需一次）。':'');
  const minutes=(ms:number)=>(ms/60000).toFixed(ms<600000?1:0);
- async function recognize(fresh=false){
+ // Recognised subtitles made before the speaker models were there: label them without recognising again.
+ const canLabel=$derived(!!asr?.speakers?.installed&&srt?.origin?.kind==='asr'&&srt.origin.audioId===recording?.id&&(!srt.origin.speakers||!!srt.origin.speakers.error));
+ async function recognize(fresh=false,model?:string){
   if(!session)return;
   starting=true;actionError='';menuOpen=false;
-  try{await api.transcribe(project.id,session.id,chosenModel||undefined,fresh);await store.refresh();}
+  try{await api.transcribe(project.id,session.id,model||chosenModel||undefined,fresh);await store.refresh();}
   catch(e){actionError=e instanceof ApiError?e.message:String(e);}
   finally{starting=false;}
  }
@@ -181,6 +183,7 @@
        <button role="menuitem" disabled={!!uploadLock||!!uploading} onclick={()=>pick(srtInput)}>{srt?'替换字幕':'上传字幕'}</button>
        <button role="menuitem" disabled={!!uploadLock||!!uploading} onclick={()=>pick(audioInput)}>{recording?'替换录音':'上传录音'}</button>
        {#if recording&&!isActive(asrTask)}<button role="menuitem" disabled={starting||!!uploadLock} onclick={()=>recognize(asrTask?.status==='complete')}>{asrTask&&asrTask.status!=='complete'?'继续识别录音':recognized.length?'重新识别录音':'把录音识别为字幕'}</button>{/if}
+       {#if canLabel&&!isActive(asrTask)}<button role="menuitem" disabled={starting||!!uploadLock} onclick={()=>recognize(false,srt?.origin?.model)}>区分讲师和学生</button>{/if}
        {#if subtitles.length>1}
         <div class="menu-sep" role="separator"></div><span class="menu-label">本节使用的字幕</span>
         {#each subtitles as f (f.id)}<button role="menuitemradio" aria-checked={f.id===session.srtId} disabled={!!uploadLock} onclick={()=>useSubtitles(f.id)}>{f.id===session.srtId?'● ':'○ '}{f.origin?'自动识别（'+f.origin.modelName+'）':f.name}</button>{/each}
@@ -203,7 +206,8 @@
    <StatusBadge kind={((isActive(asrTask)?taskDisplay(asrTask):null)||taskDisplay(task))?.kind||status.kind} text={((isActive(asrTask)?taskDisplay(asrTask):null)||taskDisplay(task))?.text||status.text}/>
    {#if isActive(asrTask)}<span class="note">录音识别{taskStage(asrTask)?' · '+taskStage(asrTask).replace(/^识别中 · /,''):''}</span>{#if asrTask?.recognized?.totalMs}<progress class="asr" max={asrTask.recognized.totalMs} value={asrTask.recognized.doneMs} aria-label="识别进度"></progress>{/if}
    {:else if asrTask?.status==='complete'&&asrTask.result&&!asrTask.result.adopted&&session.srtId!==asrTask.result.fileId&&subtitles.some(f=>f.id===asrTask.result?.fileId)}<span class="note">录音已识别为字幕（{asrTask.result.cues} 条）；本节仍使用你上传的字幕。</span><button class="btn btn-quiet" onclick={()=>useSubtitles(asrTask.result!.fileId)}>改用识别的字幕</button>
-   {:else if asrTask?.status==='error'&&asrTask.error&&!asrTask.dismissed}<ErrorNote text={'录音识别未完成：'+asrTask.error}/>{/if}
+   {:else if asrTask?.status==='error'&&asrTask.error&&!asrTask.dismissed}<ErrorNote text={'录音识别未完成：'+asrTask.error}/>
+   {:else if srt?.origin?.speakers}<span class="note">{srt.origin.speakers.error?'未能区分讲师和学生，字幕没有标说话人。':srt.origin.speakers.lecturer?'字幕里的讲师'+(srt.origin.speakers.students?'和学生':'')+'由机器按声音区分（讲师约占 '+srt.origin.speakers.lecturerShare+'%）。':'录音里没有明显的主讲人，字幕没有标说话人。'}</span>{/if}
    {#if isActive(task)&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
    {#if uploadLock&&!isActive(asrTask)}<span class="note">{uploadLock}</span>{/if}
    {#if status.kind==='stale'&&session.generation}<span class="note">下面仍显示旧讲稿，更新后替换。</span>{/if}

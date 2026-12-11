@@ -15,7 +15,7 @@ export interface TaskRun{
 }
 export interface Task extends TaskRun{stage?:string;error?:string;queued?:string;request?:{sourceId?:string;sessionIds?:string[];model?:string;useNotes?:boolean};staleUsed?:number;
  /** Recognition only: where it is in the recording, and what it made. */
- recognized?:{doneMs:number;totalMs:number};result?:{fileId:string;cues:number;durationMs:number;model:string;adopted:boolean};resources?:{reads:string[];writes:string[]};waitingSince?:string;previous?:TaskRun;warnings?:unknown[];/** Run acknowledged with "知道了" (server rule taskRun). */dismissed?:string;}
+ recognized?:{doneMs:number;totalMs:number};result?:{fileId:string;cues:number;durationMs:number;model:string;adopted:boolean;speakers?:SpeakerSummary};resources?:{reads:string[];writes:string[]};waitingSince?:string;previous?:TaskRun;warnings?:unknown[];/** Run acknowledged with "知道了" (server rule taskRun). */dismissed?:string;}
 /** Per-file AI parsing progress (lib/ai-material.mjs). Fields are optional: older projects lack some. */
 export interface AiParse{status?:string;stage?:string;error?:string;model?:string;started?:number;finished?:number;prepared?:number;completed?:number;total?:number;drafted?:number;
  /** incomplete: pages that could not be recognised; hints: pages with unchecked hints; notes: file-wide notes (docs/API.md). */
@@ -28,11 +28,13 @@ export interface SourceFile{id:string;name:string;sessionId?:string;role:'bb'|'p
  parseSource?:'text-layer'|'mineru';pdfRepairSource?:'text-layer'|'mineru';
  size?:number;parsed?:boolean;error?:string;aiParse?:AiParse|null;aiTask?:Task;externalAnalysis?:string;importSummary?:unknown;
  /** Subtitles made by local speech recognition from a recording (docs/tasks/018-transcription-parakeet.md). */
- origin?:{kind:'asr';model:string;modelName:string;engine:string;audioId:string;created:string};}
+ origin?:{kind:'asr';model:string;modelName:string;engine:string;audioId:string;created:string;speakers?:SpeakerSummary};}
+/** What the Lecturer / Student step found (card 020). */
+export interface SpeakerSummary{speakers?:number;lecturer?:boolean;lecturerShare?:number;labelled?:number;students?:number;error?:string;}
 /** Settings → 语音识别: downloadable components and the models they make usable. */
 export interface AsrComponent{id:string;name:string;license:string;credit:string;supported:boolean;size:number;installed:boolean;
  job:{status:'running'|'done'|'error'|'cancelled';received:number;total:number;error:string}|null;}
-export interface AsrStatus{components:AsrComponent[];models:{id:string;name:string;languages:string;missing:string[];missingIds:string[]}[];defaultModel:string;}
+export interface AsrStatus{components:AsrComponent[];models:{id:string;name:string;languages:string;missing:string[];missingIds:string[]}[];defaultModel:string;speakers?:{installed:boolean};}
 export type Role='bb'|'ppt'|'reading';
 /** What a page redo does again: the whole page, or only its translation or explanation. */
 export type RedoPart='all'|'translation'|'explanation';
