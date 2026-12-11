@@ -65,9 +65,12 @@ export function placeHash(p:ConceptPlace){
 
 // ---------------------------------------------------------------- matching (same as the server)
 
-const norm=(s:string)=>String(s??'').normalize('NFKC').replace(/[\u00ad\u200b]/g,'').replace(/\s+/g,' ');
+// Raised characters (a note number ¹) stay as they are and never join a word, as on the server.
+const RAISED=/[\u00b2\u00b3\u00b9\u02b0-\u02b8\u1d2c-\u1d6a\u1d9b-\u1dbf\u2070-\u209f\u2c7c]/;
+const nfkc=(s:string)=>s.replace(/[^\u00b2\u00b3\u00b9\u02b0-\u02b8\u1d2c-\u1d6a\u1d9b-\u1dbf\u2070-\u209f\u2c7c]+/g,m=>m.normalize('NFKC'));   // runs, so accents still join
+const norm=(s:string)=>nfkc(String(s??'')).replace(/[\u00ad\u200b]/g,'').replace(/\s+/g,' ');
 const CJK=/[぀-ヿ㐀-鿿豈-﫿가-힯]/;
-const wordChar=(c:string|undefined)=>!!c&&/[\p{L}\p{N}]/u.test(c);
+const wordChar=(c:string|undefined)=>!!c&&!RAISED.test(c)&&/[\p{L}\p{N}]/u.test(c);
 function lowerSameLength(text:string){const lower=text.toLowerCase();return lower.length===text.length?lower:[...text].map(c=>{const l=c.toLowerCase();return l.length===c.length?l:c;}).join('');}
 interface Needle{key:string;cjk:boolean;caseSensitive:boolean;}
 function needleOf(alias:string,type:EntryType):Needle{
@@ -92,7 +95,7 @@ function searchable(text:string){
   if(ch==='\u00ad'||ch==='\u200b')continue;
   if(/\s/.test(ch)){if(space){to[to.length-1]=i;continue;}space=true;out+=' ';from.push(start);to.push(i);continue;}
   space=false;
-  for(const c of ch.normalize('NFKC')){for(let k=0;k<c.length;k++){out+=c[k];from.push(start);to.push(i);}}
+  for(const c of nfkc(ch)){for(let k=0;k<c.length;k++){out+=c[k];from.push(start);to.push(i);}}
  }
  return {text:out,from,to};
 }
