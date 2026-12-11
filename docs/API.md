@@ -81,7 +81,7 @@
 | GET | `/api/projects/:id/week-delete-plan` | 删除前的影响摘要 |
 | POST | `/api/projects/:id/week-delete` | 体：`{confirm:true}`。永久删除整周 |
 
-项目对象的主要字段：`id, name, courseId?, week?, created, status, stage, files[], bbText, revision, materialRevision, materialInputs, sessions[], chat[], tasks{}, preparation, generation, prep?`。`prep`（2026-12-06）：课前问题摘要 `{total, unanswered, draft, discussing, final, bbChanged}`，没有找过题的周没有这个字段，详见第 6A 节。`materialInputs`（2026-11-24）：`{revision, sources:{<材料 id 或 BB_Info>:{name, role, hash}}}`，本周各材料被"课程上下文"读取部分的指纹，`revision` 等于计算时的 `materialRevision`；讲稿（session）、`analysis` 和 `weekly` 生成时记下当时的 `sources`（字段名同为 `materialInputs`），用来判断 Deep Dive 是否过时（规则见 `lib/workflow.mjs`）。讲稿只在本节字幕更换时过时。
+项目对象的主要字段：`id, name, courseId?, week?, created, status, stage, files[], bbText, revision, materialRevision, materialInputs, sessions[], chat[], tasks{}, preparation, generation, prep?`。`prep`（2026-12-06）：课前问题摘要 `{total, unanswered, draft, discussing, final, bbChanged}`，没有找过题的周没有这个字段，详见第 6A 节。`materialInputs`（2026-11-24）：`{revision, version, sources:{<材料 id 或 BB_Info>:{name, role, hash, pending?}}}`，本周各材料被"课程上下文"读取部分的指纹，`revision` 等于计算时的 `materialRevision`；`pending:true`（2026-12-11，`version` 2）表示这份材料还没解析或解析失败，Deep Dive 现在不读它，所以结果里没有它不算"新增"，解析后才算；讲稿（session）、`analysis` 和 `weekly` 生成时记下当时的 `sources`（字段名同为 `materialInputs`），用来判断 Deep Dive 是否过时（规则见 `lib/workflow.mjs`）。讲稿只在本节字幕更换时过时。
 
 课程列表也返回各周的项目对象。顶栏和后台任务面板直接读取其中的 `tasks` 和 `files[].aiTask`，以及材料名和课堂名。
 
