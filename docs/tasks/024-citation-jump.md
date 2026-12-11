@@ -1,6 +1,6 @@
 # 024 · Deep Dive 引文跳到双语阅读页
 
-- 状态：实现中
+- 状态：审查中（等用户本机检查后合并）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：claude/project-thread-1fgdwi
 - PR：
@@ -50,4 +50,17 @@
 
 ## 实现记录（实现者填写）
 
+- 后端：新 `lib/reading-locate.mjs`：从引文登记表取文件、块和起点，按 `文件:块:起点` 在 `referenceProgress` 的单元里找段落（拼接段看 `parts`，长段切开时用摘录文字选对的一段）；和阅读页用同一个 `includeCheckpoint` 规则。`server.mjs`：新 `reading-reference-locate`；旧 `reading-reference` 改 302；删 `reading-pdf` 和独立页面的静态路由。
+- 前端：`CitationLink.svelte`（链接、悬停小卡，小卡挂在 body 上）；`citations.svelte.ts`（定位缓存 30 秒只给小卡用，打开引文总是重新查；开关；当前高亮；返回点）；`ReadWorkspace` 处理 `read/cite/<ref>`（用替换历史的方式转到页，后退不卡住），状态行显示说明，工具栏"← 回到 …"；`ReferenceReader` 按 `data-key` 滚到段落、闪烁、留左边线，英文摘录用 CSS Custom Highlight 标出；`DeepDiveWorkspace` 加"引文预览"开关、返回时恢复滚动位置；路由不把 `read/cite/` 记成上次位置。
+- 跳到引文时会把"译文"栏打开（勾选框随之变成勾上并被记住），这是有意的：被引段落在这一栏。
+- 测试：全部 426 项，425 通过、1 跳过（PowerPoint）；`npm run check` 0 错误；构建通过。浏览器截图检查了小卡、跳转后的闪烁和高亮。
+- 固定验收测试改了一处：第 6 步原来用 `openApp` 打开引文地址，但当前页已是应用、只改 hash 时页面不会重新加载，`openApp` 等"重新加载"永远等不到——是测试本身的错，改成 `replaceState` + `reload`，检查内容不变。"同一会话里重新解析后再点引文"另在 `reading-reference-browser.test.mjs` 里补测。
+
 ## 审查意见（Claude 填写）
+
+### 第 1 轮
+- 审查方式：Claude 自查 + 独立审查（`/code-review high`）
+- 必须修改（已改）：小卡用 fixed 定位但在带容器查询的工作区里，可能偏位 → 挂到 body；材料改作 BB/已移除时跳过去后说明和返回都被清掉 → 这类结果不绑定文件；高亮永不清除，回到阅读页会再跳一次 → 离开阅读页时清除；30 秒缓存让重新解析后的点击仍用旧位置 → 打开引文总是重新查。
+- 建议（已改）：提问面板里点引文时记错滚动位置 → 只在 Deep Dive 正文里点才记；小卡译文和阅读页不一致（暂停的翻译、分段旧译文）→ 同一规则并显示旧译文；中转地址可能被记成上次位置 → 不记。
+- 建议（不改）：跳转时打开"译文"栏会被记住 → 有意如此，见实现记录。
+- 结论：通过；等用户本机检查。

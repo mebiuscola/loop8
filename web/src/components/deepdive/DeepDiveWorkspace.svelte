@@ -113,7 +113,7 @@
  $effect(()=>{
   const back=citations.back;
   if(!back||typeof doc!=='string'||!body||back.hash!==location.hash)return;
-  untrack(()=>{const to=back.scroll;citations.back=null;tick().then(()=>{if(body)body.scrollTop=to;});});
+  untrack(()=>{const to=back.scroll;citations.back=null;if(to>=0)tick().then(()=>{if(body)body.scrollTop=to;});});
  });
  const citationIssues=$derived((session?session.analysis?.citationIssues:project.weekly?.analysis?.citationIssues)?.length||0);
 </script>
@@ -192,7 +192,7 @@
    </div>
   {/if}
 
-  <div class="body" bind:this={body}>
+  <div class="body" bind:this={body} data-dive-body>
    {#if session&&!session.generation&&waitingForScript&&!active}
     <div class="empty">
      <h2>本节讲稿尚未生成</h2>

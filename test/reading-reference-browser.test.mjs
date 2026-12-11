@@ -6,7 +6,7 @@ import {mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {browserExecutable,launchRenderer} from '../lib/browser-render.mjs';
-import {openApp,waitFor} from './helpers/app.mjs';
+import {openApp,waitFor,go,waitText} from './helpers/app.mjs';
 import {listenSafe} from '../lib/ports.mjs';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),quote='Distance is an analytical scale, not an excuse to ignore form.';
 function originalPdf(){const content='BT /F1 12 Tf 50 700 Td ('+quote+') Tj ET',objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',`<< /Length ${content.length} >>\nstream\n${content}\nendstream`];let text='%PDF-1.4\n',offsets=[0];for(const [i,obj] of objects.entries()){offsets.push(Buffer.byteLength(text));text+=(i+1)+' 0 obj\n'+obj+'\nendobj\n';}const xref=Buffer.byteLength(text);text+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';return Buffer.from(text);}
@@ -35,5 +35,14 @@ test('weekly Deep Dive citations resolve to the original Reading text, open the 
    if(process.env.CLASSROOM_READING_EVIDENCE){await mkdir(process.env.CLASSROOM_READING_EVIDENCE,{recursive:true});await writeFile(path.join(process.env.CLASSROOM_READING_EVIDENCE,'Reading-original.png'),await ui.screenshot(1500,1000));}
   }
   await importing(quote+' A restored qualification.');assert.equal((await fetch(base+reference)).status,400,'old quote cannot silently bind to a changed parse');
+  if(browser){
+   // The highlight is for that visit only: leaving and coming back keeps the reader's own place.
+   await go(ui,'#/w/'+encodeURIComponent(p.id)+'/overview');await waitFor(ui,"!location.hash.includes('/read/')");
+   await go(ui,'#/w/'+encodeURIComponent(p.id)+'/read/ref/'+encodeURIComponent(file.id)+'/p/1');await waitFor(ui,"!!document.querySelector('.para')",{label:'reading page again'});
+   assert(!(await ui.evaluate("!!document.querySelector('.para.cited')")),'an old citation is not highlighted again');
+   // Opening the citation again in the same session sees the new parse at once (no cached location).
+   await go(ui,'#/w/'+encodeURIComponent(p.id)+'/read/cite/'+encoded);await waitText(ui,'重新解析');
+   assert(!(await ui.evaluate("location.hash.includes('/cite/')")),'the citation address is replaced by the reading page');
+  }
  }finally{await ui?.close();child.kill();await new Promise(r=>child.once('exit',r));await new Promise(r=>mock.close(r));await rm(dir,{recursive:true,force:true});}
 });

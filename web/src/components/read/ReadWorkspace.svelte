@@ -1,5 +1,5 @@
 <script lang="ts">
- import {untrack} from 'svelte';
+ import {untrack,onDestroy} from 'svelte';
  import Icon from '../Icon.svelte';
  import StatusBadge from '../StatusBadge.svelte';
  import ErrorNote from '../ErrorNote.svelte';
@@ -107,18 +107,21 @@
   untrack(()=>{
    const done=(where:Parameters<typeof citations.show>[1])=>{
     if(citeRef!==ref)return;
+    // A citation that cannot be opened keeps its note and the way back on whatever reading is shown.
+    if(!where.sourceId||where.status==='removed'||where.status==='invalid'){citations.show(ref,{...where,sourceId:null});router.replace(href('ref'));return;}
     citations.show(ref,where);
     if(citations.back&&!citations.back.sourceId)citations.back={...citations.back,sourceId:where.sourceId};
-    if(!where.sourceId||where.status==='removed'||where.status==='invalid'){router.replace(href('ref'));return;}
     const k:Kind=where.status==='courseware'?'ppt':'ref';
     // The cited paragraph is in the text column: show it even if it was turned off.
     if(where.paragraph)columns.ref.translation=true;
     router.replace(href(k,where.sourceId,where.pageIndex===null?readerCache.lastPage(project.id,k,where.sourceId):where.pageIndex+1));
    };
-   citations.locate(project.id,ref).then(done,e=>done({status:'invalid',message:'无法读取这条引用：'+(e instanceof ApiError?e.message:String(e)),sourceId:null,source:null,role:null,pageIndex:null,printedPage:null,excerpt:null,evidenceKind:null,paragraph:null}));
+   citations.locate(project.id,ref,{fresh:true}).then(done,e=>done({status:'invalid',message:'无法读取这条引用：'+(e instanceof ApiError?e.message:String(e)),sourceId:null,source:null,role:null,pageIndex:null,printedPage:null,excerpt:null,evidenceKind:null,paragraph:null}));
   });
  });
  const focus=$derived(citations.focus);
+ // The highlight is for this visit: coming back to the reading later keeps the reader's own place.
+ onDestroy(()=>{citations.focus=null;});
  // The citation's note and the highlight belong to the material it names; choosing another material ends them.
  const focusHere=$derived(!!focus&&!citeRef&&(!focus.sourceId||focus.sourceId===file?.id));
  const citeFocus=$derived(focusHere&&kind==='ref'&&focus?.key?{key:focus.key,excerpt:focus.excerpt,seq:focus.seq}:null);

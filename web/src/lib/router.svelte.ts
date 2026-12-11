@@ -51,7 +51,8 @@ class Router{
    const target=last||courseHref(route.courseId,'overview');
    history.replaceState(null,'',target);route=parse(target);
   }
-  if(route.page==='course'){
+  // A citation address (read/cite/<ref>) is replaced by the page it names at once; it is never a place to return to.
+  if(route.page==='course'&&!(route.workspace==='read'&&route.rest.startsWith('cite/'))){
    const all=storage<Record<string,string>>(LAST_KEY,{});all[route.courseId]=location.hash;store(LAST_KEY,all);store(COURSE_KEY,route.courseId);
    rememberPlace(route,location.hash);
   }

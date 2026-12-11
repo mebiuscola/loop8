@@ -59,15 +59,15 @@
    note=known.message;clearTimeout(noteTimer);noteTimer=setTimeout(()=>note='',8000);
    return;
   }
-  const scroller=scrollParent(link);
-  citations.remember({hash:location.hash,label:location.hash.includes('/deepdive')?'Deep Dive':'上一处',sourceId:known?.sourceId||null,scroll:scroller?.scrollTop||0});
+  // Only a click in the Deep Dive document itself records where to scroll back to (not one in the Ask panel).
+  const doc=link?.closest<HTMLElement>('[data-dive-body]');
+  citations.remember({hash:location.hash,label:location.hash.includes('/deepdive')?'Deep Dive':'上一处',sourceId:known&&canOpen(known)?known.sourceId:null,scroll:doc?doc.scrollTop:-1});
   open=false;
   router.go(target);
  }
- function scrollParent(el:HTMLElement|undefined){
-  for(let e=el?.parentElement;e;e=e.parentElement){const o=getComputedStyle(e).overflowY;if((o==='auto'||o==='scroll')&&e.scrollHeight>e.clientHeight)return e;}
-  return null;
- }
+ // The card is placed on the page body: a work area with container queries would otherwise be what
+ // its fixed position is measured from.
+ function portal(node:HTMLElement){document.body.appendChild(node);return {destroy(){node.remove();}};}
  onDestroy(()=>{clearTimeout(openTimer);clearTimeout(closeTimer);clearTimeout(noteTimer);});
 </script>
 
@@ -77,7 +77,7 @@
  onclick={follow} onmouseenter={enter} onmouseleave={leave} onfocus={enter} onblur={leave}>{text}</a>{#if note}<span class="cite-note" role="status">（{note}）</span>{/if}
 
 {#if open}
- <span bind:this={card} {id} class="cite-card" role="tooltip" style:top={place.above?null:place.top+'px'} style:bottom={place.above?place.top+'px':null} style:left={place.left+'px'}
+ <span bind:this={card} use:portal {id} class="cite-card" role="tooltip" style:top={place.above?null:place.top+'px'} style:bottom={place.above?place.top+'px':null} style:left={place.left+'px'}
   onmouseenter={()=>clearTimeout(closeTimer)} onmouseleave={leave}>
   {#if failed}<span class="msg">无法读取这条引用：{failed}</span>
   {:else if !where}<span class="msg">正在查找原文…</span>
@@ -88,6 +88,7 @@
     <span class="label">所在段落译文</span>
     {#if where.paragraph.chinese}<span class="zh" lang="zh-CN">{where.paragraph.chinese}</span>
     {:else if where.paragraph.status==='blocked'}<span class="missing">模型过滤 · 待补译</span>
+    {:else if where.paragraph.earlierChinese}<span class="zh earlier" lang="zh-CN">{where.paragraph.earlierChinese}</span><span class="missing">分段时的旧译文 · 待整段重新翻译</span>
     {:else}<span class="missing">尚未翻译</span>{/if}
    {/if}
    {#if where.message}<span class="msg">{where.message}</span>{/if}
@@ -104,6 +105,7 @@
  .label{display:block;margin:var(--space-2) 0 var(--space-1);font-size:var(--text-xs);color:var(--kind-translation);font-weight:var(--weight-medium);}
  .zh{margin:0;display:-webkit-box;-webkit-line-clamp:6;line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;}
  .missing{display:block;margin:0;color:var(--fg-subtle);}
+ .zh.earlier{color:var(--fg-muted);}
  .msg{display:block;margin:var(--space-2) 0 0;color:var(--fg-muted);font-size:var(--text-xs);}
  .go{display:inline-block;margin-top:var(--space-2);font-size:var(--text-xs);}
 </style>

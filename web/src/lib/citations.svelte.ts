@@ -12,6 +12,7 @@ export function citationRef(href:string){return href.match(/[?&]ref=([A-Za-z0-9_
 export const citationHref=(courseId:string,ref:string)=>courseHref(courseId,'read','cite/'+ref);
 
 export interface CitationFocus{ref:string;sourceId:string|null;key:string|null;excerpt:string|null;status:CitationLocation['status'];message:string;seq:number}
+/** scroll: the Deep Dive document's position when the citation was clicked there, else -1. */
 export interface CitationReturn{hash:string;label:string;sourceId:string|null;scroll:number}
 
 class Citations{
@@ -24,10 +25,11 @@ class Citations{
  private seq=0;
 
  setPreview(on:boolean){this.preview=on;try{localStorage.setItem(PREVIEW_KEY,on?'1':'0');}catch{/* private mode */}}
- /** Cached for a short while: hovering again does not ask the server again. */
- locate(courseId:string,ref:string){
+ /** Cached for a short while, so hovering again does not ask the server again; `fresh` always asks
+  *  (opening a citation must see a new parse or translation at once). */
+ locate(courseId:string,ref:string,{fresh=false}={}){
   const key=courseId+'|'+ref,hit=this.found.get(key);
-  if(hit&&Date.now()-hit.at<KEEP_MS)return hit.value;
+  if(!fresh&&hit&&Date.now()-hit.at<KEEP_MS)return hit.value;
   const value=api.locateReference(courseId,ref);
   value.catch(()=>this.found.delete(key));
   this.found.set(key,{at:Date.now(),value});
