@@ -1,6 +1,6 @@
 # 019 · 录音识别加 Whisper large-v3-turbo（显卡）
 
-- 状态：审查中（待本机验证）
+- 状态：已并入 main（PR 14，2026-12-11）；真实显卡上的速度和质量待本机验证
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/whisper-turbo`
 - PR：https://github.com/mebiuscola/loop8/pull/14
