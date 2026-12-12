@@ -96,6 +96,8 @@ export interface ReferenceParagraph{key:string;pageIndex:number|null;endPageInde
 /** A reference's own glossary, compiled by AI from its text before translating (docs/API.md). */
 export interface ReferenceTerm{english:string;chinese:string;scope?:string;pages:number[];alternatives?:string[];}
 /** Where a Reading citation sits in the bilingual reading page (docs/API.md "reading-reference-locate"). */
+/** A reference named or read aloud in a class transcript (card 026); start/end are places in the paragraph's English. */
+export interface ReadingMention{paragraphId:string;start:number;end:number;kind:'title'|'author'|'quote';projectId:string;sourceId:string;source:string;pageIndex:number|null;key:string|null;excerpt:string|null;}
 export interface CitationLocation{status:'found'|'page'|'visual'|'stale'|'courseware'|'removed'|'invalid';message:string;sourceId:string|null;source:string|null;role:string|null;pageIndex:number|null;printedPage:string|null;excerpt:string|null;evidenceKind:string|null;paragraph:{key:string;english:string;chinese:string;status:string;earlierChinese?:string}|null;}
 export interface ReferenceReader{pageOrigins?:Record<number,'mineru'|'pdf-text-layer'>;reusableOcrPages?:number[];terminology?:{terms:ReferenceTerm[];status:'complete'|'partial'|string;error?:string;current:boolean}|null;sourceId:string;source:string;pdf:boolean;generated:boolean;stale:boolean;sourceChanged:boolean;needsReparse?:boolean;needsPublish?:boolean;pageBreakChecks?:number;paragraphs:ReferenceParagraph[];summary:{total:number;completed:number;blocked:number};taskStatus?:string;sourceWarnings?:{missingPages?:number[];uncertaintyCount?:number};}
 export type Provider='api'|'antigravity-acp'|'claude-acp'|'chatgpt-plan';
@@ -185,6 +187,7 @@ export const api={
 
  // Classes (docs/API.md §3).
  transcript:(id:string,sessionId:string)=>request<Transcript>(project(id)+'/transcript?session='+encodeURIComponent(sessionId)),
+ readingMentions:(id:string,sessionId:string)=>request<{mentions:ReadingMention[]}>(project(id)+'/reading-mentions?session='+encodeURIComponent(sessionId)),
  uploadSrt:(id:string,sessionId:string,file:File)=>request<Project>(project(id)+'/upload',{method:'POST',headers:{'X-File-Name':encodeURIComponent(file.name),'X-File-Role':'srt','X-Session-Id':sessionId},body:file}),
  /** Recordings can be large, so this one reports upload progress (0–1). */
  uploadAudio:(id:string,sessionId:string,file:File,onProgress?:(fraction:number)=>void)=>new Promise<Project>((resolve,reject)=>{
