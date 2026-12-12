@@ -8,7 +8,7 @@ import {browserExecutable,launchRenderer} from '../lib/browser-render.mjs';
 import {openApp,go,reload,waitFor,waitText,click,text} from './helpers/app.mjs';
 import {wav} from './helpers/wav.mjs';
 
-const strip=`document.querySelector('section[aria-label="录音和字幕"]')?.textContent.replace(/\\s+/g,' ')||''`;
+const strip=`(document.querySelector('section[aria-label="录音和字幕"]')?.textContent.replace(/\\s+/g,' ')||'')`;
 
 test('recognise from the dialog, manage subtitle versions, choose the default model',async t=>{
  try{await browserExecutable();}catch{return t.skip('Requires Edge / Chrome');}
@@ -53,7 +53,7 @@ test('recognise from the dialog, manage subtitle versions, choose the default mo
   await ui.evaluate(`localStorage.setItem('classroom.next.settingsSection','asr');true`);
   await go(ui,'/settings');await reload(ui);
   await click(ui,'设为默认');
-  await waitFor(ui,`[...document.querySelectorAll('ul[aria-label="识别模型"] li')].find(l=>l.textContent.includes('测试模型二'))?.textContent.includes('默认')`,{label:'second model is the default'});
+  await waitFor(ui,`[...document.querySelectorAll('ul[aria-label="识别模型"] li')].some(l=>l.textContent.includes('测试模型二')&&[...l.querySelectorAll('span')].some(s=>s.textContent==='默认'))`,{label:'second model is the default'});
   await shot('3-settings');
   assert.equal((await call('/api/asr')).defaultModel,'fake-2');
  }finally{await ui?.close?.();child.kill();await rm(temp,{recursive:true,force:true});await rm(asrDir,{recursive:true,force:true});}

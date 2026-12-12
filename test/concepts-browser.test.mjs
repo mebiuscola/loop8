@@ -75,11 +75,12 @@ test('concept index: create an entry, follow it across weeks, underline in the r
   await select(ui,'main p[lang=en]','every quiet room');
   await click(ui,'归到条目…');
   await click(ui,'uncanny','dialog button');
-  // Wait until it is saved (the dialog offers 打开条目); the automatic place already shows these words.
-  await waitText(ui,'打开条目','dialog');
-  await go(ui,entryHash.slice(1));
+  // 等本次保存和条目刷新完成。自动命中也包含这段话，只核对手动归入的原文。
+  await waitText(ui,'已归到「uncanny」','dialog[open][aria-label="归到条目"]');
+  await click(ui,'打开条目','dialog[open] a');
+  await waitFor(ui,`location.hash===${JSON.stringify(entryHash)}`,{label:'已打开归入的条目'});
   await waitText(ui,'我归到这里的原文','main');
-  assert.match(await text(ui,'main'),/every quiet room/);
+  assert.equal(await text(ui,'main .filed .excerpt'),'every quiet room');
 
   // 5. Selected words become a new entry.
   await go(ui,'/w/'+weeks[0].id+'/read/ref/'+encodeURIComponent(weeks[0].ref)+'/p/1');
@@ -88,7 +89,8 @@ test('concept index: create an entry, follow it across weeks, underline in the r
   await waitFor(ui,"document.querySelector('dialog input')?.value==='Freud'",{label:'name prefilled'});
   await fill(ui,'类型','person');
   await click(ui,'保存','dialog button');
-  await waitText(ui,'打开条目','dialog');
+  // 只有新建请求和索引刷新都完成后，对话框才显示本次新增的名称。
+  await waitText(ui,'已加入「Freud」','dialog[open][aria-label="加入概念索引"]');
   const list=await api('/api/concepts');
   const freud=list.entries.find(e=>e.name==='Freud');
   assert(freud,JSON.stringify(list.entries));assert.equal(freud.type,'person');assert.equal(freud.weeks,1);
