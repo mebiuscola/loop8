@@ -163,14 +163,15 @@
 
  // ---- alignment with the subtitles ----
  let offsetInput=$state(untrack(()=>String((data.audio?.offsetMs||0)/1000)));
- let binding=$state(false),calibrate=$state(false);
+ let binding=$state(false),calibrate=$state(false),calError=$state('');
  async function bind(change:{offsetMs:number}|{bindCurrent:true}){
   binding=true;message='';
+  calError='';
   try{onproject(await api.audioBinding(projectId,sessionId,change));message='录音时间关联已保存。';calibrate=false;}
-  catch(e){message=e instanceof ApiError?e.message:String(e);}
+  catch(e){const m=e instanceof ApiError?e.message:String(e);if(calibrate)calError=m;else message=m;}
   finally{binding=false;}
  }
- function saveOffset(){const n=Number(offsetInput);if(!Number.isFinite(n)||Math.abs(n)>86400){message='偏移应在正负 86400 秒以内。';return;}bind({offsetMs:Math.round(n*1000)});}
+ function saveOffset(){const n=Number(offsetInput);if(!Number.isFinite(n)||Math.abs(n)>86400){calError='偏移应在正负 86400 秒以内。';return;}bind({offsetMs:Math.round(n*1000)});}
 </script>
 
 <div class="class-reader">
@@ -223,11 +224,11 @@
     </div>
    {/if}
    <audio bind:this={player} src={audio.url} preload="metadata"
-    onloadedmetadata={onLoaded} ondurationchange={()=>duration=player?.duration||0} ontimeupdate={onTime} onplay={()=>{playing=true;restore();}} oncanplay={restore} onseeked={()=>{now=player?.currentTime||0;if(pending!==null)restore();}} onpause={()=>{playing=false;savePosition();}}
+    onloadedmetadata={onLoaded} ondurationchange={()=>duration=player&&Number.isFinite(player.duration)?player.duration:0} ontimeupdate={onTime} onplay={()=>{playing=true;restore();}} oncanplay={restore} onseeked={()=>{now=player?.currentTime||0;if(pending!==null)restore();}} onpause={()=>{playing=false;savePosition();}}
     onerror={()=>message='浏览器无法播放这份录音的编码，可以换成 MP3 或 WAV。'}></audio>
    <button class="play" type="button" onclick={toggle} aria-label={playing?'暂停':'播放'} title={playing?'暂停':'播放'}><Icon name={playing?'pause':'play'} size={16}/></button>
    <span class="clock">{fmt(now)}<span class="of">{' / '+fmt(duration)}</span></span>
-   <input class="seek" type="range" min="0" max={duration||0} step="0.1" value={now} aria-label="播放位置" style={'--done:'+(duration?now/duration*100:0)+'%'}
+   <input class="seek" type="range" min="0" max={duration||0} disabled={!duration} step="0.1" value={now} aria-label="播放位置" style={'--done:'+(duration?now/duration*100:0)+'%'}
     oninput={e=>{if(!player)return;stopAt=null;pending=null;player.currentTime=Number((e.currentTarget as HTMLInputElement).value);now=player.currentTime;}}/>
    <select class="rate" bind:value={rate} aria-label="播放速度">{#each [0.75,1,1.25,1.5,2] as r (r)}<option value={r}>{r}×</option>{/each}</select>
    <button class="btn btn-sm note-now" type="button" onclick={noteNow} title="在录音当前的时间点写一条我的笔记"><Icon name="note" size={14}/>此刻记一笔</button>
@@ -241,7 +242,7 @@
       <button role="menuitemcheckbox" aria-checked={follow} onclick={()=>{follow=!follow;savePosition();moreOpen=false;}}>跟随讲稿滚动{#if follow}<span class="tick"><Icon name="check" size={16}/></span>{/if}</button>
       <button role="menuitem" disabled={active<0} onclick={()=>{backToCurrent();moreOpen=false;}}>回到正在播放的段落</button>
       <hr/>
-      <button role="menuitem" onclick={()=>{calibrate=true;moreOpen=false;}}>时间校准…</button>
+      <button role="menuitem" onclick={()=>{calError='';calibrate=true;moreOpen=false;}}>时间校准…</button>
      </Menu>
     {/if}
    </span>
@@ -254,6 +255,7 @@
  <Modal title="时间校准" onclose={()=>calibrate=false} busy={binding}>
   <p class="muted">录音开头比字幕早或晚时用它对齐。中途剪辑过的录音需要重新对齐字幕。</p>
   <label class="offset">录音时间 = 字幕时间 ＋ <input type="number" step="0.1" bind:value={offsetInput} aria-label="偏移秒数"/> 秒</label>
+  {#if calError}<p class="cal-error" role="alert">{calError}</p>{/if}
   {#snippet actions()}<button class="btn btn-primary" type="button" disabled={binding} onclick={saveOffset}>保存</button>{/snippet}
  </Modal>
 {/if}
@@ -312,6 +314,7 @@
  .tick{margin-left:auto;padding-left:var(--space-4);color:var(--accent);display:inline-flex;}
  .offset{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-3);}
  .offset input{width:84px;}
+ .cal-error{margin:var(--space-2) 0 0;color:var(--status-failed-fg);font-size:var(--text-sm);}
  .unbound{flex-basis:100%;display:flex;align-items:center;gap:var(--space-3);color:var(--status-stopped-fg);}
  .muted{color:var(--fg-muted);}
  .message{flex-basis:100%;color:var(--fg-muted);font-size:var(--text-xs);}

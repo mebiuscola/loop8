@@ -177,3 +177,5 @@ a.card:hover,button.card:hover,.card-hover:hover{border-color:var(--line-strong)
 .scroll-quiet:hover,.scroll-quiet:focus-within{scrollbar-color:var(--paper-300) transparent;}
 .scroll-quiet::-webkit-scrollbar-thumb{background-color:transparent;}
 .scroll-quiet:hover::-webkit-scrollbar-thumb,.scroll-quiet:focus-within::-webkit-scrollbar-thumb{background-color:var(--paper-300);}
+/* Touch screens have no hover: keep the thin bar visible there so a long list shows it scrolls. */
+@media (hover:none){.scroll-quiet{scrollbar-color:var(--paper-300) transparent;}.scroll-quiet::-webkit-scrollbar-thumb{background-color:var(--paper-300);}}

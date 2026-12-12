@@ -101,7 +101,7 @@
  @container topbar (max-width:900px){.crumbs .course,.crumbs .sep{display:none;}}
  /* The pills are never cut off: the week name goes first, then a picker replaces the pills. */
  @container topbar (max-width:880px){.title,.crumbs{display:none;}}
- @container topbar (max-width:620px){.tabs{display:none;}.picker{display:block;min-width:0;flex:0 1 auto;font-size:var(--text-sm);}}
+ @container topbar (max-width:680px){.tabs{display:none;}.picker{display:block;min-width:0;flex:0 1 auto;font-size:var(--text-sm);}}
  .actions{margin-left:auto;flex:none;display:flex;align-items:center;gap:var(--space-2);}
  .tasks{position:relative;}
  .busy{color:var(--status-running-fg);}

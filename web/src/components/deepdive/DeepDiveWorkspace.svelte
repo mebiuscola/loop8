@@ -195,8 +195,8 @@
   <div class="body" bind:this={body} data-dive-body>
    {#if session&&!session.generation&&waitingForScript&&!active}
     <div class="empty-card">
-     <h2>讲稿正在生成</h2>
-     <p>可以现在提交本节 Deep Dive，讲稿生成后会自动开始。</p>
+     <h2>这节课的讲稿还没好</h2>
+     <p>可以现在提交本节 Deep Dive，讲稿完成后会自动开始。</p>
      {#if action&&canGenerate}<div class="actions"><button class="btn btn-primary" onclick={generate} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button></div>{/if}
     </div>
    {:else if session&&!session.generation&&!active}

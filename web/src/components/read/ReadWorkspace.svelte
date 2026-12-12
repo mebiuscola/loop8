@@ -283,11 +283,13 @@
  {#if !file&&focusHere&&focus?.message}<div class="ws-notice"><span class="cite-msg" role="status">{focus.message}</span></div>{/if}
  {#if file&&status&&(actionError||focusHere&&focus?.message||isActive(task)&&taskStage(task)||otherTasks.length||kind==='ppt'&&materialLock||about.length)}
   <div class="ws-notice" class:warn={!!actionError}>
-   {#if actionError}<ErrorNote text={actionError}/>
-   {:else if focusHere&&focus?.message}<span class="cite-msg" role="status">{focus.message}</span>
-   {:else if isActive(task)&&taskStage(task)}<span>{taskStage(task)}</span>
-   {:else if kind==='ppt'&&materialLock}<span>{materialLock}</span>
-   {:else if about.length}<span title={about[0].detail||undefined}>{about[0].text}</span>{#if about[0].preview}<button class="link" onclick={()=>openDialog('preview')}>原页预览设置…</button>{/if}
+   {#if actionError}<ErrorNote text={actionError}/>{/if}
+   {#if focusHere&&focus?.message}<span class="cite-msg" role="status">{focus.message}</span>
+   {:else if !actionError}
+    {#if isActive(task)&&taskStage(task)}<span>{taskStage(task)}</span>
+    {:else if kind==='ppt'&&materialLock}<span>{materialLock}</span>
+    {:else if about.length}<span title={about[0].detail||undefined}>{about[0].text}</span>{#if about[0].preview}<button class="link" onclick={()=>openDialog('preview')}>原页预览设置…</button>{/if}
+    {/if}
    {/if}
    {#each otherTasks as other (other.key)}
     <span class="task-line">{taskLabel(other.key).action} · {taskWord(other.task)}{taskStage(other.task)?' · '+taskStage(other.task):''}
@@ -296,7 +298,7 @@
    {/each}
    {#if about.length>(hasLead?0:1)}
     <details class="end"><summary>{hasLead?'关于这份材料（'+about.length+'）':'还有 '+(about.length-1)+' 条说明'}</summary>
-     <ul class="about">{#each about.slice(hasLead?0:1) as n (n.text)}<li>{n.text}{#if n.detail}<small>{n.detail}</small>{/if}</li>{/each}</ul>
+     <ul class="about">{#each about.slice(hasLead?0:1) as n,i (i)}<li>{n.text}{#if n.preview}{' '}<button class="link" onclick={()=>openDialog('preview')}>原页预览设置…</button>{/if}{#if n.detail}<small>{n.detail}</small>{/if}</li>{/each}</ul>
     </details>
    {/if}
   </div>
