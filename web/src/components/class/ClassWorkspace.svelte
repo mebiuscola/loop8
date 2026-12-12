@@ -158,8 +158,8 @@
  {#if !sessions.length}
   <div class="empty">
    <h2>本周还没有课堂记录</h2>
-   <p>在"概览"中添加一节课（Lecture / Seminar）后会出现在这里。</p>
-   <a class="btn btn-primary" href={courseHref(project.id,'overview')}>去概览添加课堂</a>
+   <p>在"本周"页添加一节课（Lecture / Seminar）后会出现在这里。</p>
+   <a class="btn btn-primary" href={courseHref(project.id,'overview')}>去本周页添加课堂</a>
   </div>
  {:else if session&&status}
   <div class="toolbar">
@@ -167,12 +167,12 @@
     {#each sessions as s (s.id)}<option value={s.id}>{s.type} · {s.title}{s.date?' · '+s.date:''}</option>{/each}
    </select>
    <ul class="have" aria-label="本节材料">
-    <li class:yes={!!srt} title={srt?.name||'还没有字幕'}>{srt?.origin?'字幕（自动识别）':'字幕'} {srt?'✓':'–'}</li>
-    <li class:yes={!!recording} title={recording?.name||'还没有录音（可选）'}>录音 {recording?'✓':'–'}</li>
+    <li class:yes={!!srt} title={srt?.name||'还没有字幕'}>{srt?(srt.origin?'有字幕（自动识别）':'有字幕'):'无字幕'}</li>
+    <li class:yes={!!recording} title={recording?.name||'还没有录音（可选）'}>{recording?'有录音':'无录音'}</li>
     {#if session.generation&&status?.kind==='stale'}<li class="stale" title="字幕已更换，建议更新讲稿">讲稿待更新</li>
-    {:else}<li class:yes={!!session.generation} title={session.generation?'已生成':'未生成'}>讲稿 {session.generation?'✓':'–'}</li>{/if}
+    {:else}<li class:yes={!!session.generation} title={session.generation?'已生成':'未生成'}>{session.generation?'讲稿已就绪':'无讲稿'}</li>{/if}
    </ul>
-   <a class="link" href={courseHref(project.id,'deepdive',encodeURIComponent(session.id))}>查看本节 Deep Dive</a>
+   <a class="btn btn-quiet link" href={courseHref(project.id,'deepdive',encodeURIComponent(session.id))}>本节 Deep Dive</a>
    <div class="end">
     {#if asrTask&&isActive(asrTask)}<TaskButtons courseId={project.id} taskKey={asrKey} task={asrTask} primary disabled={starting}/>
     {:else if task&&isActive(task)}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
@@ -187,7 +187,7 @@
        {#if session.generation}<div class="menu-sep" role="separator"></div><span class="menu-label">下载</span>
         <a role="menuitem" href={api.outputUrl(project.id,'Class_Script_Bilingual.md',session.id)}>双语讲稿（Markdown）</a>{/if}
        <div class="menu-sep" role="separator"></div>
-       <a role="menuitem" href={courseHref(project.id,'overview')}>重命名、删除这节课（在概览中）</a>
+       <a role="menuitem" href={courseHref(project.id,'overview')}>重命名、删除这节课（在本周页）</a>
       </div>
      {/if}
     </div>
@@ -259,26 +259,21 @@
 <style>
  .hidden{display:none;}
  .class{display:flex;flex-direction:column;height:100%;min-height:0;container-type:inline-size;}
- .toolbar{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) var(--space-4);background:var(--bg-surface);border-bottom:1px solid var(--line);}
- select{min-width:0;max-width:420px;height:32px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);}
+ .toolbar{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;min-height:56px;padding:var(--space-2) var(--space-5);background:var(--bg-app);border-bottom:1px solid var(--line);}
+ select{min-width:0;max-width:360px;font-size:var(--text-sm);}
  .have{display:flex;gap:var(--space-2);margin:0;padding:0;list-style:none;font-size:var(--text-xs);}
- .have li{padding:2px var(--space-2);border-radius:999px;background:var(--status-idle-bg);color:var(--status-idle-fg);}
+ .have li{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:var(--radius-pill);font-weight:var(--weight-bold);background:var(--status-idle-bg);color:var(--status-idle-fg);}
  .have li.yes{background:var(--status-done-bg);color:var(--status-done-fg);}
  .have li.stale{background:var(--status-stale-bg);color:var(--status-stale-fg);}
- .link{font-size:var(--text-sm);color:var(--accent);}
+ .link{color:var(--accent-strong);}
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
  .icon{width:32px;padding:0;justify-content:center;}
  .menu{position:relative;}
- .menu-list{position:absolute;right:0;top:calc(100% + var(--space-1));min-width:240px;padding:var(--space-1);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);z-index:10;display:flex;flex-direction:column;}
- .menu-list a,.menu-list button{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-2) var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg);text-decoration:none;font-size:var(--text-sm);text-align:left;}
- .menu-list a:hover,.menu-list button:hover{background:var(--sand-100);}
- .menu-sep{height:1px;margin:var(--space-1) 0;background:var(--line);}
- .menu-label{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
- .statusline{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--line);font-size:var(--text-sm);}
+ .statusline{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;min-height:44px;padding:var(--space-2) var(--space-5);border-bottom:1px solid var(--line);background:var(--paper-50);font-size:var(--text-sm);}
  .note{color:var(--fg-muted);}
  .body{flex:1;min-height:0;position:relative;}
  .empty,.drop{max-width:560px;margin:var(--space-6) auto;padding:0 var(--space-4);}
- .drop{padding:var(--space-5);border:1px dashed var(--line-strong);border-radius:var(--radius-md);background:var(--bg-surface);}
+ .drop{padding:var(--space-6);border:1.5px dashed var(--line-strong);border-radius:var(--radius-md);background:var(--bg-raised);text-align:center;}
  .drop.on{border-color:var(--accent);background:var(--accent-soft);}
  .empty h2,.drop h2{font-size:var(--text-lg);margin-bottom:var(--space-2);}
  .empty p,.drop p{color:var(--fg-muted);}

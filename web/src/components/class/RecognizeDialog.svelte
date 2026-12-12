@@ -31,7 +31,7 @@
    </fieldset>
   {:else if ready[0]}<p>用 <strong>{ready[0].name}</strong> 识别。<small class="muted">{ready[0].summary}</small></p>{/if}
   <label class="option" class:off={!speakersReady}>
-   <input type="checkbox" bind:checked={speakers} disabled={!speakersReady}/>
+   <input type="checkbox" role="switch" bind:checked={speakers} disabled={!speakersReady}/>
    <span><strong>区分讲师和学生</strong>
     <small>{#if speakersReady}按声音区分：说得最多、明显占优的人标为讲师，其他能分清的人标为学生，拿不准的不标。{:else}可选，要先下载区分模型（约 46 MB），<a href="#/settings" onclick={toSettings}>去设置下载</a>。{/if}</small></span>
   </label>

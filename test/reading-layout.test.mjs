@@ -68,15 +68,15 @@ test('reading layout fills the window, keeps pages and playback across workspace
 
   // Class: the failed script keeps the previous transcript readable, and the player keeps its place.
   await ui.screenshot(1600,1000);
-  await click(ui,'课堂','.topbar nav a');
+  await click(ui,/^课堂\d*$/,'.topbar nav a');
   await waitText(ui,'Reading involves comparison.','main');
   assert(await has(ui,'main button','重新生成讲稿'),'a failed script offers to generate it again: '+await ui.evaluate("[...document.querySelectorAll('main button')].map(b=>b.textContent.trim()).join('|')+' / '+document.querySelector('main').innerText.slice(0,300)"));
   await waitFor(ui,"document.querySelector('main audio')?.readyState>=1",{timeout:20000,label:'recording loaded'});
   await shot('Transcript.png');
   await ui.evaluate("(()=>{const a=document.querySelector('main audio');a.currentTime=.45;const s=document.querySelector('select[aria-label=播放速度]');s.value=s.options[[...s.options].findIndex(o=>o.textContent.startsWith('1.5'))].value;s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
   await waitFor(ui,"document.querySelector('main audio').playbackRate===1.5");
-  await click(ui,'阅读','.topbar nav a');await waitFor(ui,"document.querySelectorAll('main section[data-page]').length===2");
-  await click(ui,'课堂','.topbar nav a');
+  await click(ui,/^阅读\d*$/,'.topbar nav a');await waitFor(ui,"document.querySelectorAll('main section[data-page]').length===2");
+  await click(ui,/^课堂\d*$/,'.topbar nav a');
   await waitFor(ui,"(()=>{const a=document.querySelector('main audio');return a&&a.readyState>=1&&a.currentTime>.4&&a.paused&&a.playbackRate===1.5;})()",{timeout:20000,label:'playback position and speed kept'});
   // Narrow window: the course list folds away and nothing overflows sideways.
   await ui.screenshot(650,1000);
@@ -90,8 +90,8 @@ test('reading layout fills the window, keeps pages and playback across workspace
   await go(ui,'#'+course+'/read/ref/'+reference.id+'/p/1');
   await waitFor(ui,"[...document.querySelectorAll('main section[data-page] canvas')].some(c=>!!c.style.width)",{timeout:20000,label:'reference PDF page drawn'});
   await click(ui,'','button[title=下一页]');await waitFor(ui,pageBox+"==='2'");
-  await click(ui,'概览','.topbar nav a');await waitText(ui,'Slides.pdf','main');
-  await click(ui,'阅读','.topbar nav a');
+  await click(ui,/^本周\d*$/,'.topbar nav a');await waitText(ui,'Slides.pdf','main');
+  await click(ui,/^阅读\d*$/,'.topbar nav a');
   await waitFor(ui,pageBox+"==='2'&&location.hash.includes('/read/ref/')",{label:'reference page kept across workspaces'});
   await reload(ui);
   await waitFor(ui,pageBox+"==='2'&&location.hash.includes('/read/ref/')",{label:'reference page kept after reload'});
@@ -99,7 +99,7 @@ test('reading layout fills the window, keeps pages and playback across workspace
 
   // Phone width: the overview fits.
   await ui.screenshot(430,900);
-  await click(ui,'概览','.topbar nav a');await waitText(ui,'Slides.pdf','main');await sleep(200);
+  await fill(ui,'select[aria-label="工作区"]','overview');await waitText(ui,'Slides.pdf','main');await sleep(200);
   assert(await ui.evaluate("document.documentElement.scrollWidth<=innerWidth"),'overview has no horizontal overflow at 430px: '+await ui.evaluate("document.documentElement.scrollWidth+' '+[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>e.tagName+'.'+[...e.classList].join('.')+'['+Math.round(e.getBoundingClientRect().left)+','+Math.round(e.getBoundingClientRect().right)+']').join(' ')"));
   await shot('Mobile-overview.png',430,900);
  }finally{await ui?.close();if(child){child.kill();await new Promise(r=>child.once('exit',r));}await rm(dir,{recursive:true,force:true});}

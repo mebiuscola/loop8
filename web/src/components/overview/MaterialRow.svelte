@@ -74,7 +74,7 @@
  function changeRole(role:Role){if(role!==file.role)act(()=>api.materialRole(project.id,file.id,role),'用途已改为'+roleLabel[role]+'；原件名称和已有解析不变。');}
 
  // ---- dialogs ----
- let dialog=$state<''|'fresh'|'delete'|'partial'>('');
+ let dialog=$state<''|'fresh'|'delete'|'partial'|'details'>('');
  let plan=$state<{name:string;sharedOriginal?:boolean;notes?:number}|null>(null);
  async function openDelete(){
   menuOpen=false;error='';
@@ -113,16 +113,16 @@
 <svelte:window onclick={outside} onkeydown={e=>{if(e.key==='Escape')menuOpen=false;}}/>
 <input class="hidden" type="file" accept={file.role==='ppt'?'.json':'.json,.md,.txt'} bind:this={importInput} onchange={importFile}/>
 
-<div class="row">
- <span class="tag {file.role}">{roleTag[file.role]||file.role}</span>
+<div class="list-row row">
+ <span class="kind-tile {file.role}" aria-hidden="true">{roleTag[file.role]||file.role}</span>
  <div class="name">
-  <span class="title" title={file.name}>{file.name}</span>
-  <small>{roleLabel[file.role]}{file.size?' · '+sizeText(file.size):''}</small>
+  <span class="row-title" title={file.name}>{file.name}</span>
+  <small class="row-sub">{roleLabel[file.role]}{file.size?' · '+sizeText(file.size):''}</small>
  </div>
- <div class="state">
+ <div class="status">
   {#if pendingDelete}<StatusBadge kind="stopped" text="删除未完成"/>{:else}<StatusBadge kind={display.kind} text={display.text}/>{/if}
  </div>
- <div class="act">
+ <div class="action">
   {#if pendingDelete}
    <button class="btn" onclick={openDelete} disabled={working||!!deleteLock}>继续删除</button>
   {:else if mainTask}
@@ -130,9 +130,12 @@
   {:else if view.step?.kind==='read'}
    <a class="btn" href={readHref}>阅读</a>
   {:else if view.step}
-   <!-- Next steps use the normal button style: "＋ 添加文件" stays the page's one main button. -->
-   <button class="btn" onclick={step} disabled={working||locked}>{view.step.label}</button>
+   <!-- A step that starts background work (model or parsing service) carries the generate mark;
+        the week page's one primary button stays its next step. -->
+   <button class="btn btn-gen" onclick={step} disabled={working||locked} title="在后台运行，会调用模型或解析服务"><Icon name="spark" size={14}/>{view.step.label}</button>
   {/if}
+ </div>
+ <div class="menu-col">
   <div class="menu" bind:this={menuWrap}>
    <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多" aria-label={'更多 · '+file.name}>⋯</button>
    {#if menuOpen}
@@ -169,6 +172,7 @@
       {/if}
       {#if hasAi}<button role="menuitem" disabled={!!materialLock||locked||working} onclick={()=>act(()=>api.aiCacheClear(project.id,file.id),'页面缓存已清理，原件和当前结果保留。')}>清理页面缓存</button>{/if}
      {/if}
+     {#if hasDetails}<div class="menu-sep" role="separator"></div><button role="menuitem" onclick={()=>{menuOpen=false;dialog='details';}}>处理记录…</button>{/if}
      <div class="menu-sep" role="separator"></div>
      <button role="menuitem" class="danger" disabled={!!deleteLock||locked||working} onclick={openDelete}>删除材料…</button>
     </div>
@@ -183,9 +187,11 @@
  {#if deleteLock||materialLock}<p class="line">{deleteLock||materialLock}</p>{/if}
  {#if error}<p class="line"><ErrorNote text={error}/></p>{:else if message}<p class="line" role="status">{message}</p>{/if}
 
- {#if hasDetails}
-  <details class="details">
-   <summary>详情</summary>
+</div>
+
+{#if dialog==='details'}
+ <Modal title={'处理记录 · '+file.name} onclose={()=>dialog=''} wide>
+  <div class="details">
    {#if translationTask}
     <p><strong>翻译记录</strong></p>
     <ReferenceTaskDetails task={translationTask}/>
@@ -205,9 +211,9 @@
     {#each ai.notes||[] as note (note)}<p>{note}。安装这些字体后，原页显示会更准确。</p>{/each}
     {#if ai.pendingParts?.length}<p>待完成：{ai.pendingParts.map(p=>'第 '+p.page+' 页 '+p.parts.join('、')).join('；')}</p>{/if}
    {/if}
-  </details>
- {/if}
-</div>
+  </div>
+ </Modal>
+{/if}
 
 {#if dialog==='fresh'}
  <Modal title="重新解析全部页面" onclose={()=>dialog=''} busy={working}>
@@ -250,35 +256,18 @@
 
 <style>
  .hidden{display:none;}
- .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--line);}
- .row:last-child{border-bottom:0;}
- .tag{width:36px;text-align:center;padding:1px 0;border-radius:var(--radius-sm);background:var(--sand-200);color:var(--fg-muted);font-size:var(--text-xs);font-weight:var(--weight-bold);}
- .tag.ppt{background:var(--accent-soft);color:var(--accent-strong);}
- .name{display:flex;flex-direction:column;min-width:0;}
- .title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-sm);font-weight:var(--weight-medium);}
- small{color:var(--fg-muted);font-size:var(--text-xs);}
- .act{display:flex;align-items:center;gap:var(--space-1);justify-content:flex-end;}
- .act .btn{white-space:nowrap;}
- .icon{width:32px;padding:0;justify-content:center;}
+ .name{display:flex;flex-direction:column;gap:2px;min-width:0;}
  .menu{position:relative;}
- .menu-list{position:absolute;right:0;top:calc(100% + var(--space-1));min-width:240px;padding:var(--space-1);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);z-index:10;display:flex;flex-direction:column;}
- .menu-list a,.menu-list>button{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-2) var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg);text-decoration:none;font-size:var(--text-sm);text-align:left;}
- .menu-list a:hover,.menu-list>button:hover:not(:disabled){background:var(--sand-100);}
- .menu-list button:disabled{color:var(--fg-subtle);}
- .menu-sep{height:1px;margin:var(--space-1) 0;background:var(--line);}
- .menu-label{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
- .roles{display:flex;gap:2px;margin:0 var(--space-3) var(--space-1);padding:2px;border-radius:var(--radius-sm);background:var(--sand-200);}
- .roles button{flex:1;padding:var(--space-1) var(--space-2);border:0;border-radius:4px;background:transparent;font-size:var(--text-xs);color:var(--fg-muted);}
- .roles button.on{background:var(--bg-raised);color:var(--fg);font-weight:var(--weight-medium);}
+ .roles{display:flex;gap:2px;margin:2px 6px 4px;padding:3px;border-radius:var(--radius-sm);background:var(--paper-200);}
+ .roles button{flex:1;height:26px;padding:0 var(--space-2);border:0;border-radius:6px;background:transparent;font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);}
+ .roles button.on{background:var(--bg-raised);color:var(--fg);box-shadow:var(--shadow-seg);}
  .danger{color:var(--status-failed-fg);}
  .btn.danger{border-color:var(--status-failed-fg);}
- .line{grid-column:2/-1;margin:0;font-size:var(--text-xs);color:var(--fg-muted);}
+ .line{grid-column:2/-1;margin:var(--space-1) 0 0;font-size:var(--text-xs);color:var(--fg-muted);}
  .task-line{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-1);}
  .line.error,.error{color:var(--status-failed-fg);}
- .details{grid-column:2/-1;font-size:var(--text-xs);color:var(--fg-muted);}
- .details summary{cursor:pointer;width:max-content;}
+ .details{font-size:var(--text-sm);color:var(--fg-muted);}
  .details p{margin:var(--space-1) 0;}
  .page summary{cursor:pointer;padding:var(--space-1) 0;}
  pre{white-space:pre-wrap;font-size:var(--text-xs);background:var(--sand-100);padding:var(--space-2);border-radius:var(--radius-sm);margin:0 0 var(--space-2);max-height:320px;overflow:auto;}
- @media (max-width:700px){.row{grid-template-columns:auto minmax(0,1fr) auto;}.state{grid-column:2/-1;grid-row:2;}}
 </style>

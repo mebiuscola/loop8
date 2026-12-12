@@ -218,7 +218,7 @@
 <div class="read">
  <div class="toolbar">
   {#if back}<a class="btn btn-quiet back" href={back.hash}>← 回到 {back.label}</a>{/if}
-  <div class="segmented" role="tablist" aria-label="材料类型">
+  <div class="seg" role="tablist" aria-label="材料类型">
    <a role="tab" href={href('ppt')} aria-selected={kind==='ppt'} class:on={kind==='ppt'}>课件</a>
    <a role="tab" href={href('ref')} aria-selected={kind==='ref'} class:on={kind==='ref'}>参考文献</a>
   </div>
@@ -234,18 +234,18 @@
     {#if printed}<span class="printed" title="书上印的页码">印刷页 {printed}</span>{/if}
     <button class="btn btn-quiet icon" onclick={()=>goPage(page+1)} disabled={!total||page>=total} title="下一页"><Icon name="chevron-right" size={16}/></button>
    </div>
-   <fieldset class="cols" aria-label="显示">
+   <fieldset class="cols" aria-label="显示"><span class="cols-label">显示</span><span class="seg multi">
     <label><input type="checkbox" bind:checked={columns[kind].original}/>原页</label>
     <label><input type="checkbox" bind:checked={columns[kind].translation}/>译文</label>
     {#if kind==='ppt'}<label><input type="checkbox" bind:checked={columns.ppt.notes}/>细读</label>{/if}
-   </fieldset>
+   </span></fieldset>
   {/if}
 
   <div class="end">
    {#if task&&isActive(task)}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
    {:else if action}<button class="btn btn-primary" onclick={start} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
    <div class="menu" bind:this={menuWrap}>
-    <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多">⋯</button>
+    <button class="btn icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多" aria-label="阅读更多操作">⋯</button>
     {#if menuOpen}
      <div class="menu-list" role="menu">
       {#if file&&kind==='ppt'}<a role="menuitem" href={api.sourceUrl(project.id,file.id)}>下载原件</a>{/if}
@@ -297,8 +297,8 @@
   {#if !list.length}
    <div class="empty">
     <h2>{kind==='ppt'?'本周还没有课件':'本周还没有参考文献'}</h2>
-    <p>在"概览"中添加文件后会出现在这里。</p>
-    <a class="btn btn-primary" href={courseHref(project.id,'overview')}>去概览添加文件</a>
+    <p>在"本周"页添加文件后会出现在这里。</p>
+    <a class="btn btn-primary" href={courseHref(project.id,'overview')}>去本周页添加文件</a>
    </div>
   {:else if file&&loadError[keyOf(kind,file.id)]}
    <div class="empty"><h2>无法读取这份材料</h2><p>{loadError[keyOf(kind,file.id)]}</p><button class="btn" onclick={()=>load(kind,file.id,true)}>重试</button></div>
@@ -325,31 +325,23 @@
 <style>
  .read{display:flex;flex-direction:column;height:100%;min-height:0;}
  .task-line{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);}
- .toolbar{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) var(--space-4);background:var(--bg-surface);border-bottom:1px solid var(--line);}
- .segmented{display:inline-flex;padding:2px;border-radius:var(--radius-sm);background:var(--sand-200);}
- .segmented a{padding:var(--space-1) var(--space-3);border-radius:4px;color:var(--fg-muted);text-decoration:none;font-size:var(--text-sm);}
- .segmented a.on{background:var(--bg-raised);color:var(--fg);font-weight:var(--weight-medium);}
- select{min-width:0;max-width:360px;height:32px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);}
+ .toolbar{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;min-height:56px;padding:var(--space-2) var(--space-5);background:var(--bg-app);border-bottom:1px solid var(--line);}
+ select{min-width:0;max-width:340px;font-size:var(--text-sm);}
  .pager{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-sm);color:var(--fg-muted);}
  .printed{margin-left:var(--space-1);white-space:nowrap;}
- .pager input{width:52px;height:28px;text-align:center;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
- .icon{width:32px;padding:0;justify-content:center;}
- .cols{display:flex;gap:var(--space-3);margin:0;padding:0;border:0;font-size:var(--text-sm);color:var(--fg-muted);}
- .cols label{display:flex;align-items:center;gap:var(--space-1);cursor:pointer;}
+ .pager input{width:52px;padding:0 4px;text-align:center;-moz-appearance:textfield;appearance:textfield;}
+ .pager input::-webkit-inner-spin-button,.pager input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+ .cols{display:flex;align-items:center;gap:var(--space-2);margin:0;padding:0;border:0;}
+ .cols-label{font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);}
+ .seg.multi>label{position:relative;}
+ /* The column toggles: several can be on at once, each a pill that lights up when on. */
+ .seg.multi>label:has(input:checked){color:var(--accent-strong);}
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
  .menu{position:relative;}
- .menu-list{position:absolute;right:0;top:calc(100% + var(--space-1));min-width:260px;padding:var(--space-1);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);z-index:10;display:flex;flex-direction:column;}
- .menu-list button{display:flex;align-items:center;padding:var(--space-2) var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg);font-size:var(--text-sm);text-align:left;}
- .menu-list button:hover:not(:disabled){background:var(--sand-100);}
- .menu-list button:disabled{color:var(--fg-subtle);}
- .menu-list a{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);color:var(--fg);text-decoration:none;font-size:var(--text-sm);}
- .menu-list a:hover{background:var(--sand-100);}
- .menu-sep{height:1px;margin:var(--space-1) 0;background:var(--line);}
- .menu-label{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
- .statusline{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--line);font-size:var(--text-sm);}
+ .statusline{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;min-height:44px;padding:var(--space-2) var(--space-5);border-bottom:1px solid var(--line);background:var(--paper-50);font-size:var(--text-sm);}
  .note{color:var(--fg-muted);}
  .note.cite-msg{color:var(--fg);}
- .back{flex:none;color:var(--accent-strong);font-weight:var(--weight-medium);}
+ .back{flex:none;color:var(--accent-strong);}
  .link{border:0;background:none;padding:0;color:var(--accent);font-size:inherit;cursor:pointer;}
  .body{flex:1;min-height:0;position:relative;}
  .empty{max-width:520px;margin:var(--space-6) auto;padding:0 var(--space-4);}

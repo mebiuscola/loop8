@@ -92,7 +92,7 @@
  .icon{width:32px;padding:0;justify-content:center;}
  .tools{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--line);font-size:var(--text-xs);color:var(--fg-muted);}
  .tools label{display:flex;align-items:center;gap:var(--space-1);}
- .tools select{height:28px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);}
+ .tools select{height:var(--control-sm);font-size:var(--text-sm);}
  .tools a{text-decoration:none;color:inherit;}
  .error{margin:var(--space-2) var(--space-4);font-size:var(--text-xs);}
  .list{flex:1;overflow-y:auto;padding:var(--space-2) var(--space-4) var(--space-4);}

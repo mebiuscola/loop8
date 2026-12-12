@@ -23,7 +23,7 @@
   <small>{used.length?'用于：'+used.join('、'):'暂未分配给任何功能'}</small>
  </div>
  <label class="opt">上下文额度<input type="number" bind:value={profile.contextChars} min="20000" max="2000000"/></label>
- <label class="opt check"><input type="checkbox" checked={profile.visionEnabled!==false} onchange={e=>profile.visionEnabled=(e.currentTarget as HTMLInputElement).checked}/>图片输入</label>
+ <label class="opt check"><input type="checkbox" role="switch" checked={profile.visionEnabled!==false} onchange={e=>profile.visionEnabled=(e.currentTarget as HTMLInputElement).checked}/>图片输入</label>
  <div class="tests">
   <button class="btn btn-quiet" type="button" disabled={test.state.running} onclick={()=>check('text')}>测试文字</button>
   <button class="btn btn-quiet" type="button" disabled={test.state.running} onclick={()=>check('json')}>测试 JSON</button>
@@ -43,7 +43,7 @@
  .name strong{font-weight:var(--weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  small{color:var(--fg-muted);font-size:var(--text-xs);}
  .opt{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-xs);color:var(--fg-muted);}
- .opt input[type=number]{width:96px;height:30px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
+ .opt input[type=number]{width:96px;height:var(--control-sm);}
  .check{gap:var(--space-1);}
  .tests{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);justify-content:flex-end;}
  .confirm{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);color:var(--status-failed-fg);font-size:var(--text-xs);}

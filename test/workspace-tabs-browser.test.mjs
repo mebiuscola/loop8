@@ -1,5 +1,5 @@
 // The workspace tabs always open their own workspace, even when the browser remembered a wrong
-// place for one of them (the 概览 tab once led to 课前问题).
+// place for one of them (the 本周 (was 概览) tab once led to 课前问题).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -25,7 +25,7 @@ test('workspace tabs ignore a remembered place that belongs to another workspace
   const wrong={[id]:{overview:'#/w/'+id+'/prep',read:'#/w/'+id+'/class',deepdive:'#/w/Other/deepdive'}};
   await ui.evaluate(`localStorage.setItem('classroom.next.lastWorkspacePlace',${JSON.stringify(JSON.stringify(wrong))});true`);
   await reload(ui);
-  for(const [label,workspace] of [['概览','overview'],['阅读','read'],['Deep Dive','deepdive']]){
+  for(const [label,workspace] of [[/^本周\d*$/,'overview'],[/^阅读\d*$/,'read'],[/^Deep Dive\d*$/,'deepdive']]){
    await click(ui,label,'header a');
    await waitFor(ui,`location.hash.startsWith(${JSON.stringify('#/w/'+id+'/'+workspace)})`,{label:label+' tab opens '+workspace});
   }

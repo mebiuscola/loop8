@@ -65,7 +65,7 @@
          <label class="field"><span>模型名称</span><input type="text" bind:value={p.model} spellcheck="false" placeholder="例如 deepseek-chat"/></label>
          <label class="field"><span>上下文字符额度</span><input type="number" bind:value={p.contextChars} min="20000" max="2000000"/></label>
          <label class="field"><span>输出 Token 上限</span><input type="number" bind:value={p.maxOutputTokens} min="1000" max="100000"/></label>
-         <label class="inline"><input type="checkbox" checked={p.visionEnabled!==false} onchange={e=>p.visionEnabled=(e.currentTarget as HTMLInputElement).checked}/>允许图片输入</label>
+         <label class="inline"><input type="checkbox" role="switch" checked={p.visionEnabled!==false} onchange={e=>p.visionEnabled=(e.currentTarget as HTMLInputElement).checked}/>允许图片输入</label>
         </div>
         <div class="actions">
          <small class="use">{isSaved(p.id)?(pUsed.length?'用于：'+pUsed.join('、'):'未分配'):'未保存'}</small>
@@ -103,7 +103,7 @@
 </section>
 
 <style>
- .card{padding:var(--space-4) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-surface);display:flex;flex-direction:column;gap:var(--space-2);}
+ .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-2);}
  header{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--space-4);margin-bottom:var(--space-2);}
  h2{font-size:var(--text-lg);}
  header p{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
@@ -117,7 +117,6 @@
  .field{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);}
  .field.wide{grid-column:span 2;}
  .field>span{font-weight:var(--weight-medium);}
- input:not([type=checkbox]),select{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
  small{color:var(--fg-muted);font-size:var(--text-xs);}
  .inline{display:inline-flex;align-items:center;gap:var(--space-1);font-size:var(--text-sm);}
  .models{display:flex;flex-direction:column;gap:var(--space-2);}

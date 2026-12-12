@@ -115,7 +115,7 @@
  </div>
 
  {#if !rows.length}
-  <p class="empty">这份课件还没有可读的页面。请先在"概览"中为它生成导读。</p>
+  <p class="empty">这份课件还没有可读的页面。请先在"本周"页为它生成导读。</p>
  {:else if !parsed}
   <p class="empty">还没有生成导读，下面只显示原页。可点右上角按钮生成。</p>
  {/if}
