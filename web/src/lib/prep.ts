@@ -71,3 +71,42 @@ export function quoteParts(text:string,quote:string):[string,string,string]|null
 }
 
 export const formatTime=(iso:string)=>{const d=new Date(iso);return isNaN(+d)?'':d.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});};
+
+// ---- Putting the list in order by hand (docs/tasks/026-prep-edit.md) ------------------------------
+/** One block of the list: a group with its questions, or neighbouring questions without a premise. */
+export type OrderSection={groupId:string|null;questions:string[]};
+const copyOrder=(order:OrderSection[])=>order.map(s=>({groupId:s.groupId,questions:[...s.questions]}));
+/** Neighbouring loose blocks become one, empty loose blocks go. */
+function tidy(order:OrderSection[]){
+ const out:OrderSection[]=[];
+ for(const s of order){
+  if(!s.groupId&&!s.questions.length)continue;
+  const prev=out.at(-1);
+  if(!s.groupId&&prev&&!prev.groupId)prev.questions.push(...s.questions);else out.push(s);
+ }
+ return out;
+}
+/**
+ * Moves a question one place up (-1) or down (1). Inside a group it stays in the group; a question
+ * without a premise steps over a neighbouring group. Null when it cannot move that way.
+ */
+export function moveQuestionInOrder(order:OrderSection[],questionId:string,by:-1|1):OrderSection[]|null{
+ const next=copyOrder(order),si=next.findIndex(s=>s.questions.includes(questionId));if(si<0)return null;
+ const s=next[si],qi=s.questions.indexOf(questionId),to=qi+by;
+ if(to>=0&&to<s.questions.length){[s.questions[qi],s.questions[to]]=[s.questions[to],s.questions[qi]];return next;}
+ if(s.groupId)return null;
+ const ni=si+by;if(ni<0||ni>=next.length)return null;
+ s.questions.splice(qi,1);
+ next.splice(by>0?ni+1:ni,0,{groupId:null,questions:[questionId]});
+ return tidy(next);
+}
+/** Moves a group with its questions one block up or down. */
+export function moveGroupInOrder(order:OrderSection[],groupId:string,by:-1|1):OrderSection[]|null{
+ const next=copyOrder(order),si=next.findIndex(s=>s.groupId===groupId),ni=si+by;
+ if(si<0||ni<0||ni>=next.length)return null;
+ [next[si],next[ni]]=[next[ni],next[si]];
+ return tidy(next);
+}
+/** The teacher's remarks as one box: one remark per line. */
+export const notesText=(notes:string[])=>notes.join('\n');
+export const notesFromText=(text:string)=>text.split('\n').map(s=>s.trim()).filter(Boolean);
