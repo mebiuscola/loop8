@@ -144,7 +144,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 |---|---|---|
 | POST | `/api/projects/:id/session-srt` | 体：`{sessionId, fileId}`，本节改用这节的另一份字幕（上传的或自动识别的）。改成录音识别出的字幕时，录音对齐也指向它（偏移 0）。任务使用这节时返回 400 |
 | GET | `/api/projects/:id/subtitle-delete-plan?file=` | 卡 024：删除一份字幕前的影响 `{fileId, name, model, recognised, inUse, scriptBasis, deletable, reason}`。只有识别出来的版本、而且本节没在用、当前讲稿也不是按它生成的，才 `deletable:true`；否则 `reason` 写明原因 |
-| POST | `/api/projects/:id/subtitle-delete` | 体：`{fileId, confirm:true}`，删除一份识别出来的字幕（清单和文件）。上传的字幕是原件，不能在这里删 |
+| POST | `/api/projects/:id/subtitle-delete` | 体：`{fileId, confirm:true}`，删除一份识别出来的字幕（清单和文件）。若保留的旧版本指向这份字幕，同时清除其 `origin.replacedBy` 标记。上传的字幕是原件，不能在这里删 |
 | GET | `/api/projects/:id/subtitle-export?id=&format=srt\|vtt\|txt` | 下载字幕的另一种格式（WebVTT、每条一行的纯文本） |
 
 ### 3b. 本机语音识别（2026-12-07，卡 018）
