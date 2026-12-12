@@ -3,7 +3,7 @@
 - 状态：审查中（等用户本机检查后合并）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：claude/project-thread-kumvda
-- PR：
+- PR：https://github.com/mebiuscola/loop8/pull/26
 - 用户批准：2026-12-12（用户在讨论串里说"全局搜索可以做，先去做"；做完推 `claude/` 分支开 PR，合并由用户决定）
 
 ## 目标（用户能感到的变化）
