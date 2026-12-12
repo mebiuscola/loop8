@@ -31,7 +31,7 @@ test('glossary terms must be written in the text; pages come from the text, not 
 test('merging keeps the first rendering and lists the others; only terms in a passage are sent',()=>{
  const units=[{text:'Mimesis and world literature.',pageIndex:0},{text:'Mimesis again.',pageIndex:2}];
  const terms=mergeReferenceTerms([[{english:'mimesis',chinese:'摹仿',scope:'representation',pages:[1]}],[{english:'Mimesis',chinese:'模仿',scope:'Representation',pages:[3]},{english:'world literature',chinese:'世界文学',scope:'',pages:[1]}]],units);
- assert.deepEqual(terms[0],{english:'mimesis',chinese:'摹仿',scope:'representation',pages:[1,3],alternatives:['模仿']});
+ assert.deepEqual(terms[0],{english:'mimesis',chinese:'摹仿',scope:'representation',pages:[1,3],alternatives:['模仿'],alternativeSenses:[{chinese:'模仿',scope:'Representation'}]});
  assert.deepEqual(relevantReferenceTerms(terms,'A note on world literature.'),[{english:'world literature',chinese:'世界文学'}]);
  assert.deepEqual(relevantReferenceTerms(terms,'mimesisless'),[],'whole words only');
 });
@@ -119,4 +119,17 @@ test('a short leftover joins the last glossary part instead of costing a request
  assert.equal(parts.length,2);
  assert.deepEqual(parts[1].pages.map(p=>p.page),[2,3]);
  assert.equal(termParts([...units.slice(0,2),{text:'c'.repeat(5000),pageIndex:2}]).length,3,'a longer last part stays on its own');
+});
+test('lecture renderings: names and titles match only with the same capitals; replies are capped',async()=>{
+ const {collectTerms}=await import('../lib/script-translation.mjs');
+ const established=[];
+ collectTerms(established,'Auerbach wrote Mimesis.',[{english:'Mimesis',chinese:'《摹仿论》'},{english:'Auerbach wrote Mimesis.',chinese:'x'.repeat(81)}]);
+ assert.deepEqual(established,[{english:'Mimesis',chinese:'《摹仿论》'}]);
+ collectTerms(established,'Plato on mimesis.',[{english:'mimesis',chinese:'模仿'}]);
+ assert.deepEqual(established.map(t=>t.chinese),['《摹仿论》'],'same word, first rendering kept');
+ const many=[];collectTerms(many,'a b c d e f g h i j k l m n',[...'abcdefghijklmn'].map(w=>({english:w,chinese:w})));assert.equal(many.length,12);
+ const inputs=[];const model={object:async(n,s,u)=>{inputs.push(JSON.parse(u));return inputs.length===1?{chinese:'一',terms:[{english:'Mimesis',chinese:'《摹仿论》'}]}:{chinese:'二'};}};
+ const {translateScriptSegments}=await import('../lib/script-translation.mjs');
+ await translateScriptSegments({model,prompt:'p',segments:[{speaker:'Lecturer',english:'Auerbach wrote Mimesis.'},{speaker:'Lecturer',english:'Plato criticised mimesis.'}],stage:async()=>{}});
+ assert.equal(inputs[1].establishedTerms,undefined,'the book title is not pushed onto the lower-case concept');
 });
