@@ -28,12 +28,12 @@ test('the theme is warm beige with cream cards and a soft lavender accent',()=>{
  assert.doesNotMatch(tokens,/teal/i,'the old deep-teal palette is gone');
 });
 
-test('one bundled serif family for the whole interface, sizes from 13px',()=>{
+test('one bundled serif family for the whole interface, sizes from 14px',()=>{
  for(const name of ['font-ui','font-display','font-reading'])assert.equal(token(name),'var(--font-serif)',`--${name} uses the one serif family`);
  assert.match(token('font-serif'),/^"Noto Serif SC Variable"/);
  const main=readFileSync(join(root,'main.ts'),'utf8');
  assert.match(main,/import '@fontsource-variable\/noto-serif-sc'/,'the font is bundled with the app, not loaded from the network');
- for(const m of tokens.matchAll(/--text-[a-z0-9]+:(\d+)px/g))assert.ok(Number(m[1])>=13,`font size ${m[0]} is at least 13px`);
+ for(const m of tokens.matchAll(/--text-[a-z0-9]+:(\d+)px/g))assert.ok(Number(m[1])>=14,`font size ${m[0]} is at least 14px (card 034: the serif must read clearly)`);
 });
 
 test('base styles give the shared components: buttons, pill segmented control, chips, cards',()=>{

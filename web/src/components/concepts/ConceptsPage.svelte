@@ -36,7 +36,7 @@
    <h1>概念索引</h1>
    <p class="lead">同一个人物、概念、文本或主题在不同周、不同课里出现的地方。只在原文里查找（课件、参考文献、课堂讲稿），译文和 AI 内容不算。</p>
   </div>
-  <button class="btn btn-primary" type="button" onclick={openCreate}>新建条目</button>
+  {#if concepts.list.length}<button class="btn btn-primary" type="button" onclick={openCreate}>新建条目</button>{/if}
  </header>
 
  <div class="tools">
@@ -57,7 +57,8 @@
  {:else if !concepts.list.length}
   <div class="empty">
    <p>还没有条目。</p>
-   <p class="muted">点"新建条目"，或在阅读页、讲稿里选中原文，点"加入概念索引"。课件整课检查和参考文献术语表里在两周以上出现的术语，会自动成为条目。</p>
+   <p class="muted">在阅读页或讲稿里选中原文，选"加入概念索引"；课件整课检查和参考文献术语表里两周以上都出现的术语，也会自动成为条目。</p>
+   <p><button class="btn btn-primary" onclick={openCreate}>新建条目</button></p>
   </div>
  {:else}
   <ul class="list">

@@ -254,7 +254,7 @@
   {/if}
 
   <div class="end">
-   {#if file&&status}{@const display=taskDisplay(task)||taskDisplay(pdfTask?.status==='cancelled'?pdfTask:undefined)||status}<StatusBadge kind={display.kind} text={display.text}/>{/if}
+   {#if file&&status}{@const display=taskDisplay(task)||taskDisplay(pdfTask?.status==='cancelled'?pdfTask:undefined)||status}<span class="st"><StatusBadge kind={display.kind} text={display.text}/></span>{/if}
    {#if task&&isActive(task)}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
    {:else if action}<button class="btn btn-primary" onclick={start} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button>{/if}
    <div class="menu" bind:this={menuWrap}>
@@ -332,7 +332,9 @@
 {#if dialog==='trial'&&file}<TrialDialog projectId={project.id} sourceId={file.id} fileName={file.name} pageIndex={dialogPage} onclose={()=>dialog=''}/>{/if}
 
 <style>
- .read{display:flex;flex-direction:column;height:100%;min-height:0;}
+ .read{display:flex;flex-direction:column;height:100%;min-height:0;container-type:inline-size;}
+ /* A narrower work area keeps the toolbar on one line: the primary button already says what is missing. */
+ @container (max-width:900px){.cols-label{display:none;}}
  .task-line{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);}
  select{min-width:0;max-width:340px;font-size:var(--text-sm);}
  .pager{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-sm);color:var(--fg-muted);}

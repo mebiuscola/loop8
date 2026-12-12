@@ -114,7 +114,7 @@
  dialog.search::backdrop{background:var(--backdrop);}
  .box{display:flex;flex-direction:column;min-height:0;width:100%;}
  .bar{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3) var(--space-3) var(--space-3) var(--space-4);border-bottom:1px solid var(--line);color:var(--fg-muted);}
- .bar input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:var(--text-md);color:var(--fg);padding:var(--space-1) 0;}
+ .bar input,.bar input:focus,.bar input:focus-visible{flex:1;min-width:0;border:0;outline:0;box-shadow:none;background:transparent;font:inherit;font-size:var(--text-md);color:var(--fg);padding:var(--space-1) 0;}
  .bar input::-webkit-search-cancel-button{display:none;}
  .state{font-size:var(--text-xs);color:var(--fg-subtle);white-space:nowrap;}
  .close{padding:0 var(--space-2);}

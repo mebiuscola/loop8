@@ -166,9 +166,8 @@ test('browser controls queue, pause, resume and cancel while only locking the ta
   await waitFor(ui,`!(${panelRow('本节 Deep Dive · UI_LECTURE')})`);
   await click(ui,/已暂停/,panelButton);
 
-  await click(ui,'⋯','main button[aria-haspopup=menu]');
-  await buttonReady('替换字幕','main [role=menuitem]',false);
-  await buttonReady('上传录音','main [role=menuitem]',false);
+  // Card 034: subtitle and recording uploads live in the 录音和字幕 strip; locked while the script task holds them.
+  await buttonReady('上传','section[aria-label=录音和字幕] button[aria-haspopup=menu]',false);
   await go(ui,work+'/overview');
   const locked='「讲稿 · UI_LECTURE」使用中（已暂停）';
   await waitText(ui,locked,'main');
