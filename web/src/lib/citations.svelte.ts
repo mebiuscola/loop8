@@ -44,6 +44,10 @@ class Citations{
  show(ref:string,where:CitationLocation){
   this.focus={ref,sourceId:where.sourceId,key:where.paragraph?.key||null,excerpt:where.excerpt,status:where.status,message:where.message,seq:++this.seq};
  }
+ /** A paragraph of a reading to bring into view and mark, found without a citation (a quote read in class, card 031). */
+ showParagraph(sourceId:string,key:string,excerpt:string|null){
+  this.focus={ref:'',sourceId,key,excerpt,status:'found',message:'',seq:++this.seq};
+ }
  remember(back:CitationReturn){this.back=back;}
 }
 export const citations=new Citations();

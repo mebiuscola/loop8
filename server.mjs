@@ -32,6 +32,7 @@ import {resolveReadingReference} from './lib/reading-index.mjs';
 import {locateReadingReference} from './lib/reading-locate.mjs';
 import {migrateReadingCitations} from './lib/reading-references.mjs';
 import {loadTranscript,digest} from './lib/transcript.mjs';
+import {transcriptMentions} from './lib/reading-mentions.mjs';
 import {asrService} from './lib/asr/service.mjs';
 import {asrRoot} from './lib/asr/install.mjs';
 import {exportSubtitles} from './lib/asr/export.mjs';
@@ -1175,8 +1176,8 @@ const server=http.createServer(async(req,res)=>{
    const pendingMaterial=p.weekDeletionPending?null:await materialDeleteJournal(dir);
    if(pendingMaterial&&!action&&method==='GET')return respond(res,200,{...p,materialDeletionPending:{sourceId:pendingMaterial.sourceId,...pendingMaterial.summary}});
    if(pendingMaterial&&action&&!['material-delete','material-delete-plan','task-cancel','queue-cancel'].includes(action))throw Error('请先完成待清理的材料删除。');
-   if(['reader','analysis','ask','output','transcript','reading-reference-data','reading-reference-locate','reference-reader','reference-file'].includes(action)&&await materialCommitPending(dir))return respond(res,409,{error:'材料结果正在提交；若持续出现，请重启以恢复完整提交。'});
-   if(['output','transcript','reader'].includes(action)&&await json(path.join(dir,'.output-transaction.json'),null))return respond(res,409,{error:'结果正在提交；如果此提示持续出现，请重启软件完成恢复。'});
+   if(['reader','analysis','ask','output','transcript','reading-mentions','reading-reference-data','reading-reference-locate','reference-reader','reference-file'].includes(action)&&await materialCommitPending(dir))return respond(res,409,{error:'材料结果正在提交；若持续出现，请重启以恢复完整提交。'});
+   if(['output','transcript','reader','reading-mentions'].includes(action)&&await json(path.join(dir,'.output-transaction.json'),null))return respond(res,409,{error:'结果正在提交；如果此提示持续出现，请重启软件完成恢复。'});
    if(!action&&method==='GET'){
     for(const job of readingJobs(id)){
      const file=p.files.find(file=>file.id===job.sourceId);
@@ -1369,6 +1370,16 @@ const server=http.createServer(async(req,res)=>{
     const session=p.sessions.find(s=>s.id===url.searchParams.get('session'));if(!session)throw Error('课堂不存在。');const generation=url.searchParams.get('version')||session.generation;
     if(!generation||generation!==session.generation)throw Error('没有这个讲稿版本。');
     try{const timeline=await loadTranscript(dir,session,p.files,generation),file=p.files.find(f=>f.id===session.audio?.fileId&&f.sessionId===session.id&&f.role==='audio');return respond(res,200,{available:true,...timeline,audio:file?{...session.audio,name:file.name,url:`/api/projects/${encodeURIComponent(id)}/audio?id=${encodeURIComponent(file.id)}`,matched:session.audio.srtId===timeline.srtId&&session.audio.srtHash===timeline.srtHash}:null});}catch(e){return respond(res,200,{available:false,message:e.message});}
+   }
+   // References named or read aloud in a class transcript (card 031): found locally, never by a model.
+   if(action==='reading-mentions'&&method==='GET'){
+    const session=p.sessions.find(s=>s.id===url.searchParams.get('session'));if(!session)throw Error('课堂不存在。');
+    const others=[];
+    if(p.courseId)for(const o of await classes()){
+     if(o.id===p.id||o.courseId!==p.courseId||o.deletionPending||o.weekDeletionPending)continue;
+     const d=classDir(o.id);if(await materialCommitPending(d)||await materialDeleteJournal(d))continue;others.push({project:o,dir:d});
+    }
+    return respond(res,200,{mentions:await transcriptMentions({project:p,dir,session,others})});
    }
    if(prepRoutes.includes(action)){
     if(p.deletionPending||p.weekDeletionPending)throw Error('这一周正在清理，请稍后再试。');
