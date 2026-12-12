@@ -1,6 +1,6 @@
 # 012 · 用 Claude 订阅驱动 loop8（Claude Agent ACP）
 
-- 状态：审查中
+- 状态：已验收（用户 2026-12-06 在本机测试副本中登录 Claude、读取模型并试用正常；PR 6 并入 main）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-8sthps`
 - 用户批准：2026-12-06（用户：用的是 Pro，想使用订阅额度，这是普通个人使用）

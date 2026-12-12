@@ -42,3 +42,13 @@ test('malformed question planning falls back to evidence-led writing, without bl
  let writer=0;const model=await pipeline(dir,settings,{call:async(s,sys,user)=>{if(sys==='plan')return 'not json';writer++;const v=JSON.parse(user);assert.equal(v.planningStatus,'fallback');assert(v.readingEvidence.length);return '## A grounded question\n\n**Analysis**: evidence leaves this unresolved.';}});
  const result=await generateDeepDive({project:p,dir,model,prompts:{deep_dive_plan:'plan',deep_dive:'write'},stage:async()=>{},context:'Navigation',session:{id:'s'},classroomEvidence:[]});assert.equal(writer,1);assert.equal(result.metadata.planningStatus,'fallback');assert.match(result.text,/自动规划|问题规划未完成/);
 }));
+test('quotation check: bracketed omissions, line-break hyphens and first-letter case pass; titles and changed case elsewhere do not count or fail',()=>{
+ const evidence=[{cite:'R1',evidenceKind:'original',text:'Distance is an ana- lytical scale, not an excuse to ignore form.',source:'M.pdf',pageIndex:0,reference:'x'}];
+ const r=renderReadingCitations([
+  '"Distance is an analytical scale [...] ignore form." [R1]',
+  '"distance is an analytical scale" [R1]',
+  '本雅明在“The Work of Art in the Age of Mechanical Reproduction”[R1]中提出',
+  '"distance is an Analytical scale" [R1]',
+ ].join('\n\n'),evidence,'p');
+ assert.deepEqual(r.quoteChecks.map(q=>q.verified),[true,true,false],'the title is not checked as a quotation');
+});

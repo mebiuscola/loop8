@@ -35,7 +35,7 @@
 </section>
 
 <style>
- .card{padding:var(--space-4) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-surface);display:flex;flex-direction:column;gap:var(--space-2);max-width:1080px;margin-top:var(--space-4);}
+ .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-2);max-width:1080px;margin-top:var(--space-4);}
  h2{font-size:var(--text-lg);}
  header p{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
  code{font-size:var(--text-xs);}

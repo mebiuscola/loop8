@@ -114,8 +114,8 @@ test('server keeps profile secrets private, translates a reference only, isolate
    // A page chosen by number is kept when leaving the reading page and coming back.
    await fill(ui,'input[aria-label=页码]','3');
    await waitFor(ui,pageBox+"==='3'&&[...document.querySelectorAll('main section[data-page=\"3\"] canvas')].some(c=>!!c.style.width)",{timeout:20000,label:'page 3 drawn'});
-   await click(ui,'概览','.topbar nav a');await waitText(ui,'Filtered.pdf','main');
-   await click(ui,'阅读','.topbar nav a');
+   await click(ui,/^本周\d*$/,'.topbar nav a');await waitText(ui,'Filtered.pdf','main');
+   await click(ui,/^阅读\d*$/,'.topbar nav a');
    await waitFor(ui,pageBox+"==='3'",{label:'reading position kept'});
    if(process.env.CLASSROOM_MODEL_EVIDENCE)await writeFile(path.join(process.env.CLASSROOM_MODEL_EVIDENCE,'Reference-continuous.png'),await ui.screenshot(1500,1000));
    // The filtered paragraph is finished with another model; the assigned model stays.

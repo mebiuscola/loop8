@@ -40,13 +40,13 @@
  </header>
 
  <div class="tools">
-  <div class="kinds" role="group" aria-label="类型">
-   <button type="button" class:active={kind==='all'} onclick={()=>kind='all'}>全部 {concepts.list.length}</button>
-   {#each ENTRY_TYPES as t (t.id)}<button type="button" class:active={kind===t.id} onclick={()=>kind=t.id}>{t.label} {counts[t.id]}</button>{/each}
+  <div class="kinds seg" role="group" aria-label="类型">
+   <button type="button" class:active={kind==='all'} aria-pressed={kind==='all'} onclick={()=>kind='all'}>全部 {concepts.list.length}</button>
+   {#each ENTRY_TYPES as t (t.id)}<button type="button" class:active={kind===t.id} aria-pressed={kind===t.id} onclick={()=>kind=t.id}>{t.label} {counts[t.id]}</button>{/each}
   </div>
   <label>课程<select bind:value={course}><option value="all">全部课程</option>{#each store.courses as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select></label>
   <label class="grow">搜索<input type="search" bind:value={search} placeholder="名称、别名或中文"/></label>
-  <label class="check"><input type="checkbox" checked={concepts.underline} onchange={e=>concepts.setUnderline((e.currentTarget as HTMLInputElement).checked)}/>在阅读页和讲稿里标出条目</label>
+  <label class="check"><input type="checkbox" role="switch" checked={concepts.underline} onchange={e=>concepts.setUnderline((e.currentTarget as HTMLInputElement).checked)}/>在阅读页和讲稿里标出条目</label>
  </div>
 
  {#if concepts.error}<p><ErrorNote text={concepts.error}/></p>{/if}
@@ -95,25 +95,23 @@
 {/if}
 
 <style>
- .page{max-width:960px;margin:0 auto;}
+ .page{max-width:1040px;margin:0 auto;padding:var(--space-5) var(--space-3) 48px;}
  header{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4);margin-bottom:var(--space-4);}
- h1{font-size:var(--text-xl);}
+ h1{font-size:var(--text-2xl);}
  .lead{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);max-width:640px;}
  .tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-3);margin-bottom:var(--space-3);}
- .kinds{display:flex;gap:2px;padding:2px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--bg-raised);}
- .kinds button{height:28px;padding:0 var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;font-size:var(--text-sm);}
- .kinds button.active{background:var(--accent);color:var(--white);}
- label{display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs);color:var(--fg-muted);}
+ label{display:flex;flex-direction:column;gap:4px;font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);}
  label.grow{flex:1;min-width:180px;}
- label.check{flex-direction:row;align-items:center;gap:var(--space-1);height:32px;}
- input[type=search],input[type=text],select{height:32px;padding:0 var(--space-2);border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--bg-raised);font-size:var(--text-sm);color:var(--fg);}
+ label.check{flex-direction:row;align-items:center;gap:var(--space-2);height:var(--control);font-size:var(--text-sm);cursor:pointer;}
+ input[type=search],input[type=text],select{font-size:var(--text-sm);}
  .note{padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--status-stopped-bg);color:var(--status-stopped-fg);font-size:var(--text-sm);}
  .muted{color:var(--fg-muted);}
  .small{font-size:var(--text-xs);margin:0;}
- .empty{padding:var(--space-5);border:1px dashed var(--line-strong);border-radius:var(--radius-md);background:var(--bg-surface);}
+ .empty{padding:var(--space-6);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);text-align:center;color:var(--fg-muted);}
+ .empty p:first-child{color:var(--fg);font-weight:var(--weight-heavy);}
  .empty p{margin:0 0 var(--space-1);}
- .list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);}
- .list li{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-2) var(--space-3);border-top:1px solid var(--line);font-size:var(--text-sm);}
+ .list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);}
+ .list li{display:flex;align-items:center;gap:var(--space-3);min-height:56px;padding:var(--space-2) var(--space-4) var(--space-2) var(--space-5);border-top:1px solid var(--line);font-size:var(--text-sm);}
  .list li:first-child{border-top:0;}
  .main{flex:1;min-width:0;display:flex;align-items:baseline;gap:var(--space-2);flex-wrap:wrap;}
  .main a{font-weight:var(--weight-medium);color:var(--fg);text-decoration:none;font-size:var(--text-md);}

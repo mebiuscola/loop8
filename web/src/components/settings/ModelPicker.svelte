@@ -18,7 +18,7 @@
 
 <div class="picker" class:compact bind:this={wrap}>
  <button type="button" class="field" {id} {value} aria-haspopup="listbox" aria-expanded={open} aria-label={label} {disabled} onclick={()=>open=!open}>
-  <span class="text">{current}</span><span class="caret" aria-hidden="true">▾</span>
+  <span class="text">{current}</span><span class="caret" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
  </button>
  {#if open}
   <div class="panel" role="listbox" aria-label={label} bind:this={panel}>
@@ -33,14 +33,16 @@
 
 <style>
  .picker{position:relative;min-width:0;}
- .field{width:100%;height:32px;display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:0 var(--space-2);border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--bg-raised);font-size:var(--text-sm);text-align:left;color:var(--fg);}
+ .field{width:100%;height:var(--control);display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:0 10px 0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-control);background:var(--bg-raised);font-size:var(--text-sm);font-weight:var(--weight-medium);text-align:left;color:var(--fg);transition:border-color var(--ease),box-shadow var(--ease);}
+ .field:hover:not(:disabled){border-color:var(--paper-400);}
+ .field[aria-expanded="true"]{border-color:var(--accent);box-shadow:var(--focus-ring);}
  .field:disabled{color:var(--fg-subtle);}
  .text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
- .caret{flex:none;color:var(--fg-muted);font-size:var(--text-xs);}
- .panel{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:20;min-width:220px;max-height:320px;overflow:auto;padding:var(--space-1);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);display:flex;flex-direction:column;}
- .group{padding:var(--space-2) var(--space-2) var(--space-1);font-size:var(--text-xs);color:var(--fg-muted);font-weight:var(--weight-medium);}
- .panel button{padding:var(--space-1) var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;text-align:left;font-size:var(--text-sm);color:var(--fg);}
- .panel button:hover{background:var(--sand-100);}
- .panel button.on{background:var(--accent-soft);color:var(--accent-strong);font-weight:var(--weight-medium);}
+ .caret{flex:none;display:grid;place-items:center;color:var(--fg-muted);}
+ .panel{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;min-width:220px;max-height:320px;overflow:auto;padding:6px;background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-control);box-shadow:var(--shadow-panel);display:flex;flex-direction:column;}
+ .group{padding:var(--space-2) 10px var(--space-1);font-size:var(--text-xs);color:var(--fg-subtle);font-weight:var(--weight-bold);}
+ .panel button{min-height:34px;padding:0 10px;border:0;border-radius:6px;background:transparent;text-align:left;font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg);}
+ .panel button:hover{background:var(--bg-hover);}
+ .panel button.on{background:var(--accent-soft);color:var(--accent-strong);font-weight:var(--weight-bold);}
  .compact .field{min-width:0;}
 </style>

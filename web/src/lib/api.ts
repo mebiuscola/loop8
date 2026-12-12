@@ -70,7 +70,7 @@ export interface PrepParagraph{id:string;english:string;chinese:string;source:Pr
 export interface PrepChange{id:string;kind:'replace'|'insert'|'delete';paragraphId?:string;after?:string|null;english?:string;chinese?:string;chineseOnly?:boolean;state:'open'|'accepted'|'edited'|'rejected';}
 export interface PrepEvidence{cite:string;sourceId:string;source:string;kind:'courseware'|'reference';pageIndex:number|null;printedPage?:string|number|null;use:string;}
 export interface PrepRunning{kind:'find'|'draft'|'discuss';jobId:string|null;transport:'api'|'chatgpt'|'acp'|null;started:string;}
-export interface PrepQuestion{id:string;groupId:string|null;number:string;/** The teacher's remarks around the question, word for word. */notes:string[];/** Where it starts in the course description, null when not there. */position:number|null;text:string;origin:'extracted'|'manual';quote:string;found:boolean;inBb:boolean;final:boolean;status:PrepStatus;words:number;running:PrepRunning|null;
+export interface PrepQuestion{id:string;groupId:string|null;number:string;/** The teacher's remarks around the question, word for word. */notes:string[];/** Where it starts in the course description, null when not there. */position:number|null;text:string;/** Changed by the student; originalText is the found sentence before that. */textEdited:boolean;originalText?:string;notesEdited?:boolean;origin:'extracted'|'manual';quote:string;found:boolean;inBb:boolean;final:boolean;status:PrepStatus;words:number;running:PrepRunning|null;
  answer:{rev:number;paragraphs:PrepParagraph[]};evidence:PrepEvidence[];uncertainty:string;
  suggestion:{id:string;baseRev:number;at:string;mode:string;instruction:string;note:string;changes:PrepChange[]}|null;
  versions:{rev:number;at:string;why:'draft'|'accept'|'manual'|'restore';paragraphs:PrepParagraph[]}[];
@@ -78,8 +78,8 @@ export interface PrepQuestion{id:string;groupId:string|null;number:string;/** Th
 export interface PrepSummary{total:number;unanswered:number;draft:number;discussing:number;final:number;bbChanged:boolean;}
 export interface PrepReading{text:string;sourceId:string|null;}
 /** A premise ("Read X and answer the following questions") with the readings it names. */
-export interface PrepGroup{id:string;premise:string;notes:string[];position:number|null;quote:string;found:boolean;inBb:boolean;origin:'extracted'|'manual';readings:PrepReading[];readingsEdited?:boolean;summary:Omit<PrepSummary,'bbChanged'>;}
-export interface PrepView{/** The course description the questions are found in (saved text and description files). */courseInfo:string;found:string|null;bbChanged:boolean;summary:PrepSummary;finding:PrepRunning|null;groups:PrepGroup[];questions:PrepQuestion[];/** This week's references, for matching named readings. */readings:{sourceId:string;name:string}[];}
+export interface PrepGroup{id:string;premise:string;premiseEdited:boolean;originalPremise?:string;notesEdited?:boolean;notes:string[];position:number|null;quote:string;found:boolean;inBb:boolean;origin:'extracted'|'manual';readings:PrepReading[];readingsEdited?:boolean;summary:Omit<PrepSummary,'bbChanged'>;}
+export interface PrepView{/** The course description the questions are found in (saved text and description files). */courseInfo:string;found:string|null;bbChanged:boolean;summary:PrepSummary;finding:PrepRunning|null;groups:PrepGroup[];questions:PrepQuestion[];/** The order the list shows (the description's, or the student's own when manualOrder). */order:{groupId:string|null;questions:string[]}[];manualOrder:boolean;/** This week's references, for matching named readings. */readings:{sourceId:string;name:string}[];}
 export type PrepDiscussMode='revise'|'concise'|'chinese'|'on-topic'|'hints';
 export interface PrepJobStart{id:string;transport:'api'|'chatgpt'|'acp';}
 
@@ -96,8 +96,18 @@ export interface ReferenceParagraph{key:string;pageIndex:number|null;endPageInde
 /** A reference's own glossary, compiled by AI from its text before translating (docs/API.md). */
 export interface ReferenceTerm{english:string;chinese:string;scope?:string;pages:number[];alternatives?:string[];}
 /** Where a Reading citation sits in the bilingual reading page (docs/API.md "reading-reference-locate"). */
+/** A reference named or read aloud in a class transcript (card 031); start/end are places in the paragraph's English. */
+export interface ReadingMention{paragraphId:string;start:number;end:number;kind:'title'|'author'|'quote';projectId:string;sourceId:string;source:string;pageIndex:number|null;key:string|null;excerpt:string|null;}
 export interface CitationLocation{status:'found'|'page'|'visual'|'stale'|'courseware'|'removed'|'invalid';message:string;sourceId:string|null;source:string|null;role:string|null;pageIndex:number|null;printedPage:string|null;excerpt:string|null;evidenceKind:string|null;paragraph:{key:string;english:string;chinese:string;status:string;earlierChinese?:string}|null;}
 export interface ReferenceReader{pageOrigins?:Record<number,'mineru'|'pdf-text-layer'>;reusableOcrPages?:number[];terminology?:{terms:ReferenceTerm[];status:'complete'|'partial'|string;error?:string;current:boolean}|null;sourceId:string;source:string;pdf:boolean;generated:boolean;stale:boolean;sourceChanged:boolean;needsReparse?:boolean;needsPublish?:boolean;pageBreakChecks?:number;paragraphs:ReferenceParagraph[];summary:{total:number;completed:number;blocked:number};taskStatus?:string;sourceWarnings?:{missingPages?:number[];uncertaintyCount?:number};}
+/** Global search (docs/API.md "全局搜索", card 026). marks: [start, end) offsets in snippet.text. */
+export type SearchGroupId='reading'|'transcript'|'notes';
+interface SearchHitBase{projectId:string;weekName:string;courseId:string|null;course:string|null;week:number|null;matched:string;snippet:{text:string;marks:[number,number][]};}
+export type SearchHit=
+ (SearchHitBase&{field:'original'|'translation';sourceId:string;source:string;key:string;pageIndex:number|null;printedPage:string|null})|
+ (SearchHitBase&{field:'original'|'translation'|'subtitle';sessionId:string;session:string;sessionType:string;atMs:number;endMs:number|null;speaker:string|null})|
+ (SearchHitBase&{field:'note'|'quote';noteId:string;anchor:NoteAnchor;where:string;kind:'highlight'|'note';gone:boolean;sourceRole:string|null});
+export interface SearchResult{query:string;terms:string[];groups:{id:SearchGroupId;total:number;hits:SearchHit[]}[];skipped:{projectId:string;name:string;reason:string}[];}
 export type Provider='api'|'antigravity-acp'|'claude-acp'|'chatgpt-plan';
 /** connectionId groups API models sharing an address and key (absent: the model is its own connection). */
 export interface ModelProfile{id:string;name:string;provider?:Provider;connectionId?:string;baseUrl?:string;model:string;apiKey?:string;hasApiKey?:boolean;clearApiKey?:boolean;contextChars?:number;maxOutputTokens?:number;outputTokenField?:string;visionEnabled?:boolean;acpEntry?:'cli'|'standalone'|'claude';acpExecutable?:string;acpThinking?:string;}
@@ -154,6 +164,7 @@ export const api={
  weekPlace:(id:string,courseId:string|null,week:number|null)=>post<Project>(project(id)+'/week-place',{courseId,week}),
  reader:(id:string,sourceId:string)=>request<CoursewareReader>(project(id)+'/reader?source='+encodeURIComponent(sourceId)),
  pageImageUrl:(id:string,sourceId:string,pageIndex:number,hash:string)=>project(id)+'/page-image?source='+encodeURIComponent(sourceId)+'&page='+(pageIndex+1)+'&hash='+encodeURIComponent(hash),
+ search:(q:string,o:{group?:SearchGroupId;limit?:number}={},signal?:AbortSignal)=>request<SearchResult>('/api/search?q='+encodeURIComponent(q)+(o.group?'&group='+o.group:'')+(o.limit?'&limit='+o.limit:''),{signal}),
  locateReference:(id:string,ref:string)=>request<CitationLocation>(project(id)+'/reading-reference-locate?ref='+encodeURIComponent(ref)),
  referenceReader:(id:string,sourceId:string)=>request<ReferenceReader>(project(id)+'/reference-reader?source='+encodeURIComponent(sourceId)),
  referenceFileUrl:(id:string,sourceId:string)=>project(id)+'/reference-file?source='+encodeURIComponent(sourceId),
@@ -185,6 +196,7 @@ export const api={
 
  // Classes (docs/API.md §3).
  transcript:(id:string,sessionId:string)=>request<Transcript>(project(id)+'/transcript?session='+encodeURIComponent(sessionId)),
+ readingMentions:(id:string,sessionId:string)=>request<{mentions:ReadingMention[]}>(project(id)+'/reading-mentions?session='+encodeURIComponent(sessionId)),
  uploadSrt:(id:string,sessionId:string,file:File)=>request<Project>(project(id)+'/upload',{method:'POST',headers:{'X-File-Name':encodeURIComponent(file.name),'X-File-Role':'srt','X-Session-Id':sessionId},body:file}),
  /** Recordings can be large, so this one reports upload progress (0–1). */
  uploadAudio:(id:string,sessionId:string,file:File,onProgress?:(fraction:number)=>void)=>new Promise<Project>((resolve,reject)=>{
@@ -278,8 +290,9 @@ export const api={
  prepDiscuss:(id:string,questionId:string,mode:PrepDiscussMode,message?:string)=>post<PrepJobStart>(project(id)+'/prep-discuss',{questionId,mode,message}),
  prepChange:(id:string,questionId:string,changeId:string,action:'accept'|'reject'|'accept-edited',edited?:{english:string;chinese:string})=>post<unknown>(project(id)+'/prep-change',{questionId,changeId,action,...edited}),
  prepAnswer:(id:string,questionId:string,rev:number,paragraphs:{id?:string;english:string;chinese:string}[])=>post<unknown>(project(id)+'/prep-answer',{questionId,rev,paragraphs}),
- prepQuestion:(id:string,change:{action:'add';text:string;after?:string;groupId?:string|null}|{action:'edit';questionId:string;text:string;number?:string}|{action:'move';questionId:string;to:number}|{action:'group';questionId:string;groupId:string|null})=>post<{result:string}>(project(id)+'/prep-question',change),
- prepGroup:(id:string,change:{action:'add';premise:string}|{action:'edit';groupId:string;premise:string}|{action:'readings';groupId:string;readings:PrepReading[]}|{action:'move';groupId:string;to:number}|{action:'delete';groupId:string;confirm:true})=>post<{result:string}>(project(id)+'/prep-group',change),
+ prepQuestion:(id:string,change:{action:'add';text:string;after?:string;groupId?:string|null}|{action:'edit';questionId:string;text?:string;number?:string;notes?:string[]}|{action:'move';questionId:string;to:number}|{action:'group';questionId:string;groupId:string|null})=>post<{result:string}>(project(id)+'/prep-question',change),
+ prepGroup:(id:string,change:{action:'add';premise:string}|{action:'edit';groupId:string;premise?:string;notes?:string[]}|{action:'readings';groupId:string;readings:PrepReading[]}|{action:'move';groupId:string;to:number}|{action:'delete';groupId:string;confirm:true})=>post<{result:string}>(project(id)+'/prep-group',change),
+ prepOrder:(id:string,sections:{groupId:string|null;questions:string[]}[])=>post<unknown>(project(id)+'/prep-order',{sections}),
  prepGroupDeletePlan:(id:string,groupId:string)=>request<{groupId:string;premise:string;questions:number;answered:number}>(project(id)+'/prep-group-delete-plan?group='+encodeURIComponent(groupId)),
  prepFinal:(id:string,questionId:string,final:boolean)=>post<unknown>(project(id)+'/prep-final',{questionId,final}),
  prepRestore:(id:string,questionId:string,rev:number)=>post<unknown>(project(id)+'/prep-restore',{questionId,rev}),

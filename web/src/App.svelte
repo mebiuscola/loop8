@@ -16,32 +16,37 @@
  import ConceptsPage from './components/concepts/ConceptsPage.svelte';
  import ConceptEntry from './components/concepts/ConceptEntry.svelte';
  import ConceptDialogs from './components/concepts/ConceptDialogs.svelte';
+ import HomePage from './components/home/HomePage.svelte';
+ import CoursePage from './components/home/CoursePage.svelte';
  import {concepts} from './lib/concepts.svelte';
  import {store} from './lib/store.svelte';
- import {router,courseHref} from './lib/router.svelte';
+ import {router} from './lib/router.svelte';
 
  const read=(key:string,fallback:boolean)=>{try{const v=localStorage.getItem(key);return v===null?fallback:v==='1';}catch{return fallback;}};
  const write=(key:string,value:boolean)=>{try{localStorage.setItem(key,value?'1':'0');}catch{/* private mode */}};
 
  const SIDEBAR_KEY='classroom.next.sidebarCollapsed';
- let sidebarCollapsed=$state(read(SIDEBAR_KEY,false));
  let askOpen=$state(read('classroom.next.askOpen',false));   // collapsed by default (IA decision Q4)
- // On a narrow window the course list collapses by itself so the workspace keeps its width; it can
- // still be opened with its own button. Only the user's own choice on a wide window is remembered,
- // and it comes back when the window is wide again.
- let narrowWindow=false;
- $effect(()=>{const collapsed=sidebarCollapsed;if(!narrowWindow)write(SIDEBAR_KEY,collapsed);});
  // 我的笔记 opens in the same side area as Ask; one of the two at a time.
  let notesOpen=$state(read('classroom.next.notesOpen',false));
  $effect(()=>write('classroom.next.askOpen',askOpen));
  $effect(()=>write('classroom.next.notesOpen',notesOpen));
- onMount(()=>{
-  const narrow=matchMedia('(max-width: 760px)');
-  const fit=()=>{narrowWindow=narrow.matches;sidebarCollapsed=narrow.matches||read(SIDEBAR_KEY,false);};
-  fit();narrow.addEventListener('change',fit);
-  return ()=>narrow.removeEventListener('change',fit);
- });
 
+ // The course list. On a narrow window it collapses by itself so the workspace keeps its width. On a
+ // middling window it also folds while 提问 or 我的笔记 is open, so work area and panel stay side by
+ // side (a panel covering the page was a past complaint). Between the two the panel floats instead.
+ // Only the user's own choice outside those rules is remembered; a choice made while a rule applies
+ // lasts until the window size or the panel changes.
+ type WindowSize='narrow'|'float'|'mid'|'wide';
+ let windowSize=$state<WindowSize>('wide');
+ let savedCollapsed=$state(read(SIDEBAR_KEY,false));
+ let manualCollapsed=$state<boolean|null>(null);
+ onMount(()=>{
+  const queries:[WindowSize,MediaQueryList][]=[['narrow',matchMedia('(max-width: 760px)')],['float',matchMedia('(max-width: 900px)')],['mid',matchMedia('(max-width: 1280px)')]];
+  const fit=()=>{windowSize=queries.find(([,q])=>q.matches)?.[0]??'wide';};
+  fit();for(const [,q] of queries)q.addEventListener('change',fit);
+  return ()=>{for(const [,q] of queries)q.removeEventListener('change',fit);};
+ });
  const route=$derived(router.route);
  $effect(()=>{store.open(route.page==='course'?route.courseId:null);});
  $effect(()=>{notes.open(route.page==='course'?route.courseId:null);});
@@ -49,19 +54,27 @@
  // The reader underlines entries of the concept index: read the list once a week is open.
  $effect(()=>{if(route.page==='course')void concepts.load();});
 
- // Opening the app without a location returns to the last course.
- $effect(()=>{
-  if(route.page!=='home'||!store.loaded)return;
-  const last=router.lastCourse();
-  if(last&&store.projects.some(p=>p.id===last))router.go(courseHref(last));
- });
-
  const showAsk=$derived(route.page==='course'&&askOpen&&!!store.current);
  const showNotes=$derived(route.page==='course'&&notesOpen&&!askOpen&&!!store.current);
+ const panelOpen=$derived(showAsk||showNotes);
+ const autoFold=$derived(windowSize==='narrow'||windowSize==='mid'&&panelOpen);
+ const sidebarCollapsed=$derived(manualCollapsed??(autoFold||savedCollapsed));
+ $effect(()=>{void windowSize;void panelOpen;manualCollapsed=null;});
+ function setCollapsed(value:boolean){
+  if(autoFold){manualCollapsed=value;return;}
+  manualCollapsed=null;savedCollapsed=value;write(SIDEBAR_KEY,value);
+ }
+ // Escape anywhere in the side panel closes it, unless something inside (a menu, a dialog, an
+ // input method) has already used the key.
+ function panelKey(event:KeyboardEvent){
+  if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||event.keyCode===229)return;
+  event.preventDefault();
+  if(showAsk)askOpen=false;else notesOpen=false;
+ }
 </script>
 
 <div class="frame" class:sidebar-collapsed={sidebarCollapsed} class:with-ask={showAsk||showNotes}>
- <div class="sidebar-slot"><Sidebar bind:collapsed={sidebarCollapsed}/></div>
+ <div class="sidebar-slot"><Sidebar bind:collapsed={()=>sidebarCollapsed,setCollapsed}/></div>
 
  <div class="main">
   <TopBar bind:askOpen bind:notesOpen askAvailable={route.page==='course'&&!!store.current}/>
@@ -75,9 +88,9 @@
     {#if route.entryId}{#key route.entryId}<ConceptEntry entryId={route.entryId}/>{/key}{:else}<ConceptsPage/>{/if}
    {:else if route.page==='course'}
     {#if store.currentError}
-     <section class="message"><h1>无法打开课程</h1><p>{store.currentError}</p></section>
+     <section class="message"><h1>无法打开这一周</h1><p>{store.currentError}</p></section>
     {:else if !store.current||store.current.id!==route.courseId}
-     <p class="loading">正在打开课程…</p>
+     <p class="loading">正在打开这一周…</p>
     {:else if route.workspace==='read'}
      <ReadWorkspace project={store.current} rest={route.rest}/>
     {:else if route.workspace==='class'}
@@ -89,19 +102,20 @@
     {:else}
      <DeepDiveWorkspace project={store.current} rest={route.rest}/>
     {/if}
+   {:else if route.page==='courseIndex'}
+    {#key route.courseId}<CoursePage courseId={route.courseId}/>{/key}
    {:else if store.loaded&&!store.connectionError}
-    <section class="message">
-     <h1>{store.projects.length?'选择一门课程':'开始整理第一周课程'}</h1>
-     <p>{store.projects.length?'从左侧课程列表打开一周的课程。':'在左侧点"新建一周"，然后添加课程介绍、课件和参考文献。'}</p>
-    </section>
+    <HomePage/>
    {/if}
   </main>
  </div>
 
  {#if showAsk&&store.current}
-  <div class="ask-slot"><AskPanel project={store.current} onclose={()=>askOpen=false}/></div>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="ask-slot" onkeydown={panelKey}><AskPanel project={store.current} onclose={()=>askOpen=false}/></div>
  {:else if showNotes&&store.current}
-  <div class="ask-slot"><NotesPanel project={store.current} onclose={()=>notesOpen=false}/></div>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="ask-slot" onkeydown={panelKey}><NotesPanel project={store.current} onclose={()=>notesOpen=false}/></div>
  {/if}
  {#if route.page==='course'&&store.current&&store.current.id===route.courseId}
   <SelectionToolbar/>
@@ -116,6 +130,14 @@
  .frame.with-ask{grid-template-columns:var(--sidebar-width) minmax(0,1fr) var(--ask-width);}
  .frame.sidebar-collapsed.with-ask{grid-template-columns:var(--sidebar-collapsed) minmax(0,1fr) var(--ask-width);}
  .sidebar-slot,.ask-slot{min-height:0;}
+ /* Too narrow for work area and side panel even with the course list folded: the panel floats over
+    the work area below the top bar instead of squeezing it. */
+ @media (max-width:900px){
+  .frame.with-ask{grid-template-columns:var(--sidebar-width) minmax(0,1fr);}
+  .frame.sidebar-collapsed.with-ask{grid-template-columns:var(--sidebar-collapsed) minmax(0,1fr);}
+  .ask-slot{position:fixed;z-index:30;top:var(--topbar-height);right:0;bottom:0;width:min(var(--ask-width),calc(100vw - var(--space-4)));display:flex;flex-direction:column;box-shadow:var(--shadow-panel);}
+  .ask-slot>:global(aside){flex:1;min-height:0;}
+ }
  .main{display:flex;flex-direction:column;min-width:0;min-height:0;}
  /* Only the content scrolls; the top bar never moves. */
  .content{flex:1;overflow:auto;padding:var(--space-4) var(--space-5);}

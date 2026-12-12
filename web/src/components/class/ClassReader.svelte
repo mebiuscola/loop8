@@ -2,7 +2,7 @@
  // One class's transcript: English speech with the Chinese alongside, a table of
  // contents, and the recording on its own row below (never covering the text).
  import {onMount,untrack} from 'svelte';
- import {api,ApiError,type Project,type Transcript} from '../../lib/api';
+ import {api,ApiError,type Project,type ReadingMention,type Transcript} from '../../lib/api';
  import {chapterStarts,clock,speakerLabel} from '../../lib/classroom';
  import NoteText from '../notes/NoteText.svelte';
  import {concepts} from '../../lib/concepts.svelte';
@@ -10,6 +10,8 @@
  import AddNote from '../notes/AddNote.svelte';
  import {placeNotes,marksFor,paragraphAt,type NoteAnchor,type NoteSide} from '../../lib/notes';
  import {notes} from '../../lib/notes.svelte';
+ import {readingLinks,mentionLinks} from '../../lib/mentions.svelte';
+ import {citations} from '../../lib/citations.svelte';
 
  type Ready=Extract<Transcript,{available:true}>;
  let {projectId,sessionId,data,jump,onparagraph,onproject,onupload}:{
@@ -39,6 +41,18 @@
  const anchorText=(atMs:number,side:NoteSide)=>JSON.stringify(anchor(atMs,side));
  /** A note at the moment the recording is at now (subtitle time). */
  function noteNow(){if(!player)return;notes.request({anchor:anchor(Math.max(0,Math.round((player.currentTime-offset)*1000)))});}
+
+ // References named or read aloud in this class (card 031), found by the server without a model.
+ // They come after the transcript; if they cannot be read the transcript simply has no links.
+ let mentions=$state<ReadingMention[]>([]);
+ const mentionKey=$derived(projectId+'|'+sessionId+'|'+data.srtId);
+ $effect(()=>{
+  const key=mentionKey;
+  untrack(()=>{mentions=[];api.readingMentions(projectId,sessionId).then(r=>{if(key===mentionKey)mentions=r.mentions;},()=>{});});
+ });
+ const links=$derived(readingLinks.on?mentionLinks(mentions,projectId):new Map());
+ // Back in the transcript: the reading's "← 回到 讲稿" has done its job (else it would linger on that reading).
+ onMount(()=>{if(citations.back?.label==='讲稿')citations.back=null;});
 
  let scroller:HTMLElement;
  let player=$state<HTMLAudioElement>();
@@ -155,7 +169,7 @@
 <div class="class-reader">
  <div class="scroll" role="region" aria-label="讲稿" bind:this={scroller} onscroll={onScroll} onwheel={userScroll} ontouchmove={userScroll}>
   <div class="text">
-   <p class="legend"><span class="k speech">课堂发言</span>英文，按字幕整理 · <span class="k translation">译文</span>中文对照{#if data.legacy} · 旧版讲稿，时间由文字恢复{/if}</p>
+   <p class="legend"><span class="k speech">课堂发言</span>英文，按字幕整理 · <span class="k translation">译文</span>中文对照{#if data.legacy} · 旧版讲稿，时间由文字恢复{/if}{#if mentions.length} · <label class="links-switch" title="讲稿里提到本周或本课程参考文献的标题、作者，或念到原文时，加一条虚线，点击打开双语阅读"><input type="checkbox" checked={readingLinks.on} onchange={e=>readingLinks.set((e.currentTarget as HTMLInputElement).checked)}/>文献链接</label>{/if}</p>
    {#each paragraphs as p,i (p.id)}
     {#if chapters.has(i)}<h2 id={'ch-'+i}>{chapters.get(i)}</h2>{/if}
     {@const prev=paragraphs[i-1]}
@@ -165,7 +179,7 @@
       {#if !prev||prev.speaker!==p.speaker||chapters.has(i)}<span class="speaker {p.speaker==='Lecturer'?'lecturer':p.speaker==='Student'?'student':'unclear'}">{speakerLabel[p.speaker]}</span>{/if}
       {#if issues.has(i)}<span class="check" title={issues.get(i)!.join('；')}>待核对</span>{/if}
      </div>
-     <p class="en" lang="en" data-note-anchor={anchorText(p.startMs,'original')}><NoteText text={p.english} marks={marksFor(mine.placed,p.id,'original')} terms={concepts.terms(p.english)}/></p>
+     <p class="en" lang="en" data-note-anchor={anchorText(p.startMs,'original')}><NoteText text={p.english} marks={marksFor(mine.placed,p.id,'original')} terms={concepts.terms(p.english)} links={links.get(p.id)}/></p>
      <p class="zh" lang="zh-CN" data-note-anchor={anchorText(p.startMs,'translation')}><NoteText text={p.chinese} marks={marksFor(mine.placed,p.id,'translation')}/></p>
      <NoteCards items={mine.placed.filter(x=>x.para===p.id)} onplay={playable?seekMs:undefined}/>
      <AddNote anchor={anchor(p.startMs)}/>
@@ -208,7 +222,7 @@
     <button class="btn btn-quiet" type="button" onclick={()=>nudge(-10)}>−10 秒</button>
     <button class="btn btn-quiet" type="button" onclick={()=>nudge(10)}>＋10 秒</button>
     <select bind:value={rate} aria-label="播放速度">{#each [0.75,1,1.25,1.5,2] as r (r)}<option value={r}>{r}×</option>{/each}</select>
-    <label class="follow"><input type="checkbox" bind:checked={follow}/>跟随讲稿</label>
+    <label class="follow"><input type="checkbox" role="switch" bind:checked={follow}/>跟随讲稿</label>
     <button class="btn btn-quiet" type="button" onclick={backToCurrent} disabled={active<0}>回到当前段</button>
     <button class="btn note-now" type="button" onclick={noteNow} title="在录音当前的时间点写一条我的笔记">此刻记一笔</button>
     <details class="calibrate" bind:open={calibrate}>
@@ -230,6 +244,7 @@
  .scroll{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:var(--space-5);padding:var(--space-4) var(--space-5) var(--space-6);}
  .text{max-width:820px;width:100%;justify-self:center;}
  .legend{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-1);margin:0 0 var(--space-4);color:var(--fg-muted);font-size:var(--text-xs);}
+ .links-switch{display:inline-flex;align-items:center;gap:var(--space-1);cursor:pointer;}
  .k{padding:1px var(--space-2);border-radius:999px;font-weight:var(--weight-medium);margin-left:var(--space-2);}
  .k:first-child{margin-left:0;}
  .k.speech{color:var(--kind-speech);background:var(--status-running-bg);}
@@ -263,13 +278,13 @@
  .player{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-2) var(--space-4);border-top:1px solid var(--line);background:var(--bg-surface);font-size:var(--text-sm);}
  audio{height:36px;flex:1 1 320px;min-width:240px;}
  .tools{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);}
- .tools select{height:30px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
+ .tools select{height:var(--control-sm);}
  .follow{display:flex;align-items:center;gap:var(--space-1);}
  .calibrate{position:relative;}
  .calibrate summary{cursor:pointer;color:var(--fg-muted);}
  .pop{position:absolute;right:0;bottom:calc(100% + var(--space-2));width:300px;display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);z-index:5;}
  .pop .btn{align-self:flex-start;}
- .pop input{width:72px;height:28px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);}
+ .pop input{width:72px;height:var(--control-sm);}
  .pop small{color:var(--fg-muted);font-size:var(--text-xs);}
  .unbound{flex-basis:100%;display:flex;align-items:center;gap:var(--space-3);color:var(--status-stopped-fg);}
  .muted{color:var(--fg-muted);}

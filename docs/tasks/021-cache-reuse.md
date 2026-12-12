@@ -1,6 +1,6 @@
 # 021 · 改思考强度、输出长度不再整批重做
 
-- 状态：审查中（待本机验证）
+- 状态：已并入 main（PR 13，2026-12-10）；用户的应用里待本机验证
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/cache-reuse-settings`
 - PR：https://github.com/mebiuscola/loop8/pull/13

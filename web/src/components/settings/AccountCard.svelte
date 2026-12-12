@@ -157,16 +157,16 @@
 </section>
 
 <style>
- .card{padding:var(--space-4) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-surface);display:flex;flex-direction:column;gap:var(--space-3);}
+ .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
  header{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--space-4);}
  h2{font-size:var(--text-lg);}
  header p{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
- .state{flex:none;padding:2px var(--space-2);border-radius:999px;background:var(--status-idle-bg);color:var(--status-idle-fg);font-size:var(--text-xs);}
+ .state{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:var(--radius-pill);background:var(--status-idle-bg);color:var(--status-idle-fg);font-size:var(--text-xs);font-weight:var(--weight-bold);}
  .state.warn{background:var(--status-stopped-bg);color:var(--status-stopped-fg);}
  .state.ok{background:var(--status-done-bg);color:var(--status-done-fg);}
  .line{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm);}
- .path{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);}
- .path input{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
+ .path{display:flex;flex-direction:column;gap:6px;font-size:var(--text-sm);font-weight:var(--weight-bold);}
+ .path small{font-weight:var(--weight-regular);}
  .path small{color:var(--fg-muted);font-size:var(--text-xs);}
  .actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
  .confirm{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);font-size:var(--text-sm);}

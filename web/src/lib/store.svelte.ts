@@ -112,7 +112,7 @@ class Store{
   if(id){
    const n=++this.loads;
    try{const p=await api.getProject(id);if(n===this.loads&&id===this.currentId){this.current=p;this.currentError='';}}
-   catch(e){if(n===this.loads&&id===this.currentId)this.currentError=e instanceof ApiError&&e.status===404?'找不到这门课程，可能已被删除。':(e as Error).message;}
+   catch(e){if(n===this.loads&&id===this.currentId)this.currentError=e instanceof ApiError&&e.status===404?'找不到这一周，可能已被删除。':(e as Error).message;}
   }
  }
 

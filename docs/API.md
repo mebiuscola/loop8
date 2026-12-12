@@ -41,6 +41,14 @@
 | GET | `/api/courses/:id/delete-plan` | `{id, name, weeks, deletable}`：删除前的影响 |
 | POST | `/api/courses/:id/delete` | 体：`{confirm:true}`。只删除没有周的课程，不删除任何一周的资料 |
 
+## 0a. 全局搜索（2026-12-12，卡 026）
+
+一次搜所有课程、所有周的参考文献原文和译文、讲稿（还没生成讲稿或讲稿与字幕不再对应的课堂搜字幕原文）和我的笔记。只读本机已有的文字，不调用模型，不改动任何资料、译文、讲稿或笔记（和打开阅读页一样，可能刷新阅读索引缓存），不返回文件路径。每周的文字按文件大小和修改时间缓存，材料、译文、讲稿、笔记变了下次搜索就是新的。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/search?q=&group=&limit=` | `q`：1–200 字符，空格隔开的词都要出现在同一条里（可分别在原文和译文里），英文双引号包住的按整个词组；不分大小写和重音（é = e），全角字母按半角。`group`：只搜一组（`reading`/`transcript`/`notes`）；`limit`：每组最多返回几条（默认 20，最多 500）。返回 `{query, terms, groups:[{id, total, hits}], skipped:[{projectId, name, reason}]}`，组的顺序为 `reading`、`transcript`、`notes`，`total` 是全部命中数。每条命中都有 `projectId, weekName, courseId, course, week, field, matched, snippet:{text, marks:[[起,止]]}`（`marks` 是 `snippet.text` 里命中词的位置；`matched` 是原文中第一处命中的原样文字）。`reading`：`sourceId, source, key, pageIndex, printedPage`，`key` 与 `reference-reader` 段落的 `key` 相同，`field` 为 `original`/`translation`。`transcript`：`sessionId, session, sessionType, atMs, endMs, speaker`，`field` 为 `original`（讲稿英文）/`translation`（讲稿中文）/`subtitle`（字幕原文，`speaker`、`endMs` 为 null）。`notes`：`noteId, anchor, where, kind, gone, sourceRole`（`gone`：笔记所在的材料或课堂已删除；`sourceRole`：笔记所在材料的类型，不在材料上时为 null），`field` 为 `note`（笔记内容）/`quote`（划线的原话）。空查询或范围无效时 `400`。暂时读不到的周（整周正在删除、材料结果正在提交）列在 `skipped` |
+
 ## 0b. 概念索引（跨周、跨课程关联，2026-12-06，卡 011）
 
 条目存在 `data/concepts.json`（`{schema:1, entries, relations, manualHits, hidden, dismissedTerms}`，文件不存在时为空）。条目类型 `type`：`person` 人物 / `concept` 概念 / `text` 文本 / `theme` 主题。`origin`：`term`（由术语表自动建）/ `manual`。
@@ -128,6 +136,7 @@
 | GET/HEAD | `/api/projects/:id/audio?id=` | 录音流（支持 Range） |
 | POST | `/api/projects/:id/audio-binding` | 体：`{sessionId, offsetMs?…}`，录音与字幕对齐 |
 | GET | `/api/projects/:id/transcript?session=&version=` | 双语讲稿时间线 |
+| GET | `/api/projects/:id/reading-mentions?session=` | 讲稿里提到的参考文献（卡 031），本地匹配，不调用模型。`{mentions:[{paragraphId, start, end, kind, projectId, sourceId, source, pageIndex, key, excerpt}]}`。`kind`：`title`（文献标题）、`author`（作者）、`quote`（念出文献原文，连续 8 个词以上）。`start`/`end`：讲稿段落 `english` 里的字符位置。`projectId`：文献所在的周（同一门课的其他周也会匹配标题和作者）。`quote` 才有 `key`（与 `reference-reader` 段落的 `key` 相同）、`excerpt`（文献原文里对应的文字）和 `pageIndex`；其余为 null。拿不准的（太短或常见的标题、讲稿里也作普通词用的姓、同时对得上两份文献）不返回。课堂不存在时 `400` |
 
 SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
@@ -227,7 +236,7 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/projects/:id/reference-reader?source=` | 段落、译文和进度。段落是阅读用的整段：被换页、脚注或图隔开的同一句已接上，超过约 2500 字符的段只在句末分开；跨页的段落在开始页返回，带 `endPageIndex`（结束页，从 0 起）。`pageBreakChecks`：还要请模型判断的换页处数量（上一页的长段没有说完、下一页以大写或数字开始，规则判断不了）；下次翻译开始时先判断，答案存在 `Parsed/<id>/page-breaks.json`。`stale`：已发布译文对应的原件或解析与当前不同。`sourceChanged`：已发布译文记录了原件哈希，且与当前原件哈希不同。`terminology`：本文术语表 `{terms:[{english,chinese,scope,pages,alternatives?}],status:"complete"|"partial",error,current}` 或 null（current 为 false 表示原文解析已更新，下次翻译时重新整理）。AI 整理，界面与原文、译文分开显示 |
+| GET | `/api/projects/:id/reference-reader?source=` | 段落、译文和进度。段落是阅读用的整段：被换页、脚注或图隔开的同一句已接上，超过约 2500 字符的段只在句末分开；跨页的段落在开始页返回，带 `endPageIndex`（结束页，从 0 起）。`pageBreakChecks`：还要请模型判断的换页处数量（上一页的长段没有说完、下一页以大写或数字开始，规则判断不了）；下次翻译开始时先判断，答案存在 `Parsed/<id>/page-breaks.json`。`stale`：已发布译文对应的原件或解析与当前不同。`sourceChanged`：已发布译文记录了原件哈希，且与当前原件哈希不同。`terminology`：本文术语表 `{terms:[{english,chinese,scope,pages,alternatives?,alternativeSenses?}],status:"complete"|"partial",error,current}` 或 null（current 为 false 表示原文解析已更新，下次翻译时重新整理；`alternativeSenses` 是 `[{chinese,scope}]`，本文其他部分给出的其他译法和适用范围，与 `alternatives` 一一对应）。AI 整理，界面与原文、译文分开显示 |
 | GET/HEAD | `/api/projects/:id/reference-file?source=` | 参考文献 PDF 原件 |
 | GET | `/api/projects/:id/reading-reference?ref=` | 旧的引文地址（Deep Dive、提问回答、导出的 Markdown 里的 Reading 引文链接）。`302` 转到应用内 `/#/w/<id>/read/cite/<ref>`，由阅读页定位（卡 025；原来的独立页面已删除） |
 | GET | `/api/projects/:id/reading-reference-locate?ref=` | 引文在双语阅读页里的位置，供跳转和悬停小卡使用，不调用模型。总是 `200`：`{status, message, sourceId, source, role, pageIndex, printedPage, excerpt, evidenceKind, paragraph}`。`status`：`found`（找到段落）、`page`（引文有效但双语正文里没有这段，只能到页）、`visual`（引的是 AI 图像描述，不在双语正文里）、`stale`（原件或解析在生成后更新过，无法精确定位；只给 `sourceId`/`source`）、`courseware`（这份材料已改为课件，`pageIndex` 指课件页）、`removed`（材料已移除或改作 BB 材料）、`invalid`（本地引用记录不存在）。`paragraph`：`{key, english, chinese, status, earlierChinese?}`（与阅读页显示的同一份译文；`earlierChinese` 是分段时的旧译文），`key` 与 `reference-reader` 段落的 `key` 相同；没有时为 null。`message`：给用户看的一句说明（`found` 时为空） |
@@ -279,6 +288,8 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 - 段落 `source`：`ai_generated` AI 生成、`ai_revised` AI 修改、`manual` 我改过。`chineseStale` 为真表示只改了英文、中文可能没跟上。
 - `suggestion`：AI 的修改建议 `{id, baseRev, at, mode, instruction, note, changes:[{id, kind:"replace"|"insert"|"delete", paragraphId?, after?, english?, chinese?, chineseOnly?, state:"open"|"accepted"|"edited"|"rejected"}]}`；没有时为 null，所有条目处理完后变回 null。
 - **AI 不覆盖答案：** 只有答案为空时，起草结果直接成为答案；其他情况都进 `suggestion`。
+- **题目清单由学生自己改（卡 026，2026-12-12）：** 题目多 `textEdited`（改过题目文字）、`originalText`（第一次改之前的原句，只有找到的题有）、`notesEdited`；题组多 `premiseEdited`、`originalPremise`、`notesEdited`。改过的前提仍是 `origin:"extracted"`（2026-12-12 以前改过的前提是 `manual`，照旧读取）。把文字改回原句就不算改过。重新找题时：改过的题目文字、题号、前提、说明不被覆盖；手动删除的题目或题组不再加回（`Prep/questions.json` 的 `dismissed` 记下原句）；排过顺序的清单不再按课程说明重排，新找到的题放在所在题组末尾，新的题组或单独的题放在课程说明里它前面那一项之后。
+- `GET /prep` 多 `order:[{groupId|null, questions:[id…]}]`（清单的显示顺序，界面照它显示）和 `manualOrder`（是否排过顺序；没排过时按课程说明的先后）。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -288,9 +299,10 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | POST | `/api/projects/:id/prep-discuss` | 体：`{questionId, mode, message?}`。mode ∈ `revise`（按 message 修改，必填）、`concise` 更简洁、`chinese` 重写 `chineseStale` 段的中文、`on-topic` 检查是否切题（只回意见）、`hints` 只给提示（只回意见）。返回 `202 {id, transport}`。每道题同时只能有一个 AI 请求 |
 | POST | `/api/projects/:id/prep-change` | 体：`{questionId, changeId, action:"accept"|"reject"|"accept-edited", english?, chinese?}`。段落在建议之后被改过时 `accept` 返回 409，只能拒绝或 `accept-edited`（用给的文字，来源 `manual`） |
 | POST | `/api/projects/:id/prep-answer` | 体：`{questionId, rev, paragraphs:[{id?, english, chinese}]}`。整份保存，`rev` 不是最新返回 409。文字变了的段落来源变 `manual`，任何修改都取消定稿 |
-| POST | `/api/projects/:id/prep-question` | 体：`{action:"add", text, after?, groupId?, number?}` / `{action:"edit", questionId, text, number?}` / `{action:"group", questionId, groupId}`（移到别的题组，null 为"其他问题"）/ `{action:"split", questionId, parts:[…]}` / `{action:"merge", questionId, otherId, text?}` / `{action:"move", questionId, to}` |
+| POST | `/api/projects/:id/prep-question` | 体：`{action:"add", text, after?, groupId?, number?}` / `{action:"edit", questionId, text?, number?, notes?:[…]}`（至少给一项；`notes` 最多 6 条，给了就记为手改） / `{action:"group", questionId, groupId}`（移到别的题组，null 为"其他问题"）/ `{action:"split", questionId, parts:[…]}` / `{action:"merge", questionId, otherId, text?}` / `{action:"move", questionId, to}` |
 | GET | `/api/projects/:id/prep-group-delete-plan?group=` | 删除题组前的影响 `{groupId, premise, questions, answered}` |
-| POST | `/api/projects/:id/prep-group` | 体：`{action:"add", premise}` / `{action:"edit", groupId, premise}` / `{action:"readings", groupId, readings:[{text, sourceId}]}` / `{action:"move", groupId, to}` / `{action:"delete", groupId, confirm:true}`。删除题组不删题：题目移到"其他问题"，答案不动 |
+| POST | `/api/projects/:id/prep-order` | 体：`{sections:[{groupId|null, questions:[id…]}]}`，必须列出全部题目和题组各一次（缺了或重复返回 400）。按这个顺序保存，之后重新找题不再重排；题目换了题组同 `group` 动作。排过顺序后，题组的 `move` 和单独题目的 `move` 返回 400（改用本接口） |
+| POST | `/api/projects/:id/prep-group` | 体：`{action:"add", premise}` / `{action:"edit", groupId, premise?, notes?:[…]}` / `{action:"readings", groupId, readings:[{text, sourceId}]}` / `{action:"move", groupId, to}` / `{action:"delete", groupId, confirm:true}`。删除题组不删题：题目移到"其他问题"，答案不动 |
 | POST | `/api/projects/:id/prep-final` | 体：`{questionId, final}`。没有答案或有未处理的建议时不能定稿 |
 | POST | `/api/projects/:id/prep-restore` | 体：`{questionId, rev}`。退回某个版本，本身记一个新版本 |
 | GET | `/api/projects/:id/prep-delete-plan?question=` | 删除一道题前的影响 `{questionId, text, status, paragraphs, versions, chat}` |

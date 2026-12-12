@@ -148,8 +148,8 @@
     <StatusBadge kind={status.kind} text={status.text+(generated&&result.available?' · '+generated:'')}/>
    </div>
    <div class="end">
-    {#if !active&&canGenerate&&(action||result.available)}<label class="use-notes" title="把我的笔记作为单独的一栏交给 AI；用到时标（我的笔记），不当作课堂或文献证据"><input type="checkbox" bind:checked={useNotes}/>参考我的笔记{#if scopeNotes.length}（{scopeNotes.length} 条）{/if}</label>{/if}
-    {#if result.available}<label class="use-notes cite-preview" title="鼠标停在 Reading 引文上时，显示被引用的原文和所在段落的译文"><input type="checkbox" checked={citations.preview} onchange={e=>citations.setPreview((e.currentTarget as HTMLInputElement).checked)}/>引文预览</label>{/if}
+    {#if !active&&canGenerate&&(action||result.available)}<label class="use-notes" title="把我的笔记作为单独的一栏交给 AI；用到时标（我的笔记），不当作课堂或文献证据"><input type="checkbox" role="switch" bind:checked={useNotes}/>参考我的笔记{#if scopeNotes.length}（{scopeNotes.length} 条）{/if}</label>{/if}
+    {#if result.available}<label class="use-notes cite-preview" title="鼠标停在 Reading 引文上时，显示被引用的原文和所在段落的译文"><input type="checkbox" role="switch" checked={citations.preview} onchange={e=>citations.setPreview((e.currentTarget as HTMLInputElement).checked)}/>引文预览</label>{/if}
     {#if task&&active}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
     {:else if action}<button class="btn btn-primary" onclick={generate} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
     <div class="menu" bind:this={menuWrap}>
@@ -233,14 +233,14 @@
 
 <style>
  .fit{height:100%;min-height:0;container-type:inline-size;}
- .use-notes{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--kind-mine);white-space:nowrap;}
+ .use-notes{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-bold);color:var(--fg-muted);white-space:nowrap;cursor:pointer;}
  .note.mine{color:var(--kind-mine);}
  .cite-preview{color:var(--fg-muted);}
  .dive{display:grid;grid-template-columns:240px minmax(0,1fr);height:100%;min-height:0;}
- .list{display:flex;flex-direction:column;gap:2px;padding:var(--space-3) var(--space-2);border-right:1px solid var(--line);background:var(--bg-surface);overflow:auto;}
- .list a{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);color:var(--fg-muted);text-decoration:none;font-size:var(--text-sm);}
- .list a:hover{background:var(--sand-200);color:var(--fg);}
- .list a.on{background:var(--accent-soft);color:var(--accent-strong);font-weight:var(--weight-medium);}
+ .list{display:flex;flex-direction:column;gap:2px;padding:var(--space-3);border-right:1px solid var(--line);background:var(--paper-50);overflow:auto;}
+ .list a{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);height:38px;padding:0 var(--space-3);border:1px solid transparent;border-radius:var(--radius-control);color:var(--fg);text-decoration:none;font-size:var(--text-sm);font-weight:var(--weight-medium);}
+ .list a:hover{background:var(--bg-hover);}
+ .list a.on{background:var(--bg-raised);border-color:var(--line);box-shadow:var(--shadow-card);font-weight:var(--weight-bold);}
  .name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .mini{flex:none;font-size:var(--text-xs);font-weight:var(--weight-medium);}
  .mini.done{color:var(--status-done-fg);}
@@ -250,27 +250,22 @@
  .mini.failed{color:var(--status-failed-fg);}
  .mini.idle{color:var(--fg-subtle);font-weight:400;}
  .sep{height:1px;margin:var(--space-2) var(--space-2);background:var(--line);}
- .label{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
+ .label{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-subtle);}
  .none{padding:var(--space-2) var(--space-3);font-size:var(--text-sm);color:var(--fg-muted);}
  .main{display:flex;flex-direction:column;min-width:0;min-height:0;}
- .head{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-2) var(--space-4);background:var(--bg-surface);border-bottom:1px solid var(--line);}
+ .head{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;min-height:56px;padding:var(--space-2) var(--space-5);background:var(--bg-app);border-bottom:1px solid var(--line);}
  .title{display:flex;align-items:center;gap:var(--space-3);min-width:0;flex-wrap:wrap;}
  h1{font-size:var(--text-lg);margin:0;}
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
  .icon{width:32px;padding:0;justify-content:center;}
  .menu{position:relative;}
- .menu-list{position:absolute;right:0;top:calc(100% + var(--space-1));min-width:240px;padding:var(--space-1);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);z-index:10;display:flex;flex-direction:column;}
- .menu-list a,.menu-list button{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-2) var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg);text-decoration:none;font-size:var(--text-sm);text-align:left;}
- .menu-list a:hover,.menu-list button:hover{background:var(--sand-100);}
- .menu-sep{height:1px;margin:var(--space-1) 0;background:var(--line);}
- .menu-label{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
- .scope{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-1) var(--space-3);padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--line);font-size:var(--text-sm);}
- .scope-label{color:var(--fg-muted);}
- .always{padding:1px var(--space-2);border-radius:999px;background:var(--sand-200);font-size:var(--text-xs);}
- .scope label{display:flex;align-items:center;gap:var(--space-1);cursor:pointer;}
+ .scope{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-4);min-height:44px;padding:var(--space-2) var(--space-5);border-bottom:1px solid var(--line);background:var(--paper-50);font-size:var(--text-sm);}
+ .scope-label{color:var(--fg-muted);font-size:var(--text-xs);font-weight:var(--weight-bold);}
+ .always{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:var(--radius-pill);background:var(--accent-soft);color:var(--accent-strong);font-size:var(--text-xs);font-weight:var(--weight-bold);}
+ .scope label{display:flex;align-items:center;gap:var(--space-2);cursor:pointer;}
  .scope label.off{color:var(--fg-subtle);cursor:default;}
  .scope small{color:var(--fg-muted);font-size:var(--text-xs);}
- .notes{display:flex;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--line);font-size:var(--text-sm);}
+ .notes{display:flex;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-2) var(--space-5);border-bottom:1px solid var(--line);font-size:var(--text-sm);}
  .note{color:var(--fg-muted);}
  .error{color:var(--status-failed-fg);}
  .body{flex:1;min-height:0;overflow:auto;}

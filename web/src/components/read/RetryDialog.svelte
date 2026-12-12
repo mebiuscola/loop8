@@ -49,5 +49,4 @@
  .muted{color:var(--fg-muted);}
  .field{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);}
  .field span{color:var(--fg-muted);font-size:var(--text-xs);}
- select{height:32px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
 </style>

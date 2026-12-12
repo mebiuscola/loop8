@@ -8,7 +8,7 @@ import os from 'node:os';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {contentHash,contentListDocument} from '../lib/materials.mjs';
 import {browserExecutable,launchRenderer} from '../lib/browser-render.mjs';
-import {openApp,waitFor} from './helpers/app.mjs';
+import {openApp,waitFor,click} from './helpers/app.mjs';
 
 const {PDFDocument,StandardFonts}=createRequire(import.meta.url)('../vendor/pdf-lib.cjs');
 
@@ -65,8 +65,9 @@ test('a running whole-deck check is not reported as an unfinished batch',async t
   await fetch(base+'/api/projects/'+id+'/bb',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:'refresh'})});
   const row="[...document.querySelectorAll('main .row')].find(r=>r.innerText.includes('Deck.pptx'))";
   await waitFor(ui,`(${row})?.innerText.includes('导读生成中')`,{label:'shown as running'});
-  await ui.evaluate(`(${row}).querySelector('details')?.setAttribute('open','');true`);
-  const text=await waitFor(ui,`(${row}).querySelector('details')?.innerText`);
+  // The processing record lives behind ⋯ → 处理记录… (card 033), in a dialog.
+  await ui.evaluate(`(${row}).querySelector('button[aria-label^="更多 · "]').click();true`);await click(ui,'处理记录…');
+  const text=await waitFor(ui,`document.querySelector('dialog[open] .details')?.innerText`);
   assert.match(text,/整课检查 · 2\/3/);
   assert.doesNotMatch(text,/批未完成|可继续生成以补查/);
  }finally{

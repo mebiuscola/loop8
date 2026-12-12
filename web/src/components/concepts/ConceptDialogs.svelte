@@ -138,7 +138,7 @@
  .row a{text-decoration:none;}
  .form{display:flex;flex-direction:column;gap:var(--space-2);}
  label{display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs);color:var(--fg-muted);}
- input,select{height:32px;padding:0 var(--space-2);border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--bg-raised);font-size:var(--text-sm);color:var(--fg);}
+ input,select{font-size:var(--text-sm);}
  .hint{margin:0;font-size:var(--text-xs);color:var(--fg-muted);}
  .quote{margin:0 0 var(--space-2);padding:var(--space-2) var(--space-3);border-left:3px solid var(--kind-original);background:var(--bg-surface);font-family:var(--font-reading);}
  .search{margin-bottom:var(--space-2);}
