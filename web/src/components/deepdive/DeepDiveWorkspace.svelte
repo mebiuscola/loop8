@@ -233,7 +233,7 @@
 
 <style>
  .fit{height:100%;min-height:0;container-type:inline-size;}
- .use-notes{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--kind-mine);white-space:nowrap;}
+ .use-notes{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);white-space:nowrap;}
  .note.mine{color:var(--kind-mine);}
  .cite-preview{color:var(--fg-muted);}
  .dive{display:grid;grid-template-columns:240px minmax(0,1fr);height:100%;min-height:0;}

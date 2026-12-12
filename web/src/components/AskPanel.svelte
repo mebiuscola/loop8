@@ -147,7 +147,7 @@
  select{flex:1;height:28px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);}
  textarea{resize:vertical;min-height:64px;padding:var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
  .error-line{margin:0;font-size:var(--text-xs);}
- .notes-row{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--kind-mine);}
+ .notes-row{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--fg-muted);}
  .send-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}
  .progress{flex:1;font-size:var(--text-xs);color:var(--status-running-fg);}
 </style>

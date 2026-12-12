@@ -88,7 +88,6 @@
  .title{flex:0 1 auto;min-width:4em;font-family:var(--font-display);font-size:var(--text-lg);font-weight:var(--weight-bold);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .tabs{flex:none;flex-wrap:nowrap;}
  .tabs a{text-decoration:none;white-space:nowrap;}
- .tabs a.empty:not([aria-current]){opacity:.6;}
  .n{margin-left:6px;font-size:var(--text-xs);color:var(--fg-muted);font-variant-numeric:tabular-nums;}
  .tabs a[aria-current] .n{color:var(--accent-strong);}
  .picker{display:none;}

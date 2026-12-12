@@ -96,7 +96,7 @@
 
 <nav class="sidebar" class:collapsed aria-label="课程">
  <div class="head">
-  <a class="brand" href="#/" title="Loop8"><span class="mark"><Icon name="loop" size={18}/></span>{#if !collapsed}<span>Loop8</span><span class="sub">文芸部室</span>{/if}</a>
+  <a class="brand" href="#/" title="Loop8"><span class="mark"><Icon name="loop" size={18}/></span>{#if !collapsed}<span>Loop8</span>{/if}</a>
   <button class="toggle" onclick={()=>collapsed=!collapsed} title={collapsed?'展开课程列表':'收起课程列表'} aria-expanded={!collapsed}>
    <Icon name={collapsed?'chevron-right':'chevron-left'} size={16}/>
   </button>
@@ -266,11 +266,10 @@
 {/if}
 
 <style>
- .sidebar{display:flex;flex-direction:column;height:100%;background:var(--bg-sidebar);color:var(--fg-sidebar);padding:var(--space-3) var(--space-2);gap:var(--space-2);overflow:hidden;}
+ .sidebar{display:flex;flex-direction:column;height:100%;border-right:1px solid var(--line);background:var(--bg-sidebar);color:var(--fg-sidebar);padding:var(--space-3) var(--space-2);gap:var(--space-2);overflow:hidden;}
  .head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:0 var(--space-1);min-height:36px;}
  .collapsed .head{flex-direction:column;}
  .mark{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);background:var(--accent);color:var(--on-accent);}
- .sub{font-family:var(--font-ui);font-size:var(--text-xs);font-weight:normal;letter-spacing:0;color:var(--fg-sidebar-muted);align-self:flex-end;padding-bottom:2px;}
  .mini-course{margin-top:var(--space-2);text-align:center;font-family:var(--font-display);font-size:var(--text-xs);font-weight:700;color:var(--fg-sidebar-muted);}
  .week-form{display:flex;flex-direction:column;gap:var(--space-3);}
  .field select{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
@@ -284,7 +283,8 @@
  .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .empty{padding:var(--space-2);font-size:var(--text-sm);color:var(--fg-sidebar-muted);}
  .dot{flex:none;width:8px;height:8px;border-radius:50%;}
- .dot.ready{background:var(--fg-sidebar-muted);}
+ /* A week with nothing running or wrong shows no dot: the dot only speaks when there is news. */
+ .dot.ready{background:transparent;}
  .dot.running{background:var(--status-running-fg);box-shadow:0 0 0 2px var(--status-running-bg);}
  .dot.attention{background:var(--status-stopped-bg);outline:2px solid var(--status-stopped-fg);outline-offset:-1px;}
  .mini a{justify-content:center;flex-direction:column;gap:2px;padding:var(--space-1);}
@@ -315,6 +315,9 @@
  .home-link.active{background:var(--bg-sidebar-active);color:var(--fg-sidebar-active);}
  .more{flex:none;display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
  .list .courses a{padding-left:var(--space-4);}
+ /* "添加一周" under each course shows on hover or keyboard focus (it is also in ⋯ and the course page). */
+ .group .add-week{opacity:0;transition:opacity var(--ease);}
+ .group:hover .add-week,.group:focus-within .add-week,.add-week:focus-visible{opacity:1;}
  .add-week{display:flex;align-items:center;gap:var(--space-1);margin-left:var(--space-4);padding:var(--space-1) var(--space-2);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);font-size:var(--text-xs);text-align:left;}
  .add-week:hover{background:var(--bg-sidebar-active);color:var(--fg-sidebar);}
  .field{display:flex;flex-direction:column;gap:var(--space-1);}

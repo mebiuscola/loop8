@@ -83,7 +83,7 @@
  .message{max-width:560px;margin:var(--space-6) auto;}
  .muted{color:var(--fg-muted);}
  .head{display:flex;align-items:center;gap:var(--space-4);}
- .badge{display:grid;place-items:center;width:52px;height:52px;border-radius:var(--radius-lg);background:var(--accent-soft);color:var(--accent-strong);font-family:var(--font-display);font-size:var(--text-xl);font-weight:var(--weight-bold);}
+ .badge{display:grid;place-items:center;width:48px;height:48px;border-radius:var(--radius-md);background:var(--accent-soft);color:var(--accent-strong);font-size:var(--text-xl);font-weight:var(--weight-heavy);}
  .title{flex:1;min-width:0;}
  .title h1{margin:0;font-size:var(--text-2xl);}
  .title p{margin:2px 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
@@ -92,7 +92,7 @@
  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--space-4);}
  .week{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-4);color:var(--fg);text-decoration:none;}
  .top{display:flex;align-items:center;gap:var(--space-2);}
- .wk{font-family:var(--font-mono);font-weight:var(--weight-bold);color:var(--accent-strong);}
+ .wk{font-weight:var(--weight-heavy);color:var(--accent-strong);}
  .date{font-size:var(--text-xs);color:var(--fg-muted);}
  .top .chip{margin-left:auto;}
  .chip.done{background:var(--status-done-bg);color:var(--status-done-fg);}
@@ -107,7 +107,7 @@
  .parts li.failed{color:var(--status-failed-fg);}
  .parts .name{color:var(--fg);font-weight:var(--weight-medium);}
  .next{margin:var(--space-1) 0 0;padding-top:var(--space-2);border-top:1px solid var(--line);font-size:var(--text-sm);color:var(--accent-strong);font-weight:var(--weight-medium);}
- .add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-1);min-height:180px;border:1.5px dashed var(--line-strong);border-radius:var(--radius-lg);background:transparent;color:var(--fg-muted);cursor:pointer;transition:border-color var(--ease),color var(--ease);}
+ .add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-1);min-height:180px;border:1px dashed var(--line-strong);border-radius:var(--radius-md);background:transparent;color:var(--fg-muted);cursor:pointer;transition:border-color var(--ease),color var(--ease);}
  .add:hover{border-color:var(--accent-line);color:var(--accent-strong);}
  .add small{font-size:var(--text-xs);}
 </style>

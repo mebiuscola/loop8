@@ -1,6 +1,7 @@
-// Card 027 (fixed acceptance test): the "Endless August" fused theme — warm paper, soft lavender,
-// a serif display face and the shared SaaS-style components — lives in tokens.css and base.css,
+// Card 027 (fixed acceptance test): the "Endless August" fused theme lives in tokens.css and base.css,
 // and components use only variables (no raw colours).
+// Card 032 (user decision 2026-12-12): near-white warm-neutral background, white cards, lavender as the
+// only accent, one bundled serif family (Noto Serif SC) for the whole interface, nothing below 13px.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync,statSync} from 'node:fs';
@@ -13,16 +14,25 @@ function token(name){const m=tokens.match(new RegExp(`--${name}:([^;]+);`));asse
 function resolve(value,depth=0){const m=value.match(/^var\(--([a-z0-9-]+)\)$/i);return m&&depth<5?resolve(token(m[1]),depth+1):value;}
 function svelteFiles(dir){return readdirSync(dir).flatMap(name=>{const p=join(dir,name);return statSync(p).isDirectory()?svelteFiles(p):p.endsWith('.svelte')?[p]:[];});}
 
-test('the theme is warm paper with a soft lavender accent and a serif display face',()=>{
- assert.equal(resolve(token('bg-app')).toLowerCase(),'#f4f0e6');
- assert.equal(resolve(token('bg-raised')).toLowerCase(),'#fffdf8');
+test('the theme is a near-white neutral with white cards and a soft lavender accent',()=>{
+ assert.equal(resolve(token('bg-app')).toLowerCase(),'#f7f6f3');
+ assert.equal(resolve(token('bg-raised')).toLowerCase(),'#ffffff');
  assert.equal(resolve(token('accent')).toLowerCase(),'#5b5793');
- assert.equal(resolve(token('bg-sidebar')).toLowerCase(),'#e9e3d4');
- assert.match(token('font-display'),/Noto Serif SC/);
+ assert.equal(resolve(token('bg-sidebar')).toLowerCase(),'#f7f6f3');
+ assert.match(resolve(token('font-display')),/Noto Serif SC/);
  assert.match(token('font-mono'),/monospace/);
- assert.ok(token('highlight'),'the one high-energy colour (countdowns, "now") is a token');
+ assert.ok(token('highlight'),'the "now" marker colour is a token');
+ assert.doesNotMatch(resolve(token('highlight')),/amber|#f2b544/i,'no bright amber: lavender is the only accent');
  assert.ok(token('radius-pill')&&token('radius-lg')&&token('shadow-primary'),'pill, large radius and primary shadow tokens exist');
  assert.doesNotMatch(tokens,/teal/i,'the old deep-teal palette is gone');
+});
+
+test('one bundled serif family for the whole interface, sizes from 13px',()=>{
+ for(const name of ['font-ui','font-display','font-reading'])assert.equal(token(name),'var(--font-serif)',`--${name} uses the one serif family`);
+ assert.match(token('font-serif'),/^"Noto Serif SC Variable"/);
+ const main=readFileSync(join(root,'main.ts'),'utf8');
+ assert.match(main,/import '@fontsource-variable\/noto-serif-sc'/,'the font is bundled with the app, not loaded from the network');
+ for(const m of tokens.matchAll(/--text-[a-z0-9]+:(\d+)px/g))assert.ok(Number(m[1])>=13,`font size ${m[0]} is at least 13px`);
 });
 
 test('base styles give the shared components: buttons, pill segmented control, chips, cards',()=>{

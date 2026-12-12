@@ -154,7 +154,6 @@
  }
  const prepState=$derived(prepKind(project.prep));
  // Ring arcs: three thirds, coloured by each part's state.
- const arc=(i:number)=>{const r=34,c=2*Math.PI*r,len=c/3-6;return {r,dash:len+' '+(c-len),offset:-(i*c/3)+c/4};};
  const weekEmpty=$derived(!project.sessions.length&&!project.files.some(f=>f.role==='ppt'||f.role==='reading'));
  const weekIncluded=$derived(weeklyAnalysis(project).available?(project.weekly?.selectedSessionIds?.length??0):null);
 </script>
@@ -204,20 +203,16 @@
    {/if}
   </section>
   <section class="card ring" aria-label="本周循环">
-   <svg viewBox="0 0 84 84" aria-hidden="true">
-    {#each parts as p,i (p)}{@const a=arc(i)}<circle cx="42" cy="42" r={a.r} class="arc {stages[p].kind}" stroke-dasharray={a.dash} stroke-dashoffset={a.offset}/>{/each}
-    <text x="42" y="47" text-anchor="middle">{project.week?'W'+project.week:'本周'}</text>
-   </svg>
    <ol>
-    {#each parts as p,i (p)}
-     <li class={stages[p].kind}><span class="n">{'①②③'[i]}</span><span class="part">{stageNames[p]}</span>{#if now===p}<span class="chip chip-now">现在</span>{/if}<small>{stages[p].text}</small></li>
+    {#each parts as p (p)}
+     <li class={stages[p].kind}><span class="bar" aria-hidden="true"></span><span class="part">{stageNames[p]}{#if now===p}<span class="chip chip-now">现在</span>{/if}</span><small>{stages[p].text}</small></li>
     {/each}
    </ol>
   </section>
  </div>
 
  <section aria-label="课前" bind:this={materialsBox}>
-  <div class="section-head"><h2><span class="n">①</span>课前</h2><span class="when">材料和课前问题</span>
+  <div class="section-head"><h2>课前</h2><span class="when">材料和课前问题</span>
    <button class="btn add-files" onclick={()=>picker?.click()} disabled={locked}>＋ 添加文件</button></div>
   <div class="box">
    <div class="class-row prep-row">
@@ -251,7 +246,7 @@
  </section>
 
  <section aria-label="课中" bind:this={classesBox}>
-  <div class="section-head"><h2><span class="n">②</span>课中</h2><span class="when">课堂、字幕和录音</span></div>
+  <div class="section-head"><h2>课中</h2><span class="when">课堂、字幕和录音</span></div>
   <div class="box">
    {#each project.sessions as s (s.id)}
     {@const pending=project.deletionPending?.sessionId===s.id}
@@ -298,7 +293,7 @@
  </section>
 
  <section aria-label="课后">
-  <div class="section-head"><h2><span class="n">③</span>课后</h2><span class="when">讲稿和 Deep Dive</span></div>
+  <div class="section-head"><h2>课后</h2><span class="when">讲稿和 Deep Dive</span></div>
   <div class="box">
    {#each project.sessions as s (s.id)}
     {@const script=scriptOf(s)}
@@ -385,22 +380,18 @@
  .top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:var(--space-4);margin-top:var(--space-3);}
  .top section{margin-top:0;}
  .next-step{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:var(--space-2);padding:var(--space-4) var(--space-5);border-left:4px solid var(--accent);}
- .next-step .label{font-size:var(--text-xs);color:var(--fg-muted);letter-spacing:.08em;}
- .next-step strong{font-family:var(--font-display);font-size:var(--text-xl);}
- .ring{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-3) var(--space-4);}
- .ring svg{flex:none;width:96px;height:96px;}
- .ring circle{fill:none;stroke-width:8;stroke-linecap:round;stroke:var(--line-strong);}
- .ring circle.done{stroke:var(--accent);}
- .ring circle.running{stroke:var(--accent-line);}
- .ring circle.failed{stroke:var(--status-failed-fg);}
- .ring text{font-family:var(--font-mono);font-size:13px;font-weight:var(--weight-bold);fill:var(--accent-strong);}
- .ring ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-1);min-width:0;}
- .ring li{display:grid;grid-template-columns:1.4em auto auto 1fr;align-items:center;gap:var(--space-1) var(--space-2);font-size:var(--text-sm);}
- .ring li small{grid-column:2/-1;margin-top:-2px;}
- .ring li .part{font-weight:var(--weight-bold);}
- .ring li.done .n{color:var(--accent);}
- .ring li.failed .n,.ring li.failed small{color:var(--status-failed-fg);}
- .section-head .n{margin-right:var(--space-1);color:var(--accent);}
+ .next-step .label{font-size:var(--text-xs);color:var(--fg-muted);}
+ .next-step strong{font-size:var(--text-xl);font-weight:var(--weight-heavy);}
+ .ring{padding:var(--space-4) var(--space-5);display:flex;align-items:center;}
+ .ring ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3);width:100%;}
+ .ring li{display:flex;flex-direction:column;gap:var(--space-1);min-width:0;font-size:var(--text-sm);}
+ .ring .bar{height:4px;border-radius:2px;background:var(--line-strong);margin-bottom:var(--space-1);}
+ .ring li.done .bar{background:var(--accent);}
+ .ring li.running .bar{background:var(--accent-line);}
+ .ring li.failed .bar{background:var(--status-failed-fg);}
+ .ring li .part{display:flex;align-items:center;gap:var(--space-2);font-weight:var(--weight-bold);}
+ .ring li small{white-space:normal;}
+ .ring li.failed small{color:var(--status-failed-fg);}
  .add-files{margin-left:auto;}
  .btn-save{border-color:var(--accent-line);color:var(--accent-strong);}
  .hint{margin:0;color:var(--fg-muted);}

@@ -113,7 +113,7 @@
 
   <div class="lower">
    <section class="card cards" aria-label="接着上次读的地方">
-    <h2>借阅卡 <small>接着上次读的地方</small></h2>
+    <h2>最近阅读</h2>
     {#if recent.length}
      <ol class="slips">
       {#each recent as r (r.weekId+r.workspace)}
@@ -159,14 +159,14 @@
  .head h1{margin:var(--space-1) 0 0;font-size:var(--text-2xl);}
  .card{padding:var(--space-4) var(--space-5);}
  h2{margin:0;font-size:var(--text-lg);}
- h2 small{margin-left:var(--space-2);font-family:var(--font-ui);font-size:var(--text-xs);font-weight:normal;color:var(--fg-muted);}
+ h2 small{margin-left:var(--space-2);font-size:var(--text-xs);font-weight:normal;color:var(--fg-muted);}
  .muted,.none{color:var(--fg-muted);font-size:var(--text-sm);margin:var(--space-2) 0 0;}
  .empty p{color:var(--fg-muted);}
 
  .next{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:var(--space-5);}
  .when{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);min-width:150px;}
- .when .label{font-size:var(--text-xs);color:var(--fg-muted);letter-spacing:.08em;}
- .when strong{font-family:var(--font-display);font-size:var(--text-xl);}
+ .when .label{font-size:var(--text-xs);color:var(--fg-muted);}
+ .when strong{font-size:var(--text-xl);font-weight:var(--weight-heavy);}
  .what p{margin:0;}
  .where{font-weight:var(--weight-bold);}
  .session{color:var(--fg-muted);font-size:var(--text-sm);}
@@ -175,7 +175,7 @@
 
  .todo-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3);}
  .columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3);}
- .column{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);border-radius:var(--radius-md);background:var(--bg-app);}
+ .column{display:flex;flex-direction:column;gap:var(--space-2);}
  .column h3{margin:0 0 var(--space-1);font-size:var(--text-sm);display:flex;align-items:baseline;gap:var(--space-2);}
  .column h3 .n{color:var(--accent-strong);}
  .column h3 small{margin-left:auto;font-weight:normal;color:var(--fg-muted);font-size:var(--text-xs);}
@@ -187,10 +187,10 @@
 
  .lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:var(--space-4);}
  .slips{list-style:none;margin:var(--space-3) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--space-2);}
- .slips a{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:var(--space-3);padding:var(--space-2) var(--space-3);border:1px dashed var(--line-strong);border-radius:var(--radius-sm);color:var(--fg);text-decoration:none;font-size:var(--text-sm);}
- .slips a:hover{border-style:solid;border-color:var(--accent-line);}
+ .slips a{display:grid;grid-template-columns:3em 1fr auto;align-items:center;gap:var(--space-3);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);color:var(--fg);text-decoration:none;font-size:var(--text-sm);}
+ .slips a:hover{background:var(--bg-hover);}
  .slips .kind{font-size:var(--text-xs);color:var(--accent-strong);font-weight:var(--weight-bold);}
- .slips .stamp{font-family:var(--font-mono);font-size:var(--text-xs);color:var(--accent-strong);padding:0 6px;border:1px solid var(--accent-line);border-radius:var(--radius-sm);transform:rotate(-4deg);}
+ .slips .stamp{font-size:var(--text-xs);color:var(--fg-muted);}
 
  .rows{display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-3);}
  .row{display:grid;grid-template-columns:8em 1fr;align-items:center;gap:var(--space-3);}
