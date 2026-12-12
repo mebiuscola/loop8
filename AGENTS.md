@@ -117,7 +117,7 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 ### 一个任务的流程
 
 1. **提出与方案：** 用户提出要求。小改动（一句措辞、文档、一两行）直接做；大或有风险的任务先写任务卡（`docs/tasks/`，模板见 `docs/tasks/README.md`；编号先 `ls docs/tasks` 找空号，2026-12-12 时是 034）出方案，用户决定后再实现。
-2. **云端实现：** 从最新 `main` 新建分支（Codex 用 `fix/…` 或 `feature/…`，云端 Claude 用平台指定的 `claude/…`）。先写或更新测试（固定验收测试先确认改动前失败，实现时不改它），再改代码；按"命令（云端 Linux 容器）"跑全部测试；改了 `web/` 就 `npm run check`、`npm run build` 并在浏览器里检查，构建产物一起提交。界面改动遵守 `docs/tasks/033-saas-redesign.md`；谁能改界面见下面"界面重设计归 Claude"。
+2. **云端实现：** 从最新 `main` 新建分支（Codex 用 `fix/…` 或 `feature/…`，云端 Claude 用平台指定的 `claude/…`）。先写或更新测试（固定验收测试先确认改动前失败，实现时不改它），再改代码；按"命令（云端 Linux 容器）"跑全部测试；改了 `web/` 就 `npm run check`、`npm run build` 并在浏览器里检查，构建产物一起提交。界面改动遵守 `docs/tasks/033-saas-redesign.md`；重设计期间的分工见下面"这一轮界面重设计由 Claude 做完"。
 3. **开 PR：** 推送分支并开 PR（用户已授权，不必再问；推送前确认没有隐私文件）。PR 说明写：改了什么、云端测试结果、**需要在 `D:\classroom-test` 验收的项目**。实现完再从头独立审查一遍（Claude 用 `/code-review` 或不带实现上下文的审查），结论写进任务卡"审查意见"。
 4. **本机验收（`D:\classroom-test`）：** 由 Claude 用 Remote Control（或用户自己）在 `D:\classroom-test` 里：
    - `git fetch origin <分支>`，`git checkout --detach FETCH_HEAD`（不在这里提交）；
@@ -127,10 +127,11 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
    - 测试副本会调用用户已登录的 Antigravity（点生成就用真实额度），用之前先问用户。
 5. **合并：** 用户满意后决定合并（在 GitHub 上合并，或让 Claude 合并，PR 用合并提交方式）。**合并之后**才在 `D:\classroom-local` 运行 `git pull --ff-only origin main`（不在 `main` 或有未提交改动时停下报告）。然后更新 `docs/STATUS.md`。发版仍要用户同意。
 
-### 界面重设计归 Claude（用户 2026-12-12 决定）
+### 这一轮界面重设计由 Claude 做完（用户 2026-12-12 决定）
 
-- 新界面重设计（卡 026-redesign-plan、027–033 及后续步骤，包括第 5 步"工作区内部换新组件"）和 `docs/UI-ISSUES.md` 里的界面问题**只由 Claude 负责**，不交给 Codex。
-- Codex **不改**整体样式、配色、字体、`web/src/styles/tokens.css`、左栏、顶栏和页面布局。Codex 做的新功能需要界面时，只加最少的元素，沿用卡 033 的规范和现有组件，并在 PR 说明里列出加了哪些界面元素，由 Claude 和用户把关。
+- 之后的开发以 Codex 为主。只有**这一轮**新界面重设计（卡 026-redesign-plan、027–033，包括还没做的第 5 步"工作区内部换新组件"，以及 `docs/UI-ISSUES.md` 里属于这轮重设计的问题）由 Claude 做完，不交给 Codex。
+- 重设计进行期间，Codex **不改**整体样式、配色、字体、`web/src/styles/tokens.css`、左栏、顶栏和页面布局；新功能需要界面时只加最少的元素，沿用卡 033 的规范和现有组件，并在 PR 说明里列出加了哪些界面元素。
+- 重设计做完（在 `docs/STATUS.md` 里标明）以后，这条限制取消，界面和其他代码一样由 Codex 开发，仍遵守卡 033 的设计规范。
 
 审查不通过时最多改 **3 轮**；仍有没解决的问题就停下来告诉用户。
 
