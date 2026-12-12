@@ -3,7 +3,7 @@
 - 状态：审查中
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：claude/project-thread-9713s7
-- PR：（开 PR 后填写）
+- PR：https://github.com/mebiuscola/loop8/pull/24
 - 用户批准：2026-12-12（用户："课前问题，我要改成可以让我自己修改的"；范围按 Claude 在讨论串里的说明）
 
 ## 目标（用户能感到的变化）
