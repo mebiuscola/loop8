@@ -2,7 +2,7 @@
  import Icon from './Icon.svelte';
  import TaskPanel from './TaskPanel.svelte';
  import {store} from '../lib/store.svelte';
- import {router,workspaces} from '../lib/router.svelte';
+ import {router,workspaces,coursePageHref} from '../lib/router.svelte';
  import {isActive} from '../lib/task-controls';
  import {weekLabel} from '../lib/courses';
 
@@ -12,8 +12,9 @@
 
  const route=$derived(router.route);
  const week=$derived(route.page==='course'?(store.current?.id===route.courseId?store.current:store.projects.find(p=>p.id===route.courseId))??null:null);
- const courseName=$derived(week?.courseId?store.courses.find(c=>c.id===week.courseId)?.name||'':'');
- const title=$derived(week?weekLabel(week):route.page==='settings'?'设置':route.page==='concepts'?'概念索引':'');
+ const courseId=$derived(route.page==='courseIndex'?route.courseId:week?.courseId||'');
+ const courseName=$derived(courseId?store.courses.find(c=>c.id===courseId)?.name||'':'');
+ const title=$derived(week?weekLabel(week):route.page==='settings'?'设置':route.page==='concepts'?'概念索引':route.page==='home'?'首页':'');
  // What each workspace holds, shown beside its name; an empty workspace is dimmed but still opens.
  const counts=$derived.by(()=>{
   const p=store.current&&route.page==='course'&&store.current.id===route.courseId?store.current:null;
@@ -36,8 +37,13 @@
 <header class="topbar">
  {#if week}
   <nav class="crumbs" aria-label="位置">
-   {#if courseName}<span class="course" title={courseName}>{courseName}</span><span class="sep" aria-hidden="true">/</span>{/if}
+   {#if courseName}<a class="course" href={coursePageHref(courseId)} title={'打开课程「'+courseName+'」'}>{courseName}</a><span class="sep" aria-hidden="true">/</span>{/if}
    <span class="title" title={title}>{title}</span>
+  </nav>
+ {:else if route.page==='courseIndex'}
+  <nav class="crumbs" aria-label="位置">
+   <a class="course" href="#/">首页</a><span class="sep" aria-hidden="true">/</span>
+   <span class="title" title={courseName}>{courseName}</span>
   </nav>
  {:else}
   <div class="title" title={title}>{title}</div>
@@ -76,7 +82,8 @@
 <style>
  .topbar{container:topbar/inline-size;display:flex;align-items:center;gap:var(--space-4);height:var(--topbar-height);padding:0 var(--space-4);background:var(--bg-surface);border-bottom:1px solid var(--line);}
  .crumbs{flex:0 1 auto;min-width:4em;display:flex;align-items:baseline;gap:var(--space-2);overflow:hidden;white-space:nowrap;}
- .crumbs .course{color:var(--fg-muted);font-size:var(--text-sm);overflow:hidden;text-overflow:ellipsis;max-width:16ch;}
+ .crumbs .course{color:var(--fg-muted);font-size:var(--text-sm);overflow:hidden;text-overflow:ellipsis;max-width:16ch;text-decoration:none;}
+ .crumbs a.course:hover{color:var(--accent-strong);}
  .sep{color:var(--fg-muted);}
  .title{flex:0 1 auto;min-width:4em;font-family:var(--font-display);font-size:var(--text-lg);font-weight:var(--weight-bold);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .tabs{flex:none;flex-wrap:nowrap;}

@@ -16,9 +16,11 @@
  import ConceptsPage from './components/concepts/ConceptsPage.svelte';
  import ConceptEntry from './components/concepts/ConceptEntry.svelte';
  import ConceptDialogs from './components/concepts/ConceptDialogs.svelte';
+ import HomePage from './components/home/HomePage.svelte';
+ import CoursePage from './components/home/CoursePage.svelte';
  import {concepts} from './lib/concepts.svelte';
  import {store} from './lib/store.svelte';
- import {router,courseHref} from './lib/router.svelte';
+ import {router} from './lib/router.svelte';
 
  const read=(key:string,fallback:boolean)=>{try{const v=localStorage.getItem(key);return v===null?fallback:v==='1';}catch{return fallback;}};
  const write=(key:string,value:boolean)=>{try{localStorage.setItem(key,value?'1':'0');}catch{/* private mode */}};
@@ -51,13 +53,6 @@
  store.start();
  // The reader underlines entries of the concept index: read the list once a week is open.
  $effect(()=>{if(route.page==='course')void concepts.load();});
-
- // Opening the app without a location returns to the last course.
- $effect(()=>{
-  if(route.page!=='home'||!store.loaded)return;
-  const last=router.lastCourse();
-  if(last&&store.projects.some(p=>p.id===last))router.go(courseHref(last));
- });
 
  const showAsk=$derived(route.page==='course'&&askOpen&&!!store.current);
  const showNotes=$derived(route.page==='course'&&notesOpen&&!askOpen&&!!store.current);
@@ -107,11 +102,10 @@
     {:else}
      <DeepDiveWorkspace project={store.current} rest={route.rest}/>
     {/if}
+   {:else if route.page==='courseIndex'}
+    {#key route.courseId}<CoursePage courseId={route.courseId}/>{/key}
    {:else if store.loaded&&!store.connectionError}
-    <section class="message">
-     <h1>{store.projects.length?'选择一门课程':'开始整理第一周课程'}</h1>
-     <p>{store.projects.length?'从左侧课程列表打开一周的课程。':'在左侧点"新建一周"，然后添加课程介绍、课件和参考文献。'}</p>
-    </section>
+    <HomePage/>
    {/if}
   </main>
  </div>

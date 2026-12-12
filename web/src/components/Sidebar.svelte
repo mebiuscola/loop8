@@ -6,7 +6,8 @@
  import Modal from './Modal.svelte';
  import Menu from './Menu.svelte';
  import {store} from '../lib/store.svelte';
- import {router,courseHref} from '../lib/router.svelte';
+ import {router,courseHref,coursePageHref} from '../lib/router.svelte';
+ import {courseActions} from '../lib/course-actions.svelte';
  import {api,ApiError,type Course} from '../lib/api';
  import {MAX_WEEK,autoGroupPlan,groupWeeks,weekLabel} from '../lib/courses';
 
@@ -21,6 +22,7 @@
   return (marks||p.name).slice(0,4);
  }
  const activeId=$derived(router.route.page==='course'?router.route.courseId:null);
+ const courseIndexId=$derived(router.route.page==='courseIndex'?router.route.courseId:null);
  const grouped=$derived(groupWeeks(store.courses,store.projects));
 
  // ---- folded groups, remembered in this browser ----
@@ -51,6 +53,8 @@
   if(next>MAX_WEEK){next=1;while(used.has(next)&&next<MAX_WEEK)next++;}
   addingTo=courseId;weekNumber=next;weekName='';weekError='';
  }
+ // The course page's "添加一周" asks for the same dialog.
+ $effect(()=>{const id=courseActions.addWeekFor;if(id){courseActions.addWeekFor=null;openAddWeek(id);}});
  async function createWeek(event?:SubmitEvent){
   event?.preventDefault();if(!addingTo)return;
   busy=true;weekError='';
@@ -100,13 +104,16 @@
 
  {#if !collapsed}
   <div class="list">
+   <a class="home-link" href="#/" class:active={router.route.page==='home'} aria-current={router.route.page==='home'?'page':undefined}><Icon name="home" size={16}/>首页</a>
    {#each grouped.groups as g (g.id)}
     {@const open=!folded.includes(g.id)}
     <section class="group" aria-label={'课程 '+g.name}>
      <div class="group-head">
-      <button class="fold" onclick={()=>toggleFold(g.id)} aria-expanded={open} title={open?'收起这门课':'展开这门课'}>
-       <Icon name={open?'chevron-down':'chevron-right'} size={14}/><span class="group-name">{g.name}</span><span class="count">{g.weeks.length}</span>
+      <button class="chev" onclick={()=>toggleFold(g.id)} aria-expanded={open} aria-label={(open?'收起':'展开')+'「'+g.name+'」'} title={open?'收起这门课':'展开这门课'}>
+       <Icon name={open?'chevron-down':'chevron-right'} size={14}/>
       </button>
+      <a class="group-link" href={coursePageHref(g.id)} class:active={courseIndexId===g.id} aria-current={courseIndexId===g.id?'page':undefined} title={'打开课程「'+g.name+'」'}>{g.name}</a>
+      <span class="count" title={g.weeks.length+' 周'}>{g.weeks.length}</span>
       <button class="more" onclick={()=>actionsFor=actionsFor===g.id?null:g.id} aria-expanded={actionsFor===g.id} aria-haspopup="menu" aria-label={'课程「'+g.name+'」更多操作'} title="更多"><Icon name="more" size={16}/></button>
       {#if actionsFor===g.id}
        <Menu label={'课程「'+g.name+'」'} onclose={()=>actionsFor=null}>
@@ -168,6 +175,7 @@
   {#if courseError&&!creatingCourse}<p class="error" role="alert">{courseError}</p>{/if}
  {:else}
   <ul class="courses mini">
+   <li><a href="#/" class:active={router.route.page==='home'} title="首页"><Icon name="home" size={16}/></a></li>
    {#each grouped.groups as g (g.id)}
     {#if g.weeks.length}<li class="mini-course" title={g.name} aria-hidden="true">{Array.from(g.name)[0]}</li>{/if}
     {#each g.weeks as p (p.id)}
@@ -289,7 +297,7 @@
  .settings{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2);border-radius:var(--radius-sm);color:var(--fg-sidebar);text-decoration:none;font-size:var(--text-sm);}
  .settings:hover,.settings.active{background:var(--bg-sidebar-active);}
  .version{font-size:var(--text-xs);color:var(--fg-sidebar-muted);}
- .list{overflow-y:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-2);}
+ .list{position:relative;overflow-y:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-2);}
  .list .courses{flex:none;overflow:visible;}
  .group{display:flex;flex-direction:column;gap:2px;}
  .group-head{position:relative;display:flex;align-items:center;gap:var(--space-1);}
@@ -297,6 +305,14 @@
  .fold:hover,.more:hover{background:var(--bg-sidebar-active);color:var(--fg-sidebar);}
  .group-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .count{margin-left:auto;font-weight:normal;}
+ .chev{flex:none;display:grid;place-items:center;width:22px;height:26px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
+ .chev:hover,.group-link:hover{background:var(--bg-sidebar-active);color:var(--fg-sidebar);}
+ .group-link{flex:1;min-width:0;padding:5px var(--space-1);border-radius:var(--radius-sm);color:var(--fg-sidebar);font-size:var(--text-sm);font-weight:var(--weight-bold);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .group-link.active{background:var(--bg-sidebar-active);color:var(--fg-sidebar-active);}
+ .group-head .count{flex:none;padding:0 var(--space-1);font-size:var(--text-xs);color:var(--fg-sidebar-muted);}
+ .home-link{display:flex;align-items:center;gap:var(--space-2);margin-bottom:var(--space-2);padding:6px var(--space-2);border-radius:var(--radius-sm);color:var(--fg-sidebar);text-decoration:none;font-size:var(--text-sm);font-weight:var(--weight-medium);}
+ .home-link:hover{background:var(--bg-sidebar-active);}
+ .home-link.active{background:var(--bg-sidebar-active);color:var(--fg-sidebar-active);}
  .more{flex:none;display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
  .list .courses a{padding-left:var(--space-4);}
  .add-week{display:flex;align-items:center;gap:var(--space-1);margin-left:var(--space-4);padding:var(--space-1) var(--space-2);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);font-size:var(--text-xs);text-align:left;}
