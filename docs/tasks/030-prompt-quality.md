@@ -1,6 +1,6 @@
 # 030 · 检查并改进生成提示词（翻译、讲稿、Deep Dive）
 
-- 状态：待合并（云端验收通过，待本机验证）
+- 状态：已完成（2026-12-12 随 PR 27 并入 main；待本机验证的项目见下）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-dp262o`
 - PR：https://github.com/mebiuscola/loop8/pull/27

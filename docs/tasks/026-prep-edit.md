@@ -1,6 +1,6 @@
 # 026 · 课前问题清单可以自己修改
 
-- 状态：审查中
+- 状态：已完成（2026-12-12 随 PR 24 并入 main；待本机验证的项目见下）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：claude/project-thread-9713s7
 - PR：https://github.com/mebiuscola/loop8/pull/24
