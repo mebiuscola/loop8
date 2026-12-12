@@ -5,7 +5,7 @@
  import {courseHref} from '../../lib/router.svelte';
  import {courseActions} from '../../lib/course-actions.svelte';
  import {MAX_WEEK} from '../../lib/courses';
- import {weekStages,lastClassDate,dayText,stageNames,stageWord,type StageName,type StageWeek} from '../../lib/week-stages';
+ import {weekStages,weekClassDay,lastClassDate,dayText,stageNames,stageWord,type StageName,type StageWeek} from '../../lib/week-stages';
 
  let {courseId}:{courseId:string}=$props();
  const course=$derived(store.courses.find(c=>c.id===courseId)??null);
@@ -18,7 +18,12 @@
  let filter=$state<'all'|'open'|'done'>('all');
  const shown=$derived(cards.filter(c=>filter==='all'||(filter==='done')===isDone(c.stages)));
  const lastClass=$derived(lastClassDate(weeks));
- const nextWeek=$derived(Math.max(0,...weeks.map(w=>w.week??0))+1);
+ // The week the add dialog will pick: after the last one, else the first free one (as the course list).
+ const nextWeek=$derived.by(()=>{
+  const used=new Set(weeks.map(w=>w.week).filter(Boolean));let n=Math.max(0,...used as Set<number>)+1;
+  if(n>MAX_WEEK){n=1;while(used.has(n)&&n<=MAX_WEEK)n++;}
+  return n;
+ });
  const parts:StageName[]=['pre','inClass','post'];
 </script>
 
@@ -40,7 +45,7 @@
   <div class="bar">
    <div class="seg" role="group" aria-label="筛选周">
     <button aria-pressed={filter==='all'} onclick={()=>filter='all'}>全部周</button>
-    <button aria-pressed={filter==='open'} onclick={()=>filter='open'}>进行中</button>
+    <button aria-pressed={filter==='open'} onclick={()=>filter='open'}>未完成</button>
     <button aria-pressed={filter==='done'} onclick={()=>filter='done'}>已完成</button>
    </div>
    <small>每张卡片分三段：课前 · 课中 · 课后</small>
@@ -51,7 +56,7 @@
     <a class="card card-hover week" href={courseHref(week.id)}>
      <div class="top">
       <span class="wk">{week.week?'W'+week.week:'—'}</span>
-      {#if stages.date}<span class="date">{dayText(stages.date)}</span>{/if}
+      {#if weekClassDay(week)}<span class="date">{dayText(weekClassDay(week)!)}</span>{/if}
       <span class="chip" class:done={isDone(stages)} class:running={!isDone(stages)&&!isIdle(stages)}>{isDone(stages)?'已完成':isIdle(stages)?'未开始':'进行中'}</span>
      </div>
      <h2>{week.name}</h2>

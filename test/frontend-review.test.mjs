@@ -42,11 +42,11 @@ test('frontend review fixes: course switching, polling, sidebar, stale scripts, 
   ui=await launchRenderer(base,{});
   const h1="document.querySelector('main h1')?.textContent";
 
-  // An outdated script is shown as "讲稿待更新" in the stale colour, without a tick.
+  // An outdated script is shown under 课后 in the stale colour, saying why (week page, card 030).
   await openApp(ui,'/w/'+id+'/overview',{width:1280,height:800});
   await waitText(ui,'Lecture One','main');
-  const chip=await ui.evaluate("[...document.querySelectorAll('main .chips li')].map(l=>[l.textContent.trim(),l.className.includes('stale')])");
-  assert.deepEqual(chip.find(c=>c[0].startsWith('讲稿')),['讲稿待更新',true],JSON.stringify(chip));
+  const badge=await ui.evaluate("[...document.querySelectorAll('main section[aria-label=\"课后\"] .badge.stale')].map(b=>b.textContent.trim())");
+  assert(badge.some(t=>t.includes('建议更新讲稿')),JSON.stringify(badge));
   await go(ui,hashA.slice(1)+'/class');
   await waitFor(ui,"[...document.querySelectorAll('main li.stale')].some(l=>l.textContent.trim()==='讲稿待更新')",{label:'class toolbar shows the script as outdated'});
 

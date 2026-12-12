@@ -46,7 +46,8 @@
 <style>
  .menu{position:fixed;z-index:40;min-width:180px;display:flex;flex-direction:column;padding:var(--space-1);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-panel);}
  .menu :global([role="menuitem"]){display:flex;align-items:center;gap:var(--space-2);width:100%;padding:7px var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg);font-size:var(--text-sm);text-align:left;white-space:nowrap;}
- .menu :global([role="menuitem"]:hover),.menu :global([role="menuitem"]:focus-visible){background:var(--bg-hover);outline:none;}
+ .menu :global([role="menuitem"]:disabled){color:var(--fg-subtle);}
+ .menu :global([role="menuitem"]:not(:disabled):hover),.menu :global([role="menuitem"]:focus-visible){background:var(--bg-hover);outline:none;}
  .menu :global([role="menuitem"].danger){color:var(--status-failed-fg);}
  .menu :global(hr){width:100%;margin:var(--space-1) 0;border:0;border-top:1px solid var(--line);}
 </style>

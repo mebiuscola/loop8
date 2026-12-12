@@ -16,8 +16,11 @@ export const stageWord:Record<StageKind,string>={idle:'未开始',running:'进�
 
 export interface Stage{kind:StageKind;text:string;}
 /** One thing to do, for the home page columns and the week's single next step. */
-export interface Todo{stage:StageName;weekId:string;text:string;detail:string;href:string;kind:StageKind;}
-export interface WeekStages{pre:Stage;inClass:Stage;post:Stage;next:{text:string;href:string}|null;todos:Todo[];date:string|null;}
+/** A step done on the week page itself (its href is the week page): what that page should do. */
+export type InPage='add-files'|'add-class'|'materials';
+export interface Todo{stage:StageName;weekId:string;text:string;detail:string;href:string;kind:StageKind;action?:InPage;}
+export interface NextStep{text:string;href:string;action?:InPage;}
+export interface WeekStages{pre:Stage;inClass:Stage;post:Stage;next:NextStep|null;todos:Todo[];date:string|null;}
 
 type Week=ProjectSummary&Partial<Pick<Project,'prep'|'bbText'|'weekly'|'materialInputs'|'materialRevision'>>;
 
@@ -39,26 +42,37 @@ export function dayText(date:string){
  return m+' 月 '+d+' 日 '+weekdays[new Date(y,m-1,d).getDay()];
 }
 
+/** Course notes as text: pasted, or a .md / .txt file (PDF notes are not read for 课前问题). */
+export const hasCourseText=(p:Week)=>!!p.bbText?.trim()||(p.files||[]).some(f=>f.role==='bb'&&/\.(md|txt)$/i.test(f.name));
+/** 课前问题's state from its summary: the same rule everywhere. */
+export function prepKind(prep?:PrepSummary|null):StageKind{
+ if(!prep?.total)return 'idle';
+ if(prep.final>=prep.total)return 'done';
+ return prep.final+prep.draft+prep.discussing>0?'running':'idle';
+}
 const dated=(s:Session)=>!!s.date&&/^\d{4}-\d{2}-\d{2}$/.test(s.date);
 export const sessionName=(s:Session)=>s.title||s.type;
 
 function preStage(p:Week):{stage:Stage;todo:Omit<Todo,'stage'|'weekId'>|null}{
  const materials=(p.files||[]).filter(f=>f.role==='ppt'||f.role==='reading');
- const failed=materials.some(f=>taskIssue(f.aiTask)==='failed'||f.parseStatus==='error');
- const stopped=!failed&&materials.some(f=>taskIssue(f.aiTask)==='stopped');
+ // A material's own tasks: AI parse, and the week tasks named after it (reference:<id>, pdf…:<id>).
+ const issues=(f:{id:string;aiTask?:Parameters<typeof taskIssue>[0]})=>[taskIssue(f.aiTask),...Object.entries(p.tasks||{}).filter(([k])=>k.endsWith(':'+f.id)).map(([,t])=>taskIssue(t))];
+ const failed=materials.some(f=>issues(f).includes('failed')||f.parseStatus==='error');
+ const stopped=!failed&&materials.some(f=>issues(f).includes('stopped'));
  const prep:PrepSummary|undefined=p.prep||undefined;
  const prepHref=courseHref(p.id,'prep');
  if(prep?.total){
   const text='课前问题 '+prep.final+'/'+prep.total+' 已定稿';
-  if(prep.final>=prep.total)return {stage:{kind:failed?'failed':'done',text},todo:null};
-  const started=prep.final+prep.draft+prep.discussing>0;
+  if(prepKind(prep)==='done')return {stage:{kind:failed?'failed':'done',text},todo:null};
+  const started=prepKind(prep)==='running';
   return {stage:{kind:failed?'failed':started?'running':'idle',text},todo:{text:'完成课前问题',detail:text,href:prepHref,kind:started?'running':'idle'}};
  }
- if(!materials.length&&!p.bbText?.trim()&&!(p.files||[]).some(f=>f.role==='bb'))
-  return {stage:{kind:'idle',text:'还没有材料'},todo:{text:'添加课件或参考文献',detail:'还没有材料',href:courseHref(p.id,'overview'),kind:'idle'}};
+ // Course notes count only as text (pasted, or a .md / .txt file): the same rule as 课前问题.
+ if(!materials.length&&!hasCourseText(p))
+  return {stage:{kind:'idle',text:'还没有材料'},todo:{text:'添加课件或参考文献',detail:'还没有材料',href:courseHref(p.id,'overview'),kind:'idle',action:'add-files'}};
  const text=materials.length?'材料 '+materials.length+' 份':'已有课程说明';
- if(failed)return {stage:{kind:'failed',text:text+' · 有解析失败'},todo:{text:'处理解析失败的材料',detail:text,href:courseHref(p.id,'overview'),kind:'failed'}};
- if(stopped)return {stage:{kind:'running',text:text+' · 有解析停在半路'},todo:{text:'继续解析材料',detail:text,href:courseHref(p.id,'overview'),kind:'running'}};
+ if(failed)return {stage:{kind:'failed',text:text+' · 有解析失败'},todo:{text:'处理解析失败的材料',detail:text,href:courseHref(p.id,'overview'),kind:'failed',action:'materials'}};
+ if(stopped)return {stage:{kind:'running',text:text+' · 有解析停在半路'},todo:{text:'继续解析材料',detail:text,href:courseHref(p.id,'overview'),kind:'running',action:'materials'}};
  return {stage:{kind:'done',text},todo:null};
 }
 
@@ -90,7 +104,10 @@ function postStage(p:Week):{stage:Stage;todos:Omit<Todo,'stage'|'weekId'>[]}{
  const weekMade=!!p.weekly?.generation;
  const failed=scripts.some(x=>x.status.kind==='failed')||week.kind==='failed';
  const running=scripts.some(x=>x.status.kind==='running')||week.kind==='running';
- if(ready&&ready===sessions.length&&week.kind!=='done'&&week.kind!=='running')
+ // Suggested once some class has a script and no class with subtitles still waits for its script.
+ // A class without subtitles does not hold it back (the week Deep Dive lets the user pick classes).
+ const waiting=sessions.some(s=>s.srtId&&!s.generation);
+ if(ready&&!waiting&&week.kind!=='done'&&week.kind!=='running')
   todos.push({text:(weekMade?'更新':'生成')+'整周 Deep Dive',detail:weekMade?'整周 Deep Dive · '+week.text:ready+' 节课讲稿已齐',href:courseHref(p.id,'deepdive'),kind:week.kind==='failed'?'failed':'idle'});
  if(week.kind==='done')return {stage:{kind:'done',text:'整周 Deep Dive 已生成'},todos};
  if(weekMade&&week.kind!=='running')return {stage:{kind:failed?'failed':'running',text:'整周 Deep Dive 待更新'},todos};
@@ -107,8 +124,8 @@ export function weekStages(p:Week,now=new Date()):WeekStages{
   ...post.todos.map(t=>({...t,stage:'post' as StageName,weekId:p.id})),
  ];
  // The one next step: the first unfinished thing in class order (no classes yet: add one).
- let next:{text:string;href:string}|null=todos[0]?{text:todos[0].text,href:todos[0].href}:null;
- if(!next&&!(p.sessions||[]).length)next={text:'添加一节课',href:courseHref(p.id,'overview')};
+ let next:NextStep|null=todos[0]?{text:todos[0].text,href:todos[0].href,action:todos[0].action}:null;
+ if(!next&&!(p.sessions||[]).length)next={text:'添加一节课',href:courseHref(p.id,'overview'),action:'add-class'};
  const dates=(p.sessions||[]).filter(dated).map(s=>s.date!).sort();
  return {pre:pre.stage,inClass:inClass.stage,post:post.stage,next,todos,date:dates[0]??null};
 }
@@ -118,6 +135,12 @@ export function lastClassDate(weeks:Week[],now=new Date()){
  let best:string|null=null;
  for(const w of weeks)for(const s of w.sessions||[])if(dated(s)&&daysUntil(s.date!,now)<=0&&(!best||s.date!>best))best=s.date!;
  return best;
+}
+
+/** The class day to show for a week: the next one from today, else the last one held. */
+export function weekClassDay(p:Week,now=new Date()):string|null{
+ const dates=(p.sessions||[]).filter(dated).map(s=>s.date!).sort();
+ return dates.find(d=>daysUntil(d,now)>=0)??dates.at(-1)??null;
 }
 
 /** Next class across all weeks: the soonest dated class from today on. */
