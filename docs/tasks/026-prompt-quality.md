@@ -1,6 +1,6 @@
 # 026 · 检查并改进生成提示词（翻译、讲稿、Deep Dive）
 
-- 状态：审查中
+- 状态：待合并（云端验收通过，待本机验证）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-dp262o`
 - PR：（开 PR 后填写）
@@ -26,10 +26,10 @@
 | 翻译提示词过于简单 | `translation.md` 只有一句，且写成"课堂段落"，课件补译也在用 | 重写：完整不漏句、保留 `[unclear: …]` 标记、引文与书名的写法、口语语气、`establishedTerms`/`weeklyTerminology` 的使用和 `returnTerms` 的返回格式 |
 | Deep Dive / 整周分析没说正文引文也会被核对 | — | 两个提示词加一句：正文里带引号的原文也会被逐字核对，不是逐字的不要加引号 |
 
-没有改：课件导读和整课检查的提示词（`ppt_*`）、课前问题、问答。
+问答（`qa.md`）共用同一套引文核对，加了一句同样的说明。没有改：课件导读和整课检查的提示词（`ppt_*`）、课前问题。
 
 ## 范围
-- 可以改：`skills/translation.md`、`skills/reference_translation.md`、`skills/class_script.md`、`skills/deep_dive.md`、`skills/weekly_synthesis.md`、`lib/study.mjs`、新文件 `lib/script-translation.mjs`、`lib/reference-terms.mjs`、`lib/deep-dive.mjs`、`docs/`
+- 可以改：`skills/qa.md`、`skills/translation.md`、`skills/reference_translation.md`、`skills/class_script.md`、`skills/deep_dive.md`、`skills/weekly_synthesis.md`、`lib/study.mjs`、新文件 `lib/script-translation.mjs`、`lib/reference-terms.mjs`、`lib/deep-dive.mjs`、`docs/`
 - 不能改：`data/`、本卡"固定验收测试"、其他提示词
 
 ## 固定验收测试
@@ -50,5 +50,15 @@
 - 生成一次 Deep Dive，看正文引文的核对标记是否合理（有没有误标）。
 
 ## 实现记录（实现者填写）
+- 新增 `lib/script-translation.mjs`（讲稿逐段翻译、积累本节选定译法），`lib/study.mjs` 改为调用它；带大写的人名、书名只在同样大写处沿用（避免书名《摹仿论》套到概念 mimesis 上），每次回复最多收 12 条、每条不超过 80 字符。
+- `lib/reference-terms.mjs`：术语按英文合并，新字段 `alternativeSenses`；`docs/API.md` 同步。
+- `lib/deep-dive.mjs`：`quoteFound` 核对引文（省略号 `…`/`...`/`[...]`、弯直引号、换行断词、每段首字母大小写）；正文内带引号的英文（≥3 个英文词、无中文、不像标题）也核对。问答回答用同一函数，所以也会核对。
+- 提示词：`translation.md` 重写；`reference_translation.md`、`class_script.md`、`deep_dive.md`、`weekly_synthesis.md`、`qa.md` 补规则。
+- 测试：固定验收测试 4 项；`test/reading-analysis.test.mjs`、`test/reference-terms.test.mjs` 各补 1 项。云端全部测试见审查意见。
 
 ## 审查意见（Claude 填写）
+### 第 1 轮
+- 审查方式：Claude 自查 + `/code-review`（medium，`origin/main...HEAD`）
+- 已改：问答也会核对正文引文 → 接受并在 `qa.md` 说明；带引号的作品标题被误判 → 多数长词大写时不当引文，`deep_dive.md` 要求标题用《》；`[...]` 省略、PDF 换行断词误判 → 支持；核对改回区分大小写（只放宽每段首字母）；讲稿译法按英文不分义项 → 带大写的词只在同样大写处沿用，提示词说明可能是另一义项；每次回复的词条数和长度加上限；`docs/API.md` 补 `alternativeSenses`；补实现记录和 STATUS。
+- 不改：审查说 `ppt-split` 与 `translation.md` 返回格式冲突，核对后 `ppt-split`/`ppt-response` 用的是 `ppt_block_translation.md`（`lib/ai-material.mjs` 的 `splitPrompts`），不是 `translation.md`；把 `translation.md` 开头改为只写讲稿用途。
+- 结论：通过（云端全部测试 435 项：434 通过、1 跳过）
