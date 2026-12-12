@@ -126,7 +126,7 @@
  .hint{margin:var(--space-3) var(--space-3);color:var(--fg-muted);font-size:var(--text-sm);}
  section+section{margin-top:var(--space-2);}
  h3{margin:var(--space-2) var(--space-2) var(--space-1);font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);letter-spacing:.02em;}
- h3 span{font-weight:normal;color:var(--fg-subtle);margin-left:var(--space-1);}
+ h3 span{font-weight:var(--weight-regular);color:var(--fg-subtle);margin-left:var(--space-1);}
  ul{list-style:none;margin:0;padding:0;}
  .hit{display:flex;flex-direction:column;gap:var(--space-1);width:100%;text-align:left;border:0;background:transparent;color:inherit;font:inherit;padding:var(--space-2) var(--space-2);border-radius:var(--radius-sm);cursor:pointer;}
  .hit:hover,.hit:focus-visible{background:var(--accent-soft);outline:0;}

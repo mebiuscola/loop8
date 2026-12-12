@@ -41,11 +41,14 @@
  let windowSize=$state<WindowSize>('wide');
  let savedCollapsed=$state(read(SIDEBAR_KEY,false));
  let manualCollapsed=$state<boolean|null>(null);
+ // Below 1024px the course list folds by itself, so the five workspace pills always fit (card 034).
+ let compact=$state(false);
  onMount(()=>{
   const queries:[WindowSize,MediaQueryList][]=[['narrow',matchMedia('(max-width: 760px)')],['float',matchMedia('(max-width: 900px)')],['mid',matchMedia('(max-width: 1280px)')]];
   const fit=()=>{windowSize=queries.find(([,q])=>q.matches)?.[0]??'wide';};
-  fit();for(const [,q] of queries)q.addEventListener('change',fit);
-  return ()=>{for(const [,q] of queries)q.removeEventListener('change',fit);};
+  const small=matchMedia('(max-width: 1024px)'),fitSmall=()=>{compact=small.matches;};
+  fit();fitSmall();for(const [,q] of queries)q.addEventListener('change',fit);small.addEventListener('change',fitSmall);
+  return ()=>{for(const [,q] of queries)q.removeEventListener('change',fit);small.removeEventListener('change',fitSmall);};
  });
  const route=$derived(router.route);
  $effect(()=>{store.open(route.page==='course'?route.courseId:null);});
@@ -57,9 +60,9 @@
  const showAsk=$derived(route.page==='course'&&askOpen&&!!store.current);
  const showNotes=$derived(route.page==='course'&&notesOpen&&!askOpen&&!!store.current);
  const panelOpen=$derived(showAsk||showNotes);
- const autoFold=$derived(windowSize==='narrow'||windowSize==='mid'&&panelOpen);
+ const autoFold=$derived(windowSize==='narrow'||compact||windowSize==='mid'&&panelOpen);
  const sidebarCollapsed=$derived(manualCollapsed??(autoFold||savedCollapsed));
- $effect(()=>{void windowSize;void panelOpen;manualCollapsed=null;});
+ $effect(()=>{void windowSize;void compact;void panelOpen;manualCollapsed=null;});
  function setCollapsed(value:boolean){
   if(autoFold){manualCollapsed=value;return;}
   manualCollapsed=null;savedCollapsed=value;write(SIDEBAR_KEY,value);

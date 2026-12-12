@@ -146,6 +146,7 @@
   const next=neighbour(q,by);if(!next)return;
   try{await api.prepOrder(project.id,next);await load();}catch(e){actionError=fail(e);}
  }
+ const talkShown=$derived(!!selected&&(selected.answer.paragraphs.length>0||selected.chat.length>0||!!selected.running));
  let deleting=$state<{questionId:string;text:string;paragraphs:number;versions:number;chat:number}|null>(null),deleteBusy=$state(false);
  async function planDelete(q=selected){if(!q)return;try{deleting=await api.prepDeletePlan(project.id,q.id);}catch(e){actionError=fail(e);}}
  async function confirmDelete(){
@@ -300,7 +301,7 @@
 <svelte:window onbeforeunload={beforeUnload}/>
 
 <div class="fit">
-<div class="prep">
+<div class="prep" class:no-talk={!talkShown}>
  <!-- Questions -->
  <aside class="list" aria-label="题目清单">
   <div class="list-head">
@@ -518,6 +519,8 @@
  </section>
 
  <!-- Discussion -->
+ <!-- Shown once the question has an answer or a discussion (C10): before that there is nothing to discuss. -->
+ {#if talkShown&&selected}
  <aside class="talk" aria-label="讨论">
   <h2>和 AI 讨论</h2>
   {#if selected}
@@ -544,6 +547,7 @@
    </form>
   {/if}
  </aside>
+ {/if}
 </div>
 </div>
 
@@ -645,6 +649,7 @@
  /* Columns follow the workspace width, not the window: a side panel (我的笔记, 提问) narrows the workspace. */
  .fit{height:100%;min-height:0;container-type:inline-size;}
  .prep{display:grid;grid-template-columns:280px minmax(0,1fr) 320px;height:100%;min-height:0;}
+ .prep.no-talk{grid-template-columns:280px minmax(0,1fr);}
  .list,.talk{display:flex;flex-direction:column;min-height:0;overflow:auto;background:var(--paper-50);}
  .list{border-right:1px solid var(--line);}
  .talk{border-left:1px solid var(--line);padding:var(--space-4);gap:var(--space-3);}
@@ -654,17 +659,20 @@
   .prep{grid-template-columns:240px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;}
   .list{grid-row:1 / span 2;}
   .talk{border-left:0;border-top:1px solid var(--line);max-height:45vh;}
+  .prep.no-talk{grid-template-columns:240px minmax(0,1fr);}
  }
  @container (max-width:700px){
   .prep{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;}
   .list{grid-row:auto;max-height:30vh;border-right:0;border-bottom:1px solid var(--line);}
+  .prep.no-talk{grid-template-columns:minmax(0,1fr);}
  }
  h1{font-size:var(--text-lg);}
  h2{font-size:var(--text-lg);}
  .talk h2{font-size:var(--text-md);}
  h3{font-size:var(--text-sm);margin:0 0 var(--space-1);}
- .list-head{display:flex;align-items:center;gap:var(--space-2);min-height:56px;padding:var(--space-2) var(--space-3) var(--space-2) var(--space-4);border-bottom:1px solid var(--line);}
- .list-head h1{margin-right:auto;}
+ .list-head{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);min-height:56px;padding:var(--space-2) var(--space-3) var(--space-2) var(--space-4);border-bottom:1px solid var(--line);}
+ .list-head h1{margin-right:auto;white-space:nowrap;}
+ .list-head>.btn:last-child{flex:1 0 auto;}
  .list ol{list-style:none;margin:0;padding:var(--space-2);display:flex;flex-direction:column;gap:var(--space-1);}
  .item{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px var(--space-2);width:100%;text-align:left;padding:10px var(--space-3) 10px var(--space-2);border:1px solid transparent;border-radius:var(--radius-control);background:transparent;transition:background var(--ease);}
  .item:hover{background:var(--bg-hover);}
@@ -728,7 +736,7 @@
  ins{text-decoration:none;background:var(--status-done-bg);color:var(--status-done-fg);}
  .evidence{margin-top:var(--space-5);padding-top:var(--space-3);border-top:1px solid var(--line);font-size:var(--text-sm);}
  .evidence ul{margin:0;padding-left:var(--space-4);}
- .evidence small{color:var(--fg-muted);font-weight:normal;}
+ .evidence small{color:var(--fg-muted);font-weight:var(--weight-regular);}
  .src{color:var(--kind-original);font-weight:var(--weight-medium);}
  .chat{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2);flex:1;overflow:auto;min-height:80px;}
  .chat li{font-size:var(--text-sm);}
@@ -738,6 +746,7 @@
  .chat .user{align-self:flex-end;max-width:90%;padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);background:var(--bg-raised);border:1px solid var(--line);}
  .chat .hint{color:var(--fg-muted);}
  .quick{display:flex;flex-wrap:wrap;gap:var(--space-1);}
+ .quick .btn{height:var(--control-sm);padding:0 12px;border-radius:var(--radius-pill);font-size:var(--text-xs);box-shadow:none;}
  .say{display:flex;flex-direction:column;gap:var(--space-2);align-items:flex-end;padding-top:var(--space-3);border-top:1px solid var(--line);}
  .menu{position:relative;}
  .danger{color:var(--status-failed-fg)!important;}

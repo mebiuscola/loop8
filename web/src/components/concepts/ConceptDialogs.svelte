@@ -132,7 +132,7 @@
  .kind{font-size:var(--text-xs);color:var(--fg-muted);}
  .cross{margin-left:var(--space-2);padding:0 var(--space-1);border-radius:var(--radius-sm);background:var(--concept-soft);color:var(--concept-strong);}
  .name{font-size:var(--text-lg);font-weight:var(--weight-bold);}
- .zh{margin-left:var(--space-2);font-size:var(--text-sm);font-weight:normal;color:var(--fg-muted);}
+ .zh{margin-left:var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-regular);color:var(--fg-muted);}
  .count{color:var(--fg-muted);}
  .row{display:flex;gap:var(--space-2);margin-top:var(--space-2);}
  .row a{text-decoration:none;}

@@ -46,5 +46,5 @@
 {#if search.open}<SearchDialog/>{/if}
 
 <style>
- @media (max-width:800px){.label{display:none;}}
+ @media (max-width:1100px){.label{display:none;}}
 </style>

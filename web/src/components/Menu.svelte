@@ -23,7 +23,7 @@
   const t=setTimeout(()=>addEventListener('mousedown',outside));
   const scrolled=(event:Event)=>{if(!el?.contains(event.target as Node))onclose();};
   addEventListener('scroll',scrolled,true);
-  el?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({preventScroll:true});
+  el?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({preventScroll:true});
   return ()=>{done();clearTimeout(t);removeEventListener('mousedown',outside);removeEventListener('scroll',scrolled,true);};
  });
  function outside(event:MouseEvent){const t=event.target as Node;if(!el?.contains(t)&&!trigger?.contains(t))onclose();}
@@ -31,7 +31,7 @@
  function key(event:KeyboardEvent){
   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();dismiss();return;}
   if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
-  const items=[...(el?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')||[])];if(!items.length)return;
+  const items=[...(el?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)')||[])];if(!items.length)return;
   const i=items.indexOf(document.activeElement as HTMLElement);event.preventDefault();
   items[(i+(event.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
  }
@@ -45,10 +45,10 @@
 
 <style>
  .menu{position:fixed;z-index:40;min-width:200px;display:flex;flex-direction:column;padding:6px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--bg-raised);box-shadow:var(--shadow-panel);}
- .menu :global([role="menuitem"]){display:flex;align-items:center;gap:var(--space-2);width:100%;height:34px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--fg);font-size:var(--text-sm);font-weight:var(--weight-medium);text-decoration:none;text-align:left;white-space:nowrap;}
- .menu :global([role="menuitem"]:disabled){color:var(--fg-subtle);}
- .menu :global([role="menuitem"]:not(:disabled):hover),.menu :global([role="menuitem"]:focus-visible){background:var(--bg-hover);outline:none;}
- .menu :global([role="menuitem"].danger){color:var(--status-failed-fg);}
+ .menu :global([role^="menuitem"]){display:flex;align-items:center;gap:var(--space-2);width:100%;height:34px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--fg);font-size:var(--text-sm);font-weight:var(--weight-medium);text-decoration:none;text-align:left;white-space:nowrap;}
+ .menu :global([role^="menuitem"]:disabled){color:var(--fg-subtle);}
+ .menu :global([role^="menuitem"]:not(:disabled):hover),.menu :global([role^="menuitem"]:focus-visible){background:var(--bg-hover);outline:none;}
+ .menu :global([role^="menuitem"].danger){color:var(--status-failed-fg);}
  .menu :global(hr){width:100%;margin:6px 0;border:0;border-top:1px solid var(--line);}
  .menu :global(.menu-label){padding:6px 10px 2px;font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-subtle);}
 </style>

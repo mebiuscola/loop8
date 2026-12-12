@@ -145,8 +145,8 @@
 
 <div class="scroller" bind:this={scroller}>
  <div class="colhead" style:grid-template-columns={template}>
-  {#if columns.original&&reader.pdf}<span class="kind original">原页</span>{/if}
-  {#if columns.translation}<span class="kind translation">双语译文</span>{/if}
+  {#if columns.original&&reader.pdf}<span class="source-label">原页</span>{/if}
+  {#if columns.translation}<span class="source-label translation">双语译文</span>{/if}
  </div>
  {#if pdfError}<p class="warn">{pdfError}</p>{/if}
  {#if !reader.pdf&&columns.original}<p class="warn">这份参考文献没有可显示的原始 PDF，只显示文字。</p>{/if}
@@ -241,10 +241,7 @@
 
 <style>
  .scroller{position:absolute;inset:0;overflow:auto;padding:0 var(--space-4) var(--space-6);}
- .colhead{position:sticky;top:0;z-index:2;display:grid;gap:var(--space-4);padding:var(--space-2) 0;background:var(--bg-app);border-bottom:1px solid var(--line);}
- .kind{font-size:var(--text-xs);font-weight:var(--weight-medium);}
- .kind.original{color:var(--kind-original);}
- .kind.translation{color:var(--kind-translation);}
+ .colhead{position:sticky;top:0;z-index:2;display:grid;gap:var(--space-4);padding:var(--space-3) 0 var(--space-2);background:var(--bg-app);border-bottom:1px solid var(--line);}
  section{padding:var(--space-3) 0 var(--space-4);border-bottom:1px solid var(--line);}
  .pagehead{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-muted);}
  .row{display:grid;gap:var(--space-4);align-items:start;}

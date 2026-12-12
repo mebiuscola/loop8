@@ -103,7 +103,7 @@
  </div>
 
  {#if !collapsed}
-  <div class="list">
+  <div class="list scroll-quiet">
    <div class="nav">
     <a class="row" href="#/" class:active={router.route.page==='home'} aria-current={router.route.page==='home'?'page':undefined}><span class="ico"><Icon name="home" size={18}/></span><span class="label">首页</span></a>
     <a class="row" href="#/concepts" class:active={router.route.page==='concepts'} aria-current={router.route.page==='concepts'?'page':undefined} title="概念索引：跨周、跨课程的人物、概念、文本和主题"><span class="ico"><Icon name="graph" size={18}/></span><span class="label">概念索引</span></a>
@@ -185,7 +185,7 @@
    <a class="row" class:active={router.route.page==='settings'} href="#/settings" aria-current={router.route.page==='settings'?'page':undefined}><span class="ico"><Icon name="gear" size={18}/></span><span class="label">设置</span><span class="trail version">v{__APP_VERSION__}</span></a>
   </div>
  {:else}
-  <div class="rail">
+  <div class="rail scroll-quiet">
    <a class="tile" href="#/" class:active={router.route.page==='home'} title="首页" aria-label="首页"><Icon name="home" size={18}/></a>
    <a class="tile" href="#/concepts" class:active={router.route.page==='concepts'} title="概念索引" aria-label="概念索引"><Icon name="graph" size={18}/></a>
    <span class="rail-sep" aria-hidden="true"></span>

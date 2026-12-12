@@ -109,15 +109,15 @@
 
 <div class="scroller" bind:this={scroller}>
  <div class="colhead" style:grid-template-columns={template}>
-  {#if columns.original}<span class="kind original">原页</span>{/if}
-  {#if columns.translation}<span class="kind translation">双语译文</span>{/if}
-  {#if columns.notes}<span class="kind notes">细读 · AI 分析</span>{/if}
+  {#if columns.original}<span class="source-label">原页</span>{/if}
+  {#if columns.translation}<span class="source-label translation">双语译文</span>{/if}
+  {#if columns.notes}<span class="source-label ai">细读 · AI 分析</span>{/if}
  </div>
 
  {#if !rows.length}
   <p class="empty">这份课件还没有可读的页面。请先在"本周"页为它生成导读。</p>
  {:else if !parsed}
-  <p class="empty">还没有生成导读，下面只显示原页。可点右上角按钮生成。</p>
+  <div class="empty-note"><span><strong>还没有课件导读。</strong>现在只显示原页；生成后每页旁边会出现译文和细读。</span></div>
  {/if}
 
  {#each rows as p (p.pageIndex)}
@@ -159,7 +159,7 @@
         <AddNote anchor={anchor(p.pageIndex,i)}/>
        </div>
       {:else}
-       <p class="missing">{p.unparsed?'尚未生成导读':'本页没有可翻译的文字。'}</p>
+       <p class="missing">{p.unparsed?'尚未生成译文':'本页没有可翻译的文字'}</p>
       {/each}
      </div>
     {/if}
@@ -168,7 +168,7 @@
       {#if p.closeReading}
        <p class="notes">{#each boldParts(p.closeReading) as part, i (i)}{#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}</p>
       {:else}
-       <p class="missing">尚未生成细读。</p>
+       <p class="missing">尚未生成细读</p>
       {/if}
       <!-- Parse hints belong with the page's analysis; below the page only when this column is hidden. -->
       {@render hintList(p,n)}
@@ -182,28 +182,26 @@
 
 <style>
  .scroller{position:absolute;inset:0;overflow:auto;container-type:inline-size;padding:0 var(--space-4) var(--space-6);}
- .colhead{position:sticky;top:0;z-index:2;display:grid;gap:var(--space-4);padding:var(--space-2) 0;background:var(--bg-app);border-bottom:1px solid var(--line);}
- .kind{font-size:var(--text-xs);font-weight:var(--weight-medium);}
- .kind.original{color:var(--kind-original);}
- .kind.translation{color:var(--kind-translation);}
- .kind.notes{color:var(--kind-analysis);}
+ .colhead{position:sticky;top:0;z-index:2;display:grid;gap:var(--space-4);padding:var(--space-3) 0 var(--space-2);background:var(--bg-app);border-bottom:1px solid var(--line);}
+ .empty-note{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin:var(--space-4) 0;padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);font-size:var(--text-sm);color:var(--fg-muted);}
+ .empty-note strong{color:var(--fg);margin-right:var(--space-1);}
  section{padding:var(--space-3) 0 var(--space-4);border-bottom:1px solid var(--line);}
  .pagehead{display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-muted);}
  .row{display:grid;gap:var(--space-4);align-items:start;}
  .col{min-width:0;}
  .sticky{position:sticky;top:44px;}
- .gen{padding:0 var(--space-2);border-radius:var(--radius-sm);background:var(--status-running-bg);color:var(--status-running-fg);font-size:var(--text-xs);font-weight:normal;}
+ .gen{padding:0 var(--space-2);border-radius:var(--radius-sm);background:var(--status-running-bg);color:var(--status-running-fg);font-size:var(--text-xs);font-weight:var(--weight-regular);}
  .gen.wait{background:var(--sand-100);color:var(--fg-muted);}
  /* Page tools sit at the right end of the page header. */
  .pagemenu{position:relative;margin-left:auto;}
- .menu-list{position:absolute;right:0;top:calc(100% + var(--space-1));z-index:5;min-width:220px;padding:var(--space-1);display:flex;flex-direction:column;background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);font-weight:normal;}
+ .menu-list{position:absolute;right:0;top:calc(100% + var(--space-1));z-index:5;min-width:220px;padding:var(--space-1);display:flex;flex-direction:column;background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);font-weight:var(--weight-regular);}
  .menu-list button{padding:var(--space-2) var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;text-align:left;font-size:var(--text-sm);color:var(--fg);}
  .menu-list button:hover:not(:disabled){background:var(--sand-100);}
  .menu-list button:disabled{color:var(--fg-subtle);}
  .menu-sep{height:1px;margin:var(--space-1) 0;background:var(--line);}
  .menu-note{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
- .pagebtn{padding:0 var(--space-2);height:24px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg-raised);font-size:var(--text-xs);color:var(--fg-muted);}
- .pagebtn:hover{color:var(--fg);border-color:var(--line-strong);}
+ .pagebtn{display:grid;place-items:center;width:32px;height:28px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;font-size:18px;line-height:1;color:var(--fg-muted);}
+ .pagebtn:hover{color:var(--fg);background:var(--bg-pressed);}
  .para{position:relative;padding:0 0 var(--space-3) var(--space-3);border-left:2px solid var(--kind-translation);margin-bottom:var(--space-3);}
  .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-size:var(--text-md);color:var(--ink-700);}
  .zh{margin:0;font-size:var(--text-md);}

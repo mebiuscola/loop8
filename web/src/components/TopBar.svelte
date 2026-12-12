@@ -98,13 +98,11 @@
  /* The top bar's own width decides what fits (a side panel narrows it as much as the window does). */
  .count{display:none;}
  @container topbar (max-width:1000px){.long{display:none;}.count{display:inline;}}
- @container topbar (max-width:820px){
-  .ask-label{display:none;}
-  .crumbs .course,.crumbs .sep{display:none;}
-  /* Five workspaces plus side buttons: the pills scroll sideways rather than push the page wider. */
-  .tabs{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;}
- }
- @container topbar (max-width:680px){.title,.crumbs{display:none;}}
+ @container topbar (max-width:900px){.crumbs .course,.crumbs .sep{display:none;}}
+ @container topbar (max-width:800px){.ask-label{display:none;}}
+ /* The pills are never cut off: the week name goes first, then a picker replaces the pills. */
+ @container topbar (max-width:780px){.title,.crumbs{display:none;}}
+ @container topbar (max-width:620px){.tabs{display:none;}.picker{display:block;min-width:0;flex:0 1 auto;font-size:var(--text-sm);}}
  .actions{margin-left:auto;flex:none;display:flex;align-items:center;gap:var(--space-2);}
  .tasks{position:relative;}
  .busy{color:var(--status-running-fg);}

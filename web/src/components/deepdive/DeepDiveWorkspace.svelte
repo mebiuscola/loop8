@@ -151,7 +151,7 @@
     {#if !active&&canGenerate&&(action||result.available)}<label class="use-notes" title="把我的笔记作为单独的一栏交给 AI；用到时标（我的笔记），不当作课堂或文献证据"><input type="checkbox" role="switch" bind:checked={useNotes}/>参考我的笔记{#if scopeNotes.length}（{scopeNotes.length} 条）{/if}</label>{/if}
     {#if result.available}<label class="use-notes cite-preview" title="鼠标停在 Reading 引文上时，显示被引用的原文和所在段落的译文"><input type="checkbox" role="switch" checked={citations.preview} onchange={e=>citations.setPreview((e.currentTarget as HTMLInputElement).checked)}/>引文预览</label>{/if}
     {#if task&&active}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
-    {:else if action}<button class="btn btn-primary" onclick={generate} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
+    {:else if action&&result.available}<button class="btn btn-primary" onclick={generate} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button>{/if}
     <div class="menu" bind:this={menuWrap}>
      <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多">⋯</button>
      {#if menuOpen}
@@ -183,7 +183,7 @@
   {/if}
 
   {#if actionError||active&&taskStage(task)||citationIssues||session&&result.available&&scriptStale(project,session)||result.available&&(notesUsed||notesChanged||meta?.notesKey===null&&scopeNotes.length)}
-   <div class="notes">
+   <div class="ws-notice">
     {#if actionError}<ErrorNote text={actionError}/>{/if}
     {#if active&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
     {#if session&&result.available&&scriptStale(project,session)}<span class="note">这节课的讲稿需要先更新，之后才能更新本节 Deep Dive。<a href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂更新讲稿</a></span>{/if}
@@ -194,29 +194,31 @@
 
   <div class="body" bind:this={body} data-dive-body>
    {#if session&&!session.generation&&waitingForScript&&!active}
-    <div class="empty">
-     <h2>本节讲稿尚未生成</h2>
-     <p>可以先提交本节 Deep Dive，等讲稿生成后开始。</p>
+    <div class="empty-card">
+     <h2>讲稿正在生成</h2>
+     <p>可以现在提交本节 Deep Dive，讲稿生成后会自动开始。</p>
+     {#if action&&canGenerate}<div class="actions"><button class="btn btn-primary" onclick={generate} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button></div>{/if}
     </div>
    {:else if session&&!session.generation&&!active}
-    <div class="empty">
+    <div class="empty-card">
      <h2>需要先生成讲稿</h2>
-     <p>本节 Deep Dive 以这节课的讲稿为依据。请先到"课堂"生成讲稿。</p>
-     <a class="btn btn-primary" href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂生成讲稿</a>
+     <p>本节 Deep Dive 以这节课的讲稿为依据。</p>
+     <div class="actions"><a class="btn btn-primary" href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂生成讲稿</a></div>
     </div>
    {:else if session&&!result.available&&!active&&!waitingForScript&&scriptStale(project,session)}
-    <div class="empty">
+    <div class="empty-card">
      <h2>讲稿需要先更新</h2>
-     <p>这节课的字幕或本周材料在讲稿生成后有变化。先在"课堂"更新讲稿，再生成本节 Deep Dive。</p>
-     <a class="btn btn-primary" href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂更新讲稿</a>
+     <p>讲稿生成后，这节课的字幕或本周材料有变化。先更新讲稿，再生成本节 Deep Dive。</p>
+     <div class="actions"><a class="btn btn-primary" href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂更新讲稿</a></div>
     </div>
    {:else if !result.available}
-    <div class="empty">
-     <h2>{status.kind==='running'?'正在生成':session?'还没有本节 Deep Dive':'还没有整周 Deep Dive'}</h2>
-     <p>{status.kind==='running'?'可以在右上角"后台任务"查看进度，完成后会显示在这里。':session?'点右上角按钮，根据这节课的讲稿和本周相关材料生成分析，不会纳入其他课堂的发言。':'勾选要纳入的课堂后点右上角按钮。没有勾选课堂时只分析本周教学材料。生成在后台进行，不会自动开始。'}</p>
+    <div class="empty-card">
+     <h2>{active?'正在生成':session?'还没有本节 Deep Dive':'还没有整周 Deep Dive'}</h2>
+     <p>{active?'生成在后台进行，可以先去读别的材料；完成后会显示在这里。':session?'根据这节课的讲稿和本周相关材料生成分析，不会纳入其他课堂的发言。':'分析本周教学材料和上面勾选的课堂。一节课都不勾时，只分析教学材料。'}</p>
+     {#if !active&&action&&canGenerate}<div class="actions"><button class="btn btn-primary" onclick={generate} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button></div>{/if}
     </div>
    {:else if docError}
-    <div class="empty"><h2>无法读取 Deep Dive</h2><p>{docError}</p><button class="btn" onclick={()=>{docError='';delete docs[docKey];docs={...docs};}}>重试</button></div>
+    <div class="empty-card"><h2>无法读取 Deep Dive</h2><p>{docError}</p><div class="actions"><button class="btn" onclick={()=>{docError='';delete docs[docKey];docs={...docs};}}>重试</button></div></div>
    {:else if doc===null||doc===undefined}
     <p class="loading">正在读取…</p>
    {:else}
@@ -265,15 +267,11 @@
  .scope label{display:flex;align-items:center;gap:var(--space-2);cursor:pointer;}
  .scope label.off{color:var(--fg-subtle);cursor:default;}
  .scope small{color:var(--fg-muted);font-size:var(--text-xs);}
- .notes{display:flex;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-2) var(--space-5);border-bottom:1px solid var(--line);font-size:var(--text-sm);}
  .note{color:var(--fg-muted);}
  .error{color:var(--status-failed-fg);}
  .body{flex:1;min-height:0;overflow:auto;}
  .doc{max-width:820px;margin:0 auto;padding:var(--space-5) var(--space-5) var(--space-6);}
  .kind{display:inline-block;margin:0 0 var(--space-4);padding:1px var(--space-2);border-radius:999px;background:var(--status-stale-bg);color:var(--kind-analysis);font-size:var(--text-xs);font-weight:var(--weight-medium);}
- .empty{max-width:560px;margin:var(--space-6) auto;padding:0 var(--space-4);}
- .empty h2{font-size:var(--text-lg);margin-bottom:var(--space-2);}
- .empty p{color:var(--fg-muted);}
  .loading{padding:var(--space-5);color:var(--fg-muted);}
  /* A narrow work area: the list becomes one scrollable row above the content. */
  @container (max-width:820px){

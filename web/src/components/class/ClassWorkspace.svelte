@@ -6,6 +6,8 @@
  import ClassReader from './ClassReader.svelte';
  import RecordingStrip from './RecordingStrip.svelte';
  import RecognizeDialog from './RecognizeDialog.svelte';
+ import Menu from '../Menu.svelte';
+ import Icon from '../Icon.svelte';
  import {api,ApiError,type AsrStatus,type Project,type Session,type Transcript} from '../../lib/api';
  import {router,courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
@@ -111,6 +113,10 @@
   return status.kind==='stale'?'更新讲稿':status.kind==='stopped'?'继续生成讲稿':status.kind==='failed'?'重新生成讲稿':'生成讲稿';
  });
  let starting=$state(false),actionError=$state('');
+ // The status said once, in the toolbar: a running recognition or script task wins over the stored state.
+ const shown=$derived(((isActive(asrTask)?taskDisplay(asrTask):null)||taskDisplay(task))||{kind:status?.kind||'idle',text:status?.text||''});
+ const adoptable=$derived(!isActive(asrTask)&&asrTask?.status==='complete'&&!!asrTask.result&&!asrTask.result.adopted&&session?.srtId!==asrTask.result.fileId&&subtitles.some(f=>f.id===asrTask.result?.fileId));
+ const asrFailed=$derived(!isActive(asrTask)&&asrTask?.status==='error'&&!!asrTask.error&&!asrTask.dismissed);
  async function generate(){
   if(!session)return;
   starting=true;actionError='';menuOpen=false;
@@ -140,74 +146,65 @@
   uploading='';
   await store.refresh();
  }
+ // The notice line appears only when it has something to say.
+ const hasNotice=$derived(isActive(asrTask)||adoptable||asrFailed||(isActive(task)&&!!taskStage(task))||!!uploadLock||(status?.kind==='stale'&&!!session?.generation&&!isActive(task))||!!uploading||!!uploadNote||!!actionError||(status?.kind==='failed'&&!!task?.error));
  let dragging=$state(false);
  function drop(e:DragEvent){e.preventDefault();dragging=false;upload(e.dataTransfer?.files||null);}
 
  let menuOpen=$state(false);
- let menuWrap=$state<HTMLElement>();
- function outside(event:MouseEvent){if(menuOpen&&menuWrap&&!menuWrap.contains(event.target as Node))menuOpen=false;}
- const pick=(input?:HTMLInputElement)=>{menuOpen=false;input?.click();};
 </script>
 
-<svelte:window onclick={outside} onkeydown={e=>{if(e.key==='Escape')menuOpen=false;}}/>
 
 <input class="hidden" type="file" accept=".srt" bind:this={srtInput} onchange={e=>{upload((e.currentTarget as HTMLInputElement).files);(e.currentTarget as HTMLInputElement).value='';}}/>
 <input class="hidden" type="file" accept=".mp3,.m4a,.wav,.ogg,.webm,.flac,.aac,audio/*" bind:this={audioInput} onchange={e=>{upload((e.currentTarget as HTMLInputElement).files);(e.currentTarget as HTMLInputElement).value='';}}/>
 
 <div class="class">
  {#if !sessions.length}
-  <div class="empty">
+  <div class="empty-card">
    <h2>本周还没有课堂记录</h2>
-   <p>在"本周"页添加一节课（Lecture / Seminar）后会出现在这里。</p>
-   <a class="btn btn-primary" href={courseHref(project.id,'overview')}>去本周页添加课堂</a>
+   <p>先在本周页添加一节课（Lecture 或 Seminar），再上传字幕或录音。</p>
+   <div class="actions"><a class="btn btn-primary" href={courseHref(project.id,'overview')}>去本周页添加一节课</a></div>
   </div>
  {:else if session&&status}
-  <div class="toolbar">
+  <div class="ws-toolbar">
    <select aria-label="选择课堂" value={session.id} onchange={e=>router.go(href(sessions.find(s=>s.id===(e.currentTarget as HTMLSelectElement).value)!))}>
     {#each sessions as s (s.id)}<option value={s.id}>{s.type} · {s.title}{s.date?' · '+s.date:''}</option>{/each}
    </select>
-   <ul class="have" aria-label="本节材料">
-    <li class:yes={!!srt} title={srt?.name||'还没有字幕'}>{srt?(srt.origin?'有字幕（自动识别）':'有字幕'):'无字幕'}</li>
-    <li class:yes={!!recording} title={recording?.name||'还没有录音（可选）'}>{recording?'有录音':'无录音'}</li>
-    {#if session.generation&&status?.kind==='stale'}<li class="stale" title="字幕已更换，建议更新讲稿">讲稿待更新</li>
-    {:else}<li class:yes={!!session.generation} title={session.generation?'已生成':'未生成'}>{session.generation?'讲稿已就绪':'无讲稿'}</li>{/if}
-   </ul>
-   <a class="btn btn-quiet link" href={courseHref(project.id,'deepdive',encodeURIComponent(session.id))}>本节 Deep Dive</a>
+   <StatusBadge kind={shown.kind} text={shown.text}/>
    <div class="end">
+    <a class="btn btn-quiet" href={courseHref(project.id,'deepdive',encodeURIComponent(session.id))}>本节 Deep Dive</a>
     {#if asrTask&&isActive(asrTask)}<TaskButtons courseId={project.id} taskKey={asrKey} task={asrTask} primary disabled={starting}/>
     {:else if task&&isActive(task)}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
-    {:else if action}<button class="btn btn-primary" onclick={generate} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
-    <div class="menu" bind:this={menuWrap}>
-     <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多">⋯</button>
+    {:else if action&&session.generation}<button class="btn btn-primary" onclick={generate} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button>{/if}
+    <span class="menu">
+     <button class="btn icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="这节课的更多操作" title="更多">⋯</button>
      {#if menuOpen}
-      <div class="menu-list" role="menu">
-       <button role="menuitem" disabled={!!uploadLock||!!uploading} onclick={()=>pick(srtInput)}>{srt?'替换字幕':'上传字幕'}</button>
-       <button role="menuitem" disabled={!!uploadLock||!!uploading} onclick={()=>pick(audioInput)}>{recording?'替换录音':'上传录音'}</button>
-       {#if session.generation&&status.kind==='done'}<button role="menuitem" disabled={starting} onclick={generate}>重新生成讲稿</button>{/if}
-       {#if session.generation}<div class="menu-sep" role="separator"></div><span class="menu-label">下载</span>
-        <a role="menuitem" href={api.outputUrl(project.id,'Class_Script_Bilingual.md',session.id)}>双语讲稿（Markdown）</a>{/if}
-       <div class="menu-sep" role="separator"></div>
-       <a role="menuitem" href={courseHref(project.id,'overview')}>重命名、删除这节课（在本周页）</a>
-      </div>
+      <Menu label="这节课的更多操作" onclose={()=>menuOpen=false}>
+       {#if session.generation&&status.kind==='done'}<button role="menuitem" disabled={starting} onclick={generate}>重新生成讲稿</button><hr/>{/if}
+       {#if session.generation}<span class="menu-label">下载</span>
+        <a role="menuitem" href={api.outputUrl(project.id,'Class_Script_Bilingual.md',session.id)}>双语讲稿（Markdown）</a><hr/>{/if}
+       <a role="menuitem" href={courseHref(project.id,'overview')}>重命名或删除这节课…</a>
+      </Menu>
      {/if}
-    </div>
+    </span>
    </div>
   </div>
 
-  <div class="statusline">
-   <StatusBadge kind={((isActive(asrTask)?taskDisplay(asrTask):null)||taskDisplay(task))?.kind||status.kind} text={((isActive(asrTask)?taskDisplay(asrTask):null)||taskDisplay(task))?.text||status.text}/>
-   {#if isActive(asrTask)}<span class="note">录音识别{taskStage(asrTask)?' · '+taskStage(asrTask).replace(/^识别中 · /,''):''}</span>{#if asrTask?.recognized?.totalMs}<progress class="asr" max={asrTask.recognized.totalMs} value={asrTask.recognized.doneMs} aria-label="识别进度"></progress>{/if}
-   {:else if asrTask?.status==='complete'&&asrTask.result&&!asrTask.result.adopted&&session.srtId!==asrTask.result.fileId&&subtitles.some(f=>f.id===asrTask.result?.fileId)}<span class="note">录音已识别为字幕（{asrTask.result.cues} 条）；本节仍使用你上传的字幕。</span><button class="btn btn-quiet" onclick={()=>useSubtitles(asrTask.result!.fileId)}>改用识别的字幕</button>
-   {:else if asrTask?.status==='error'&&asrTask.error&&!asrTask.dismissed}<ErrorNote text={'录音识别未完成：'+asrTask.error}/>
-   {/if}
-   {#if isActive(task)&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
-   {#if uploadLock&&!isActive(asrTask)}<span class="note">{uploadLock}</span>{/if}
-   {#if status.kind==='stale'&&session.generation}<span class="note">下面仍显示旧讲稿，更新后替换。</span>{/if}
-   {#if uploading}<span class="note">{uploading}</span>{:else if uploadNote}<span class="note">{uploadNote}</span>{/if}
-   {#if actionError}<ErrorNote text={actionError}/>{:else if status.kind==='failed'&&task?.error}<ErrorNote text={task.error}/>{/if}
-  </div>
+  <RecordingStrip {project} {session} {asr} locked={!!uploadLock||starting} uploadLocked={!!uploadLock||!!uploading} recognising={isActive(asrTask)} onrecognize={openRecognize} onupload={k=>(k==='srt'?srtInput:audioInput)?.click()} onchanged={refreshAll}/>
 
-  {#if recording||subtitles.length}<RecordingStrip {project} {session} {asr} locked={!!uploadLock||starting} recognising={isActive(asrTask)} onrecognize={openRecognize} onchanged={refreshAll}/>{/if}
+  {#if hasNotice}
+   <div class="ws-notice" class:warn={!!actionError||status.kind==='failed'&&!!task?.error||asrTask?.status==='error'&&!!asrTask.error&&!asrTask.dismissed} role="status">
+    {#if isActive(asrTask)}<span>正在识别录音{taskStage(asrTask)?' · '+taskStage(asrTask).replace(/^识别中 · /,''):''}</span>{#if asrTask?.recognized?.totalMs}<progress class="asr" max={asrTask.recognized.totalMs} value={asrTask.recognized.doneMs} aria-label="识别进度"></progress>{/if}
+    {:else if adoptable}<span>录音已识别为字幕（{asrTask!.result!.cues} 条）；本节仍使用你上传的字幕。</span><span class="end"><button class="btn btn-sm" onclick={()=>useSubtitles(asrTask!.result!.fileId)}>改用识别的字幕</button></span>
+    {:else if asrFailed}<ErrorNote text={'录音识别未完成：'+asrTask!.error}/>
+    {/if}
+    {#if isActive(task)&&taskStage(task)}<span>{taskStage(task)}</span>{/if}
+    {#if uploadLock&&!isActive(asrTask)}<span>{uploadLock}</span>{/if}
+    {#if status.kind==='stale'&&session.generation&&!isActive(task)}<span>字幕换过了，下面仍是旧讲稿；点"更新讲稿"后替换。</span>{/if}
+    {#if uploading}<span>{uploading}</span>{:else if uploadNote}<span>{uploadNote}</span>{/if}
+    {#if actionError}<ErrorNote text={actionError}/>{:else if status.kind==='failed'&&task?.error}<ErrorNote text={task.error}/>{/if}
+   </div>
+  {/if}
 
   <div class="body">
    {#if !session.srtId}
@@ -234,17 +231,20 @@
      {#if !isActive(asrTask)}<small>也可以把文件直接拖到这里。</small>{/if}
     </div>
    {:else if !session.generation}
-    <div class="empty">
-     <h2>{status.kind==='running'?'讲稿正在生成':'还没有讲稿'}</h2>
-     <p>{isActive(task)?'可以在右上角"后台任务"查看进度。完成后会显示在这里。':'点右上角"'+(action||'生成讲稿')+'"，按字幕整理出英文原段和中文对照，区分 Lecturer / Student。生成在后台进行，不会自动开始。'}</p>
-     {#if !recording}<button class="btn" onclick={()=>audioInput?.click()} disabled={!!uploading||!!uploadLock}>上传录音（可选）</button>{/if}
+    <div class="empty-card">
+     <h2>{isActive(task)?'讲稿正在生成':'还没有讲稿'}</h2>
+     <p>{isActive(task)?'生成在后台进行，可以先去读别的材料；完成后讲稿会显示在这里。':'按字幕整理出英文原段和中文对照，并区分 Lecturer / Student。只有你点了才会开始。'}</p>
+     {#if !isActive(task)}<div class="actions">
+      {#if action}<button class="btn btn-primary" onclick={generate} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button>{/if}
+      {#if !recording}<button class="btn" onclick={()=>audioInput?.click()} disabled={!!uploading||!!uploadLock}>上传录音（可选）</button>{/if}
+     </div>{/if}
     </div>
    {:else if loadError}
-    <div class="empty"><h2>无法读取讲稿</h2><p>{loadError}</p><button class="btn" onclick={()=>{loadError='';const k=versionKey;delete transcripts[k];transcripts={...transcripts};}}>重试</button></div>
+    <div class="empty-card"><h2>无法读取讲稿</h2><p>{loadError}</p><div class="actions"><button class="btn" onclick={()=>{loadError='';const k=versionKey;delete transcripts[k];transcripts={...transcripts};}}>重试</button></div></div>
    {:else if !transcript}
     <p class="loading">正在读取讲稿…</p>
    {:else if !transcript.available}
-    <div class="empty"><h2>讲稿暂时无法按段落显示</h2><p>{transcript.message}</p>{#if session.generation}<a class="btn" href={api.outputUrl(project.id,'Class_Script_Bilingual.md',session.id)}>下载 Markdown 讲稿</a>{/if}</div>
+    <div class="empty-card"><h2>讲稿暂时无法按段落显示</h2><p>{transcript.message}</p>{#if session.generation}<div class="actions"><a class="btn" href={api.outputUrl(project.id,'Class_Script_Bilingual.md',session.id)}>下载 Markdown 讲稿</a></div>{/if}</div>
    {:else}
     {#key readerKey}
      <ClassReader projectId={project.id} sessionId={session.id} data={transcript} {jump} onparagraph={onParagraph} onproject={()=>store.refresh()} onupload={()=>audioInput?.click()}/>
@@ -259,31 +259,18 @@
 <style>
  .hidden{display:none;}
  .class{display:flex;flex-direction:column;height:100%;min-height:0;container-type:inline-size;}
- .toolbar{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;min-height:56px;padding:var(--space-2) var(--space-5);background:var(--bg-app);border-bottom:1px solid var(--line);}
- select{min-width:0;max-width:360px;font-size:var(--text-sm);}
- .have{display:flex;gap:var(--space-2);margin:0;padding:0;list-style:none;font-size:var(--text-xs);}
- .have li{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:var(--radius-pill);font-weight:var(--weight-bold);background:var(--status-idle-bg);color:var(--status-idle-fg);}
- .have li.yes{background:var(--status-done-bg);color:var(--status-done-fg);}
- .have li.stale{background:var(--status-stale-bg);color:var(--status-stale-fg);}
- .link{color:var(--accent-strong);}
- .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
- .icon{width:32px;padding:0;justify-content:center;}
- .menu{position:relative;}
- .statusline{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;min-height:44px;padding:var(--space-2) var(--space-5);border-bottom:1px solid var(--line);background:var(--paper-50);font-size:var(--text-sm);}
- .note{color:var(--fg-muted);}
- .body{flex:1;min-height:0;position:relative;}
- .empty,.drop{max-width:560px;margin:var(--space-6) auto;padding:0 var(--space-4);}
- .drop{padding:var(--space-6);border:1.5px dashed var(--line-strong);border-radius:var(--radius-md);background:var(--bg-raised);text-align:center;}
+ select{min-width:0;max-width:360px;}
+ .menu{position:relative;display:inline-flex;}
+ .body{flex:1;min-height:0;position:relative;overflow:auto;}
+ .drop{max-width:600px;margin:var(--space-6) auto;padding:var(--space-6);border:1.5px dashed var(--line-strong);border-radius:var(--radius-lg);background:var(--bg-raised);text-align:center;}
  .drop.on{border-color:var(--accent);background:var(--accent-soft);}
- .empty h2,.drop h2{font-size:var(--text-lg);margin-bottom:var(--space-2);}
- .empty p,.drop p{color:var(--fg-muted);}
- .row{display:flex;gap:var(--space-2);flex-wrap:wrap;margin:var(--space-3) 0 var(--space-2);}
- small{color:var(--fg-muted);font-size:var(--text-xs);}
+ .drop h2{font-size:var(--text-lg);margin-bottom:var(--space-2);}
+ .drop p{color:var(--fg-muted);font-size:var(--text-sm);line-height:1.7;max-width:460px;margin:0 auto;}
+ .row{display:flex;justify-content:center;gap:var(--space-2);flex-wrap:wrap;margin:var(--space-4) 0 var(--space-2);}
+ small{color:var(--fg-subtle);font-size:var(--text-xs);}
  .loading{padding:var(--space-5);color:var(--fg-muted);}
- .hint{font-size:var(--text-sm);}
+ .hint{font-size:var(--text-sm);color:var(--fg-muted);}
  .hint a{color:var(--accent);}
- progress.asr{width:160px;}
- /* A narrow work area keeps the toolbar on one line: the subtitle / recording / script marks are
-    left out (the notice below the toolbar and the ⋯ menu say the same). */
- @container (max-width:900px){.have{display:none;}select{max-width:260px;}}
+ progress.asr{width:160px;accent-color:var(--accent);}
+ @container (max-width:760px){select{max-width:220px;}}
 </style>
