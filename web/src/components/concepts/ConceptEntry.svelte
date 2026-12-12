@@ -283,7 +283,7 @@
  .add{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2);}
  label{display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs);color:var(--fg-muted);}
  label.grow{flex:1;min-width:160px;}
- input,select{height:32px;padding:0 var(--space-2);border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--bg-raised);font-size:var(--text-sm);color:var(--fg);}
+ input,select{font-size:var(--text-sm);}
  .form{display:flex;flex-direction:column;gap:var(--space-2);}
  .pick{list-style:none;margin:var(--space-2) 0 0;padding:0;max-height:280px;overflow:auto;}
  .pick li{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}

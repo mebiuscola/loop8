@@ -204,7 +204,7 @@
  .mine{color:var(--kind-mine);font-weight:var(--weight-medium);}
  blockquote{flex:none;margin:0 0 var(--space-3);padding:var(--space-1) var(--space-2);border-left:2px solid var(--kind-mine);background:var(--note-card-bg);white-space:pre-wrap;max-height:120px;overflow:auto;}
  .field{flex:1;display:flex;flex-direction:column;gap:var(--space-1);min-height:110px;color:var(--fg-muted);font-size:var(--text-xs);}
- textarea{flex:1;resize:none;min-height:80px;padding:var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);color:var(--fg);font-size:var(--text-sm);}
+ textarea{flex:1;resize:none;min-height:80px;font-size:var(--text-sm);}
  .colors{display:flex;gap:var(--space-2);margin-top:var(--space-2);}
  .swatch{width:32px;height:24px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);font-size:var(--text-xs);color:var(--fg-muted);cursor:pointer;}
  .swatch.yellow{background:var(--note-yellow);}

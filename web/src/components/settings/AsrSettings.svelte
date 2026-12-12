@@ -79,7 +79,7 @@
 
 <style>
  .cards{display:flex;flex-direction:column;gap:var(--space-4);max-width:1080px;}
- .card{padding:var(--space-4) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-surface);display:flex;flex-direction:column;gap:var(--space-3);}
+ .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
  .card header h2{font-size:var(--text-lg);}
  .card header p{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
  .models{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2);font-size:var(--text-sm);}

@@ -79,7 +79,7 @@
 {/if}
 
 <style>
- .course{max-width:1120px;margin:0 auto;padding:var(--space-5) 0 var(--space-6);display:flex;flex-direction:column;gap:var(--space-4);}
+ .course{max-width:1120px;margin:0 auto;padding:var(--space-5) var(--space-3) 48px;display:flex;flex-direction:column;gap:var(--space-4);}
  .message{max-width:560px;margin:var(--space-6) auto;}
  .muted{color:var(--fg-muted);}
  .head{display:flex;align-items:center;gap:var(--space-4);}

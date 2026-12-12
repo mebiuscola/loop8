@@ -1,7 +1,8 @@
 // Card 027 (fixed acceptance test): the "Endless August" fused theme lives in tokens.css and base.css,
 // and components use only variables (no raw colours).
-// Card 032 (user decision 2026-12-12): near-white warm-neutral background, white cards, lavender as the
-// only accent, one bundled serif family (Noto Serif SC) for the whole interface, nothing below 13px.
+// Card 032 (user decision 2026-12-12): lavender as the only accent, one bundled serif family (Noto Serif
+// SC) for the whole interface, nothing below 13px. Card 033 (user, same day): the beige comes back —
+// warm beige page, cream cards, a slightly deeper beige course list.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync,statSync} from 'node:fs';
@@ -14,11 +15,11 @@ function token(name){const m=tokens.match(new RegExp(`--${name}:([^;]+);`));asse
 function resolve(value,depth=0){const m=value.match(/^var\(--([a-z0-9-]+)\)$/i);return m&&depth<5?resolve(token(m[1]),depth+1):value;}
 function svelteFiles(dir){return readdirSync(dir).flatMap(name=>{const p=join(dir,name);return statSync(p).isDirectory()?svelteFiles(p):p.endsWith('.svelte')?[p]:[];});}
 
-test('the theme is a near-white neutral with white cards and a soft lavender accent',()=>{
- assert.equal(resolve(token('bg-app')).toLowerCase(),'#f7f6f3');
- assert.equal(resolve(token('bg-raised')).toLowerCase(),'#ffffff');
+test('the theme is warm beige with cream cards and a soft lavender accent',()=>{
+ assert.equal(resolve(token('bg-app')).toLowerCase(),'#f5f1e8');
+ assert.equal(resolve(token('bg-raised')).toLowerCase(),'#fffdf8');
  assert.equal(resolve(token('accent')).toLowerCase(),'#5b5793');
- assert.equal(resolve(token('bg-sidebar')).toLowerCase(),'#f7f6f3');
+ assert.equal(resolve(token('bg-sidebar')).toLowerCase(),'#efe9dc');
  assert.match(resolve(token('font-display')),/Noto Serif SC/);
  assert.match(token('font-mono'),/monospace/);
  assert.ok(token('highlight'),'the "now" marker colour is a token');

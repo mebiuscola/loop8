@@ -56,19 +56,19 @@
 
 <h3>备用模型</h3>
 <div class="fallback">
- <label class="check"><input type="checkbox" bind:checked={model.assign.fallbackEnabled}/>主模型失败时改用备用模型重试</label>
+ <label class="check"><input type="checkbox" role="switch" bind:checked={model.assign.fallbackEnabled}/>主模型失败时改用备用模型重试</label>
  <div class="fallback-pick"><ModelPicker id="fallback-model" label="备用模型" value={model.pickerValue(model.assign.fallbackProfileId)} {groups} first={['','未选择']} onpick={v=>model.assign.fallbackProfileId=v}/></div>
 </div>
 <p class="hint">选择 Antigravity、Claude 或 ChatGPT 的模型后保存，会自动为它建立连接。每项功能可在模型旁单独选择思考强度：Antigravity 和 Claude 用账号提供的级别（刷新可用模型后出现），ChatGPT 用该模型列出的级别，API 连接按 OpenAI 兼容的 reasoning_effort 发送低/中/高（模型不支持时接口会报错，可改回"模型默认"）。没有单独选择的功能跟随默认模型或所跟随功能的设置。"整课检查""参考文献翻译"不需要深度推理，可选较低的思考强度以加快速度。</p>
 
 <style>
- .notice{padding:var(--space-3);border-radius:var(--radius-sm);background:var(--status-stopped-bg);color:var(--status-stopped-fg);font-size:var(--text-sm);}
+ .notice{padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-control);background:var(--paper-50);color:var(--fg-muted);font-size:var(--text-sm);}
  .default{display:grid;grid-template-columns:auto minmax(260px,460px) 1fr;align-items:center;gap:var(--space-3);margin-bottom:var(--space-5);font-size:var(--text-sm);}
  .default .title{font-weight:var(--weight-bold);}
  small,.hint{color:var(--fg-muted);font-size:var(--text-xs);}
- h3{font-size:var(--text-md);margin:var(--space-4) 0 var(--space-2);}
- .table{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);}
- .row{display:grid;grid-template-columns:minmax(120px,170px) minmax(260px,460px) 1fr;gap:var(--space-3);align-items:center;padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--line);font-size:var(--text-sm);}
+ h3{font-size:var(--text-md);font-weight:var(--weight-heavy);margin:var(--space-5) 0 var(--space-2);}
+ .table{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);}
+ .row{display:grid;grid-template-columns:minmax(120px,170px) minmax(260px,460px) 1fr;gap:var(--space-3);align-items:center;min-height:52px;padding:var(--space-2) var(--space-4) var(--space-2) var(--space-5);border-bottom:1px solid var(--line);font-size:var(--text-sm);}
  .row:last-child{border-bottom:0;}
  .pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2);align-items:center;}
  .pick :global(.compact){width:150px;}

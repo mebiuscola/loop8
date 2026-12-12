@@ -1,33 +1,36 @@
 /* Design tokens. Components use only these variables, never raw colour values.
-   Theme (card 032, 2026-12-12): one serif family everywhere (思源宋体, bundled), near-white warm-neutral
-   surfaces, white cards, one line colour, soft lavender as the only accent. The Endless August
-   identity lives in the accent and the ∞ mark, not in decoration. */
+   Theme (card 033, 2026-12-12): a calm SaaS layout in the Endless August palette: warm beige
+   surfaces, cream cards, one thin line colour, soft lavender as the only accent, and one serif
+   family (思源宋体, bundled) for everything, with weight carrying the hierarchy. */
 :root{
- /* Palette: warm neutrals, plum ink, soft lavender; the terminal's night ink. */
- --paper-0:#ffffff;
- --paper-50:#fbfaf8;
- --paper-100:#f7f6f3;
- --paper-200:#efede9;
- --paper-250:#e7e5e0;
- --paper-300:#d9d6cf;
- --paper-400:#c4c0b8;
- --shelf:#f7f6f3;
- --ink-900:#1f1d24;
- --ink-700:#45424d;
- --ink-500:#64616b;
- --ink-300:#9b98a2;
+ /* Palette: warm beige paper, plum ink, soft lavender; the terminal's night ink. */
+ --paper-0:#fffdf8;
+ --paper-50:#fbf8f1;
+ --paper-100:#f5f1e8;
+ --paper-150:#f3ede0;
+ --paper-200:#ece5d6;
+ --paper-250:#e6decd;
+ --paper-300:#d5cbb5;
+ --paper-400:#bdb29a;
+ --shelf:#efe9dc;
+ --ink-900:#24212b;
+ --ink-700:#46424f;
+ --ink-500:#6b6573;
+ --ink-300:#9c95a0;
  --lavender-800:#3d3a6e;
+ --lavender-700:#4a4680;
  --lavender-600:#5b5793;
- --lavender-300:#c9c5e6;
- --lavender-100:#efedf8;
+ --lavender-300:#cbc7e6;
+ --lavender-200:#dddaf0;
+ --lavender-100:#eceaf6;
  --amber-400:#f2b544;
  --night-900:#24223a;
  --night-700:#38355a;
  --night-100:#e6e2f4;
  --white:#ffffff;
- /* Older names some components still use; they follow the neutral tones. */
+ /* Older names some components still use; they follow the beige tones. */
  --sand-50:var(--paper-50);
- --sand-100:var(--paper-100);
+ --sand-100:var(--paper-150);
  --sand-200:var(--paper-200);
  --sand-300:var(--paper-300);
 
@@ -35,24 +38,28 @@
  --bg-app:var(--paper-100);
  --bg-surface:var(--paper-0);
  --bg-raised:var(--paper-0);
- --bg-hover:var(--paper-200);
+ --bg-hover:var(--paper-150);
+ --bg-pressed:var(--paper-200);
  --bg-sidebar:var(--shelf);
- --bg-sidebar-active:var(--lavender-100);
- --fg-sidebar:var(--ink-900);
- --fg-sidebar-muted:var(--ink-500);
- --fg-sidebar-active:var(--lavender-800);
+ --bg-sidebar-hover:rgba(36,33,43,.05);
+ --bg-sidebar-active:var(--paper-0);
+ --fg-sidebar:var(--ink-700);
+ --fg-sidebar-muted:var(--ink-300);
+ --fg-sidebar-active:var(--ink-900);
  --line:var(--paper-250);
  --line-strong:var(--paper-300);
  --fg:var(--ink-900);
  --fg-muted:var(--ink-500);
  --fg-subtle:var(--ink-300);
  --accent:var(--lavender-600);
+ --accent-hover:var(--lavender-700);
  --accent-strong:var(--lavender-800);
  --accent-soft:var(--lavender-100);
  --accent-line:var(--lavender-300);
  --on-accent:var(--white);
  --focus:#7a74b8;
- --backdrop:rgba(31,29,36,.32);
+ --focus-ring:0 0 0 3px rgba(91,87,147,.22);
+ --backdrop:rgba(36,33,43,.32);
  /* Countdowns and "now": the accent's soft tint, no second loud colour. */
  --highlight:var(--lavender-100);
  --on-highlight:var(--lavender-800);
@@ -65,12 +72,12 @@
  --terminal-ai:var(--lavender-300);
 
  /* Status (the six status words of docs/IA-PROPOSAL.md). */
- --status-idle-fg:#64616b;    --status-idle-bg:#f0eeea;
- --status-running-fg:#2f5e8a; --status-running-bg:#e9f0f8;
- --status-stopped-fg:#64616b; --status-stopped-bg:#ebe8e2;
- --status-failed-fg:#a3362c;  --status-failed-bg:#f6e0dc;
- --status-done-fg:#2f6b4a;    --status-done-bg:#e7f3eb;
- --status-stale-fg:#8a5a12;   --status-stale-bg:#fbebc8;
+ --status-idle-fg:#6b6573;    --status-idle-bg:#efe9dc;
+ --status-running-fg:#33608c; --status-running-bg:#e6eef7;
+ --status-stopped-fg:#6b6573; --status-stopped-bg:#e9e3d5;
+ --status-failed-fg:#a3362c;  --status-failed-bg:#f6e1dc;
+ --status-done-fg:#2f6b4a;    --status-done-bg:#e3f0e6;
+ --status-stale-fg:#8a5a12;   --status-stale-bg:#f7e8c6;
 
  /* Content kinds: original page / translation / classroom speech / AI analysis. */
  --kind-original:#6b6878;
@@ -93,45 +100,50 @@
  --concept-soft:#eaf0f7;
 
  /* Type: one family, 思源宋体 (Noto Serif SC, OFL), bundled with the app (never loaded from the
-    network); levels come from size and weight. Mono only for code and paths. */
+    network). A serif's strokes are thin on screen, so text sits at 500 and labels and headings at
+    600–700; size and weight together make two clear steps between levels. Mono only for code. */
  --font-serif:"Noto Serif SC Variable","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
  --font-ui:var(--font-serif);
  --font-display:var(--font-serif);
  --font-reading:var(--font-serif);
  --font-mono:"JetBrains Mono","Cascadia Mono",Consolas,ui-monospace,monospace;
- --text-xs:13px;   /* the smallest size: a serif face stays readable */
- --text-sm:13px;
- --text-md:14px;
- --text-lg:16px;
+ --text-xs:13px;   /* secondary facts: sizes, dates, hints */
+ --text-sm:14px;   /* controls, list sub-lines */
+ --text-md:15px;   /* body and row titles */
+ --text-lg:17px;   /* card titles */
  --text-xl:20px;
- --text-2xl:24px;
- --weight-regular:400;
+ --text-2xl:24px;  /* page titles */
+ --weight-regular:450;
  --weight-medium:500;
  --weight-bold:600;
  --weight-heavy:700;
 
- /* Space and shape */
+ /* Space and shape (4px grid) */
  --space-1:4px;
  --space-2:8px;
  --space-3:12px;
  --space-4:16px;
  --space-5:24px;
  --space-6:32px;
+ --control-sm:28px;
+ --control:34px;
+ --control-lg:40px;
  --radius-sm:8px;
- --radius-md:12px;
- --radius-lg:16px;
+ --radius-control:10px;
+ --radius-md:14px;
+ --radius-lg:18px;
  --radius-pill:999px;
- --shadow-card:0 1px 2px rgba(31,29,36,.04);
- --shadow-hover:0 4px 14px rgba(31,29,36,.07);
- --shadow-primary:0 1px 2px rgba(31,29,36,.10);
- --shadow-primary-hover:0 2px 6px rgba(61,58,110,.22);
- --shadow-seg:0 1px 2px rgba(31,29,36,.10);
- --shadow-panel:0 12px 32px rgba(31,29,36,.14);
- --ease:.18s ease;
+ --shadow-card:0 1px 2px rgba(60,48,30,.04),0 1px 1px rgba(60,48,30,.02);
+ --shadow-hover:0 6px 18px rgba(60,48,30,.08);
+ --shadow-primary:0 1px 2px rgba(61,58,110,.18);
+ --shadow-primary-hover:0 4px 10px rgba(61,58,110,.22);
+ --shadow-seg:0 1px 2px rgba(60,48,30,.10),0 0 0 1px rgba(60,48,30,.04);
+ --shadow-panel:0 16px 40px rgba(60,48,30,.16),0 2px 6px rgba(60,48,30,.06);
+ --ease:.16s ease;
 
  /* Frame */
- --sidebar-width:248px;
- --sidebar-collapsed:56px;
- --topbar-height:52px;
+ --sidebar-width:256px;
+ --sidebar-collapsed:64px;
+ --topbar-height:56px;
  --ask-width:380px;
 }

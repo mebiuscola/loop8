@@ -58,7 +58,7 @@
 
   <section class="card">
    <header><h2>访问设置</h2><p>关闭时与以前一样，只有这台电脑能打开本应用。</p></header>
-   <label class="check"><input type="checkbox" bind:checked={enabled}/><span>允许手机和平板通过 Tailscale 访问</span></label>
+   <label class="check"><input type="checkbox" role="switch" bind:checked={enabled}/><span>允许手机和平板通过 Tailscale 访问</span></label>
    <label class="field"><span>本机的 Tailscale 地址</span><textarea rows="2" bind:value={hosts} placeholder="desk.tail1234.ts.net" spellcheck="false"></textarea><small>每行一个，最多 8 个。</small></label>
    <label class="field"><span>允许的 Tailscale 账号</span><textarea rows="2" bind:value={logins} placeholder="you@example.com" spellcheck="false"></textarea><small>登录 Tailscale 用的账号（通常是邮箱）。不确定时，先保存地址并打开开关，用手机访问一次，被拒绝的账号会显示在这里。</small></label>
    {#if status.lastRejected}
@@ -78,7 +78,7 @@
 
 <style>
  .cards{display:flex;flex-direction:column;gap:var(--space-4);max-width:1080px;}
- .card{padding:var(--space-4) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-surface);display:flex;flex-direction:column;gap:var(--space-3);}
+ .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
  .card header h2{font-size:var(--text-lg);}
  .card header p,.card p{margin:var(--space-1) 0 0;font-size:var(--text-sm);}
  .steps{margin:0;padding-left:var(--space-5);display:flex;flex-direction:column;gap:var(--space-2);font-size:var(--text-sm);}
@@ -86,7 +86,7 @@
  .command code{padding:var(--space-1) var(--space-2);border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg-raised);}
  .check{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm);}
  .field{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);max-width:520px;}
- .field textarea{font:inherit;padding:var(--space-2);border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--bg-raised);resize:vertical;}
+ .field textarea{resize:vertical;}
  .field small,small{color:var(--fg-muted);font-size:var(--text-xs);}
  .notice{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--status-stopped-bg);color:var(--status-stopped-fg);font-size:var(--text-sm);}
  .actions{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3);}

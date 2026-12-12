@@ -96,25 +96,32 @@
 
 <nav class="sidebar" class:collapsed aria-label="课程">
  <div class="head">
-  <a class="brand" href="#/" title="Loop8"><span class="mark"><Icon name="loop" size={18}/></span>{#if !collapsed}<span>Loop8</span>{/if}</a>
-  <button class="toggle" onclick={()=>collapsed=!collapsed} title={collapsed?'展开课程列表':'收起课程列表'} aria-expanded={!collapsed}>
-   <Icon name={collapsed?'chevron-right':'chevron-left'} size={16}/>
+  <a class="brand" href="#/" title="Loop8 首页"><span class="mark"><Icon name="loop" size={18}/></span>{#if !collapsed}<span class="brand-name">Loop8</span>{/if}</a>
+  <button class="toggle" onclick={()=>collapsed=!collapsed} title={collapsed?'展开课程列表':'收起课程列表'} aria-label={collapsed?'展开课程列表':'收起课程列表'} aria-expanded={!collapsed}>
+   <Icon name="panel" size={18}/>
   </button>
  </div>
 
  {#if !collapsed}
   <div class="list">
-   <a class="home-link" href="#/" class:active={router.route.page==='home'} aria-current={router.route.page==='home'?'page':undefined}><Icon name="home" size={16}/>首页</a>
+   <div class="nav">
+    <a class="row" href="#/" class:active={router.route.page==='home'} aria-current={router.route.page==='home'?'page':undefined}><span class="ico"><Icon name="home" size={18}/></span><span class="label">首页</span></a>
+    <a class="row" href="#/concepts" class:active={router.route.page==='concepts'} aria-current={router.route.page==='concepts'?'page':undefined} title="概念索引：跨周、跨课程的人物、概念、文本和主题"><span class="ico"><Icon name="graph" size={18}/></span><span class="label">概念索引</span></a>
+   </div>
+
+   <div class="section-label">课程</div>
    {#each grouped.groups as g (g.id)}
     {@const open=!folded.includes(g.id)}
     <section class="group" aria-label={'课程 '+g.name}>
-     <div class="group-head">
-      <button class="chev" onclick={()=>toggleFold(g.id)} aria-expanded={open} aria-label={(open?'收起':'展开')+'「'+g.name+'」'} title={open?'收起这门课':'展开这门课'}>
-       <Icon name={open?'chevron-down':'chevron-right'} size={14}/>
+     <div class="row group-head" class:active={courseIndexId===g.id}>
+      <button class="ico chev" onclick={()=>toggleFold(g.id)} aria-expanded={open} aria-label={(open?'收起':'展开')+'「'+g.name+'」'} title={open?'收起这门课':'展开这门课'}>
+       <Icon name={open?'chevron-down':'chevron-right'} size={16}/>
       </button>
-      <a class="group-link" href={coursePageHref(g.id)} class:active={courseIndexId===g.id} aria-current={courseIndexId===g.id?'page':undefined} title={'打开课程「'+g.name+'」'}>{g.name}</a>
-      <span class="count" title={g.weeks.length+' 周'}>{g.weeks.length}</span>
-      <button class="more" onclick={()=>actionsFor=actionsFor===g.id?null:g.id} aria-expanded={actionsFor===g.id} aria-haspopup="menu" aria-label={'课程「'+g.name+'」更多操作'} title="更多"><Icon name="more" size={16}/></button>
+      <a class="label group-link" href={coursePageHref(g.id)} aria-current={courseIndexId===g.id?'page':undefined} title={'打开课程「'+g.name+'」'}>{g.name}</a>
+      <span class="trail">
+       <span class="count" title={g.weeks.length+' 周'}>{g.weeks.length}</span>
+       <button class="more" onclick={()=>actionsFor=actionsFor===g.id?null:g.id} aria-expanded={actionsFor===g.id} aria-haspopup="menu" aria-label={'课程「'+g.name+'」更多操作'} title="更多"><Icon name="more" size={16}/></button>
+      </span>
       {#if actionsFor===g.id}
        <Menu label={'课程「'+g.name+'」'} onclose={()=>actionsFor=null}>
         <button role="menuitem" onclick={()=>{actionsFor=null;openAddWeek(g.id);}}><Icon name="plus" size={14}/>添加一周</button>
@@ -125,20 +132,19 @@
       {/if}
      </div>
      {#if open}
-      <ul class="courses">
+      <ul class="weeks courses">
        {#each g.weeks as p (p.id)}
         {@const state=store.courseState(p)}
         <li>
-         <a href={courseHref(p.id)} class:active={p.id===activeId} aria-current={p.id===activeId?'page':undefined} title={g.name+' · '+weekLabel(p)}>
-          <span class="dot {state}" title={dotText[state]}><span class="visually-hidden">{dotText[state]}</span></span>
-          <span class="name">{weekLabel(p)}</span>
+         <a class="row week" href={courseHref(p.id)} class:active={p.id===activeId} aria-current={p.id===activeId?'page':undefined} title={g.name+' · '+weekLabel(p)}>
+          <span class="ico"><span class="dot {state}" title={dotText[state]}><span class="visually-hidden">{dotText[state]}</span></span></span>
+          {@render weekText(p)}
          </a>
         </li>
        {:else}
         <li class="empty">还没有周</li>
        {/each}
       </ul>
-       <button class="add-week" onclick={()=>openAddWeek(g.id)}><Icon name="plus" size={14}/>添加一周</button>
      {/if}
     </section>
    {/each}
@@ -146,57 +152,78 @@
    {#if grouped.loose.length}
     {@const open=!folded.includes('')}
     <section class="group" aria-label="未归类">
-     <div class="group-head">
-      <button class="fold" onclick={()=>toggleFold('')} aria-expanded={open} title={open?'收起':'展开'}>
-       <Icon name={open?'chevron-down':'chevron-right'} size={14}/><span class="group-name">未归类</span><span class="count">{grouped.loose.length}</span>
+     <div class="row group-head">
+      <button class="ico chev" onclick={()=>toggleFold('')} aria-expanded={open} aria-label={open?'收起「未归类」':'展开「未归类」'} title={open?'收起':'展开'}>
+       <Icon name={open?'chevron-down':'chevron-right'} size={16}/>
       </button>
+      <button class="label fold" onclick={()=>toggleFold('')} aria-expanded={open}>未归类</button>
+      <span class="trail"><span class="count">{grouped.loose.length}</span></span>
      </div>
      {#if open}
-      <ul class="courses">
+      <ul class="weeks courses">
        {#each grouped.loose as p (p.id)}
         {@const state=store.courseState(p)}
         <li>
-         <a href={courseHref(p.id)} class:active={p.id===activeId} aria-current={p.id===activeId?'page':undefined} title={p.name}>
-          <span class="dot {state}" title={dotText[state]}><span class="visually-hidden">{dotText[state]}</span></span>
-          <span class="name">{weekLabel(p)}</span>
+         <a class="row week" href={courseHref(p.id)} class:active={p.id===activeId} aria-current={p.id===activeId?'page':undefined} title={p.name}>
+          <span class="ico"><span class="dot {state}" title={dotText[state]}><span class="visually-hidden">{dotText[state]}</span></span></span>
+          {@render weekText(p)}
          </a>
         </li>
        {/each}
       </ul>
-      <button class="add-week" onclick={()=>{dialogError='';dialog={kind:'auto'};}}>按名称自动归类…</button>
+      <button class="row week sub-action" onclick={()=>{dialogError='';dialog={kind:'auto'};}}><span class="ico"></span><span class="label">按名称自动归类…</span></button>
      {/if}
     </section>
    {/if}
 
+   <button class="row add" onclick={()=>{creatingCourse=true;courseError='';courseName='';}}><span class="ico"><Icon name="plus" size={18}/></span><span class="label">新建课程</span></button>
+   {#if courseError&&!creatingCourse}<p class="error" role="alert">{courseError}</p>{/if}
    {#if store.loaded&&!store.connectionError&&!store.projects.length&&!store.courses.length}<p class="empty">还没有课程。先新建一门课，再在课程下添加每一周。</p>{/if}
   </div>
 
-  <button class="add" onclick={()=>{creatingCourse=true;courseError='';courseName='';}}><Icon name="plus" size={16}/>新建课程</button>
-  {#if courseError&&!creatingCourse}<p class="error" role="alert">{courseError}</p>{/if}
+  <div class="foot">
+   <a class="row" class:active={router.route.page==='settings'} href="#/settings" aria-current={router.route.page==='settings'?'page':undefined}><span class="ico"><Icon name="gear" size={18}/></span><span class="label">设置</span><span class="trail version">v{__APP_VERSION__}</span></a>
+  </div>
  {:else}
-  <ul class="courses mini">
-   <li><a href="#/" class:active={router.route.page==='home'} title="首页"><Icon name="home" size={16}/></a></li>
+  <div class="rail">
+   <a class="tile" href="#/" class:active={router.route.page==='home'} title="首页" aria-label="首页"><Icon name="home" size={18}/></a>
+   <a class="tile" href="#/concepts" class:active={router.route.page==='concepts'} title="概念索引" aria-label="概念索引"><Icon name="graph" size={18}/></a>
+   <span class="rail-sep" aria-hidden="true"></span>
    {#each grouped.groups as g (g.id)}
-    {#if g.weeks.length}<li class="mini-course" title={g.name} aria-hidden="true">{Array.from(g.name)[0]}</li>{/if}
-    {#each g.weeks as p (p.id)}
+    {@const current=g.weeks.some(p=>p.id===activeId)||courseIndexId===g.id}
+    {@const states=g.weeks.map(p=>store.courseState(p))}
+    {@const news=states.includes('attention')?'attention':states.includes('running')?'running':null}
+    <a class="tile course" class:active={courseIndexId===g.id} class:current href={coursePageHref(g.id)} title={g.name+(news?' · '+dotText[news]:'')} aria-label={'课程 '+g.name+(news?'，'+dotText[news]:'')}>{Array.from(g.name)[0]}{#if news&&!current}<span class="dot {news}"></span>{/if}</a>
+    {#if current}
+     {#each g.weeks as p (p.id)}
+      {@const state=store.courseState(p)}
+      <a class="tile week" class:active={p.id===activeId} href={courseHref(p.id)} title={g.name+' · '+weekLabel(p)+' · '+dotText[state]} aria-label={g.name+' · '+weekLabel(p)+(state!=='ready'?'，'+dotText[state]:'')}>{abbrev(p)}{#if state!=='ready'}<span class="dot {state}"></span>{/if}</a>
+     {/each}
+    {/if}
+   {/each}
+   {#if grouped.loose.length}
+    <span class="rail-sep" aria-hidden="true"></span>
+    {#each grouped.loose as p (p.id)}
      {@const state=store.courseState(p)}
-     <li><a href={courseHref(p.id)} class:active={p.id===activeId} title={g.name+' · '+weekLabel(p)+' · '+dotText[state]}><span class="dot {state}"></span><span class="initial">{abbrev(p)}</span></a></li>
+     <a class="tile week" class:active={p.id===activeId} href={courseHref(p.id)} title={p.name+' · '+dotText[state]} aria-label={p.name+(state!=='ready'?'，'+dotText[state]:'')}>{abbrev(p)}{#if state!=='ready'}<span class="dot {state}"></span>{/if}</a>
     {/each}
-   {/each}
-   {#if grouped.loose.length}<li class="mini-course" title="未归类" aria-hidden="true">…</li>{/if}
-   {#each grouped.loose as p (p.id)}
-    {@const state=store.courseState(p)}
-    <li><a href={courseHref(p.id)} class:active={p.id===activeId} title={p.name+' · '+dotText[state]}><span class="dot {state}"></span><span class="initial">{abbrev(p)}</span></a></li>
-   {/each}
-  </ul>
+   {/if}
+  </div>
+  <div class="foot rail-foot">
+   <a class="tile" class:active={router.route.page==='settings'} href="#/settings" title="设置" aria-label="设置"><Icon name="gear" size={18}/></a>
+  </div>
  {/if}
-
- <div class="foot">
-  <a class="settings" class:active={router.route.page==='concepts'} href="#/concepts" title="概念索引：跨周、跨课程的人物、概念、文本和主题"><Icon name="link" size={16}/>{#if !collapsed}<span>概念索引</span>{/if}</a>
-  <a class="settings" class:active={router.route.page==='settings'} href="#/settings" title="设置"><Icon name="gear" size={16}/>{#if !collapsed}<span>设置</span>{/if}</a>
-  {#if !collapsed}<span class="version">v{__APP_VERSION__}</span>{/if}
- </div>
 </nav>
+
+{#snippet weekText(p:Parameters<typeof weekLabel>[0])}
+ {#if p.week&&weekLabel(p)!==p.name}
+  {@const label=weekLabel(p)}
+  <!-- One inline run, so the text reads "W4 · Name" (the dot is kept for screen readers and copy, not shown). -->
+  <span class="label"><span class="wk">W{p.week}</span>{#if label.includes(' · ')}<span class="sep">{' · '}</span>{label.slice(label.indexOf(' · ')+3)}{/if}</span>
+ {:else}
+  <span class="label">{p.name}</span>
+ {/if}
+{/snippet}
 
 {#if creatingCourse}
  <Modal title="新建课程" onclose={()=>{creatingCourse=false;courseError='';}} busy={busy}>
@@ -266,64 +293,82 @@
 {/if}
 
 <style>
- .sidebar{display:flex;flex-direction:column;height:100%;border-right:1px solid var(--line);background:var(--bg-sidebar);color:var(--fg-sidebar);padding:var(--space-3) var(--space-2);gap:var(--space-2);overflow:hidden;}
- .head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:0 var(--space-1);min-height:36px;}
- .collapsed .head{flex-direction:column;}
- .mark{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);background:var(--accent);color:var(--on-accent);}
- .mini-course{margin-top:var(--space-2);text-align:center;font-family:var(--font-display);font-size:var(--text-xs);font-weight:700;color:var(--fg-sidebar-muted);}
- .week-form{display:flex;flex-direction:column;gap:var(--space-3);}
- .field select{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
- .brand{display:flex;align-items:center;gap:var(--space-2);color:var(--fg-sidebar);text-decoration:none;font-family:var(--font-display);font-weight:700;font-size:var(--text-lg);letter-spacing:.02em;}
- .toggle{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:transparent;color:var(--fg-sidebar);}
- .toggle:hover{background:var(--bg-sidebar-active);}
- .courses{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:2px;}
- .courses a{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2);border-radius:var(--radius-sm);color:var(--fg-sidebar);text-decoration:none;font-size:var(--text-sm);}
- .courses a:hover{background:var(--bg-sidebar-active);}
- .courses a.active{background:var(--bg-sidebar-active);color:var(--fg-sidebar-active);font-weight:var(--weight-bold);}
- .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
- .empty{padding:var(--space-2);font-size:var(--text-sm);color:var(--fg-sidebar-muted);}
- .dot{flex:none;width:8px;height:8px;border-radius:50%;}
+ /* One grid for every row: 10px inset, a 20px icon column, 10px gap, the label, a trailing slot.
+    Home, concepts, courses (their fold arrow), weeks (their status dot) and settings all put their
+    icon in the same column, so the left edge reads as one straight line. */
+ .sidebar{display:flex;flex-direction:column;height:100%;border-right:1px solid var(--line);background:var(--bg-sidebar);color:var(--fg-sidebar);overflow:hidden;}
+ .head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);height:var(--topbar-height);padding:0 var(--space-3) 0 var(--space-4);flex:none;}
+ .brand{display:flex;align-items:center;gap:10px;color:var(--fg);text-decoration:none;}
+ .mark{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);background:var(--accent);color:var(--on-accent);box-shadow:var(--shadow-primary);}
+ .brand-name{font-size:var(--text-lg);font-weight:var(--weight-heavy);letter-spacing:.01em;}
+ .toggle{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
+ .toggle:hover{background:var(--bg-sidebar-hover);color:var(--fg);}
+
+ .list{position:relative;flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding:var(--space-1) var(--space-3) var(--space-3);}
+ .nav{display:flex;flex-direction:column;gap:2px;margin-bottom:var(--space-4);}
+ .section-label{padding:0 10px;margin-bottom:var(--space-1);font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-sidebar-muted);}
+
+ .row{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 10px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar);font-size:var(--text-sm);font-weight:var(--weight-medium);text-align:left;text-decoration:none;transition:background var(--ease),color var(--ease);}
+ .row:hover{background:var(--bg-sidebar-hover);color:var(--fg);}
+ .row.active{background:var(--bg-sidebar-active);color:var(--fg-sidebar-active);font-weight:var(--weight-bold);box-shadow:var(--shadow-seg);}
+ .ico{flex:none;display:grid;place-items:center;width:20px;height:20px;color:var(--fg-sidebar-muted);}
+ .row.active .ico{color:var(--accent);}
+ .label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .trail{flex:none;display:flex;align-items:center;justify-content:flex-end;min-width:24px;margin-left:auto;}
+
+ .group{display:flex;flex-direction:column;margin-bottom:2px;}
+ .group-head{padding-right:4px;}
+ .group-head .label{font-weight:var(--weight-bold);color:var(--fg);}
+ .chev{padding:0;border:0;border-radius:4px;background:transparent;}
+ .chev:hover{color:var(--fg);}
+ .group-link{align-self:stretch;display:flex;align-items:center;text-decoration:none;}
+ .fold{padding:0;border:0;background:transparent;text-align:left;align-self:stretch;}
+ .count{font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--fg-sidebar-muted);}
+ .more{display:none;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
+ .more:hover{background:var(--bg-sidebar-hover);color:var(--fg);}
+ /* The week count gives way to ⋯ on hover, keyboard focus, or while the menu is open. */
+ .group-head:hover .count,.group-head:focus-within .count{display:none;}
+ .group-head:hover .more,.group-head:focus-within .more,.more[aria-expanded="true"]{display:grid;}
+ /* Touch screens have no hover: ⋯ stays visible there. */
+ @media (hover:none){.group-head .more{display:grid;}.group-head .count{display:none;}}
+
+ .weeks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;}
+ .week{height:32px;}
+ .wk{display:inline-block;min-width:26px;font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-sidebar-muted);}
+ .sep{color:transparent;white-space:pre;}
+ .row.active .wk{color:var(--accent);}
+ .sub-action{color:var(--fg-sidebar-muted);font-size:var(--text-xs);}
+ .dot{display:block;width:7px;height:7px;border-radius:50%;}
  /* A week with nothing running or wrong shows no dot: the dot only speaks when there is news. */
  .dot.ready{background:transparent;}
- .dot.running{background:var(--status-running-fg);box-shadow:0 0 0 2px var(--status-running-bg);}
- .dot.attention{background:var(--status-stopped-bg);outline:2px solid var(--status-stopped-fg);outline-offset:-1px;}
- .mini a{justify-content:center;flex-direction:column;gap:2px;padding:var(--space-1);}
- .initial{font-size:var(--text-xs);}
- .add{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2);border-radius:var(--radius-sm);border:1px dashed var(--line-strong);background:transparent;color:var(--fg-sidebar);font-size:var(--text-sm);}
- .add:hover{background:var(--bg-sidebar-active);}
- .error{margin:0;font-size:var(--text-xs);color:var(--status-failed-fg);}
- .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-2);padding-top:var(--space-2);border-top:1px solid var(--line);}
- .collapsed .foot{justify-content:center;flex-direction:column;}
- .settings{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2);border-radius:var(--radius-sm);color:var(--fg-sidebar);text-decoration:none;font-size:var(--text-sm);}
- .settings:hover,.settings.active{background:var(--bg-sidebar-active);}
- .version{font-size:var(--text-xs);color:var(--fg-sidebar-muted);}
- .list{position:relative;overflow-y:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-2);}
- .list .courses{flex:none;overflow:visible;}
- .group{display:flex;flex-direction:column;gap:2px;}
- .group-head{position:relative;display:flex;align-items:center;gap:var(--space-1);}
- .fold{flex:1;min-width:0;display:flex;align-items:center;gap:var(--space-1);padding:6px var(--space-1);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar);font-size:var(--text-sm);font-weight:var(--weight-bold);text-align:left;}
- .fold:hover,.more:hover{background:var(--bg-sidebar-active);color:var(--fg-sidebar);}
- .group-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
- .count{margin-left:auto;font-weight:normal;}
- .chev{flex:none;display:grid;place-items:center;width:22px;height:26px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
- .chev:hover,.group-link:hover{background:var(--bg-sidebar-active);color:var(--fg-sidebar);}
- .group-link{flex:1;min-width:0;padding:5px var(--space-1);border-radius:var(--radius-sm);color:var(--fg-sidebar);font-size:var(--text-sm);font-weight:var(--weight-bold);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
- .group-link.active{background:var(--bg-sidebar-active);color:var(--fg-sidebar-active);}
- .group-head .count{flex:none;padding:0 var(--space-1);font-size:var(--text-xs);color:var(--fg-sidebar-muted);}
- .home-link{display:flex;align-items:center;gap:var(--space-2);margin-bottom:var(--space-2);padding:6px var(--space-2);border-radius:var(--radius-sm);color:var(--fg-sidebar);text-decoration:none;font-size:var(--text-sm);font-weight:var(--weight-medium);}
- .home-link:hover{background:var(--bg-sidebar-active);}
- .home-link.active{background:var(--bg-sidebar-active);color:var(--fg-sidebar-active);}
- .more{flex:none;display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
- .list .courses a{padding-left:var(--space-4);}
- /* "添加一周" under each course shows on hover or keyboard focus (it is also in ⋯ and the course page). */
- .group .add-week{opacity:0;transition:opacity var(--ease);}
- .group:hover .add-week,.group:focus-within .add-week,.add-week:focus-visible{opacity:1;}
- .add-week{display:flex;align-items:center;gap:var(--space-1);margin-left:var(--space-4);padding:var(--space-1) var(--space-2);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);font-size:var(--text-xs);text-align:left;}
- .add-week:hover{background:var(--bg-sidebar-active);color:var(--fg-sidebar);}
- .field{display:flex;flex-direction:column;gap:var(--space-1);}
- .field input{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);}
+ .dot.running{background:var(--status-running-fg);box-shadow:0 0 0 3px var(--status-running-bg);}
+ .dot.attention{background:var(--status-failed-fg);box-shadow:0 0 0 3px var(--status-failed-bg);}
+ .add{margin-top:var(--space-2);color:var(--fg-sidebar-muted);}
+ .add:hover .ico{color:var(--fg);}
+ .empty{margin:0;padding:var(--space-1) 10px var(--space-1) 40px;font-size:var(--text-xs);color:var(--fg-sidebar-muted);list-style:none;}
+ .error{margin:var(--space-1) 10px 0;font-size:var(--text-xs);color:var(--status-failed-fg);}
+
+ .foot{flex:none;padding:var(--space-2) var(--space-3) var(--space-3);border-top:1px solid var(--line);}
+ .version{font-size:var(--text-xs);font-weight:var(--weight-regular);color:var(--fg-sidebar-muted);}
+
+ /* Collapsed: a 64px rail of 40px tiles, all centred on one vertical line. */
+ .collapsed .head{flex-direction:column;justify-content:center;gap:var(--space-2);height:auto;padding:var(--space-3) 0 var(--space-2);}
+ .rail{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:var(--space-1);padding:var(--space-1) 0 var(--space-3);}
+ .tile{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-control);color:var(--fg-sidebar-muted);text-decoration:none;font-size:var(--text-sm);font-weight:var(--weight-bold);transition:background var(--ease),color var(--ease);}
+ .tile:hover{background:var(--bg-sidebar-hover);color:var(--fg);}
+ .tile.active{background:var(--bg-sidebar-active);color:var(--accent);box-shadow:var(--shadow-seg);}
+ .tile.course{width:32px;height:32px;margin:var(--space-1) 0;border-radius:var(--radius-sm);background:var(--paper-200);color:var(--fg);font-size:var(--text-sm);}
+ .tile.course.current{background:var(--accent-soft);color:var(--accent-strong);}
+ .tile.course.active{box-shadow:0 0 0 2px var(--accent);}
+ .tile.week{height:30px;font-size:var(--text-xs);}
+ .tile .dot{position:absolute;top:6px;right:6px;width:6px;height:6px;}
+ .tile.course .dot{top:-2px;right:-2px;}
+ .rail-sep{flex:none;width:24px;height:1px;margin:var(--space-2) 0;background:var(--line-strong);}
+ .rail-foot{display:flex;justify-content:center;padding:var(--space-2) 0 var(--space-3);}
+
+ .week-form{display:flex;flex-direction:column;gap:var(--space-3);}
+ .field{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);font-weight:var(--weight-bold);}
  .plan{margin:var(--space-2) 0;padding-left:var(--space-4);display:flex;flex-direction:column;gap:2px;}
  .dialog-error{color:var(--status-failed-fg);}
- .btn.danger{color:var(--status-failed-fg);border-color:var(--status-failed-fg);}
 </style>
 

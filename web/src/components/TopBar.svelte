@@ -53,7 +53,7 @@
   <nav class="seg tabs" aria-label="工作区">
    {#each workspaces as w (w.id)}
     {@const n=counts[w.id]}
-    <a href={router.placeHref(route.courseId,w.id)} class:empty={n===0} aria-current={route.workspace===w.id?'page':undefined}>{w.label}{#if n}<span class="n">{n}</span>{/if}</a>
+    <a href={router.placeHref(route.courseId,w.id)} class:empty={n===0} aria-current={route.workspace===w.id?'page':undefined}>{w.label}{#if n}<span class="n count-badge">{n}</span>{/if}</a>
    {/each}
   </nav>
   <select class="picker" aria-label="工作区" value={route.workspace} onchange={pick}>
@@ -63,7 +63,7 @@
 
  <div class="actions">
   <div class="tasks" bind:this={wrap}>
-   <button class="btn btn-pill" class:busy={running||queued} onclick={()=>tasksOpen=!tasksOpen} aria-expanded={tasksOpen} aria-haspopup="dialog" title="后台任务" aria-label={taskText?'后台任务，'+taskText:'后台任务'}>
+   <button class="btn btn-quiet tool" class:busy={running||queued} onclick={()=>tasksOpen=!tasksOpen} aria-expanded={tasksOpen} aria-haspopup="dialog" title="后台任务" aria-label={taskText?'后台任务，'+taskText:'后台任务'}>
     <Icon name="tasks" size={16}/>
     {#if taskText}<span class="long">{taskText}</span><span class="count" aria-hidden="true">{[running&&running+' 进行',queued&&queued+' 排队',paused&&paused+' 暂停'].filter(Boolean).join(' · ')}</span>
     {:else if attention}<span class="warn long">{attention} 个任务待处理</span><span class="warn count">{attention}</span>
@@ -73,25 +73,26 @@
   </div>
   {#if askAvailable}
    <!-- My notes and Ask share the side area: opening one closes the other. -->
-   <button class="btn btn-pill" class:on={notesOpen&&!askOpen} onclick={()=>{notesOpen=!(notesOpen&&!askOpen);if(notesOpen)askOpen=false;}} aria-pressed={notesOpen&&!askOpen} title="我的笔记"><Icon name="note" size={16}/><span class="ask-label">我的笔记</span></button>
-   <button class="btn btn-pill" class:on={askOpen} onclick={()=>{askOpen=!askOpen;if(askOpen)notesOpen=false;}} aria-pressed={askOpen} title="提问"><Icon name="ask" size={16}/><span class="ask-label">提问</span></button>
+   <button class="btn btn-quiet tool" class:on={notesOpen&&!askOpen} onclick={()=>{notesOpen=!(notesOpen&&!askOpen);if(notesOpen)askOpen=false;}} aria-pressed={notesOpen&&!askOpen} title="我的笔记"><Icon name="note" size={16}/><span class="ask-label">我的笔记</span></button>
+   <button class="btn btn-quiet tool" class:on={askOpen} onclick={()=>{askOpen=!askOpen;if(askOpen)notesOpen=false;}} aria-pressed={askOpen} title="提问"><Icon name="ask" size={16}/><span class="ask-label">提问</span></button>
   {/if}
  </div>
 </header>
 
 <style>
- .topbar{container:topbar/inline-size;display:flex;align-items:center;gap:var(--space-4);height:var(--topbar-height);padding:0 var(--space-4);background:var(--bg-surface);border-bottom:1px solid var(--line);}
- .crumbs{flex:0 1 auto;min-width:4em;display:flex;align-items:baseline;gap:var(--space-2);overflow:hidden;white-space:nowrap;}
- .crumbs .course{color:var(--fg-muted);font-size:var(--text-sm);overflow:hidden;text-overflow:ellipsis;max-width:16ch;text-decoration:none;}
- .crumbs a.course:hover{color:var(--accent-strong);}
- .sep{color:var(--fg-muted);}
- .title{flex:0 1 auto;min-width:4em;font-family:var(--font-display);font-size:var(--text-lg);font-weight:var(--weight-bold);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .topbar{container:topbar/inline-size;display:flex;align-items:center;gap:var(--space-4);height:var(--topbar-height);padding:0 var(--space-4) 0 var(--space-5);background:var(--bg-app);border-bottom:1px solid var(--line);}
+ .crumbs{flex:0 1 auto;min-width:4em;display:flex;align-items:center;gap:var(--space-2);overflow:hidden;white-space:nowrap;}
+ .crumbs .course{color:var(--fg-muted);font-size:var(--text-sm);font-weight:var(--weight-medium);overflow:hidden;text-overflow:ellipsis;max-width:16ch;text-decoration:none;}
+ .crumbs a.course:hover{color:var(--fg);}
+ .sep{color:var(--fg-subtle);font-weight:var(--weight-regular);}
+ .title{flex:0 1 auto;min-width:4em;font-size:var(--text-md);font-weight:var(--weight-heavy);color:var(--fg);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .tabs{flex:none;flex-wrap:nowrap;}
  .tabs a{text-decoration:none;white-space:nowrap;}
- .n{margin-left:6px;font-size:var(--text-xs);color:var(--fg-muted);font-variant-numeric:tabular-nums;}
- .tabs a[aria-current] .n{color:var(--accent-strong);}
+ .n{min-width:18px;height:18px;padding:0 5px;background:var(--paper-250);}
+ .tabs a[aria-current] .n{background:var(--accent-soft);color:var(--accent-strong);}
+ .tool{height:32px;padding:0 10px;font-weight:var(--weight-bold);}
  .picker{display:none;}
- .on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-strong);}
+ .tool.on,.tool.on:hover{background:var(--accent-soft);color:var(--accent-strong);}
  /* The top bar's own width decides what fits (a side panel narrows it as much as the window does). */
  .count{display:none;}
  @container topbar (max-width:1000px){.long{display:none;}.count{display:inline;}}
@@ -111,7 +112,7 @@
   .topbar{gap:var(--space-2);padding:0 var(--space-2);}
   .title,.crumbs{display:none;}
   .tabs{display:none;}
-  .picker{display:block;min-width:0;flex:0 1 auto;height:34px;padding:0 var(--space-2);border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--bg-surface);color:var(--fg);font:inherit;font-size:var(--text-sm);}
+  .picker{display:block;min-width:0;flex:0 1 auto;font-size:var(--text-sm);}
   .actions{gap:var(--space-1);}
   .actions .btn{padding:0 var(--space-2);}
  }

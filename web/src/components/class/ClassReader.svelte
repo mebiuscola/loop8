@@ -208,7 +208,7 @@
     <button class="btn btn-quiet" type="button" onclick={()=>nudge(-10)}>−10 秒</button>
     <button class="btn btn-quiet" type="button" onclick={()=>nudge(10)}>＋10 秒</button>
     <select bind:value={rate} aria-label="播放速度">{#each [0.75,1,1.25,1.5,2] as r (r)}<option value={r}>{r}×</option>{/each}</select>
-    <label class="follow"><input type="checkbox" bind:checked={follow}/>跟随讲稿</label>
+    <label class="follow"><input type="checkbox" role="switch" bind:checked={follow}/>跟随讲稿</label>
     <button class="btn btn-quiet" type="button" onclick={backToCurrent} disabled={active<0}>回到当前段</button>
     <button class="btn note-now" type="button" onclick={noteNow} title="在录音当前的时间点写一条我的笔记">此刻记一笔</button>
     <details class="calibrate" bind:open={calibrate}>
@@ -263,13 +263,13 @@
  .player{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-2) var(--space-4);border-top:1px solid var(--line);background:var(--bg-surface);font-size:var(--text-sm);}
  audio{height:36px;flex:1 1 320px;min-width:240px;}
  .tools{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);}
- .tools select{height:30px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
+ .tools select{height:var(--control-sm);}
  .follow{display:flex;align-items:center;gap:var(--space-1);}
  .calibrate{position:relative;}
  .calibrate summary{cursor:pointer;color:var(--fg-muted);}
  .pop{position:absolute;right:0;bottom:calc(100% + var(--space-2));width:300px;display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);z-index:5;}
  .pop .btn{align-self:flex-start;}
- .pop input{width:72px;height:28px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);}
+ .pop input{width:72px;height:var(--control-sm);}
  .pop small{color:var(--fg-muted);font-size:var(--text-xs);}
  .unbound{flex-basis:100%;display:flex;align-items:center;gap:var(--space-3);color:var(--status-stopped-fg);}
  .muted{color:var(--fg-muted);}

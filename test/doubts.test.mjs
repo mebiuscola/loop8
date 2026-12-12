@@ -78,8 +78,9 @@ test('existing results are recounted once at startup, without re-parsing; hints 
   ui=await launchRenderer(base,{});
   await openApp(ui,'/w/'+id+'/overview',{width:1400,height:900});
   await waitText(ui,'Slides.pdf','main');
-  await ui.evaluate("document.querySelector('main details.details')?.setAttribute('open','');true");
-  const details=await waitFor(ui,"document.querySelector('main details.details')?.innerText");
+  // The processing record lives behind ⋯ → 处理记录… (card 033), in a dialog.
+  await ui.evaluate(`document.querySelector('main button[aria-label^="更多 · "]').click();true`);await click(ui,'处理记录…');
+  const details=await waitFor(ui,"document.querySelector('dialog[open] .details')?.innerText");
   assert.match(details,/1 页未能识别/);assert.match(details,/3 页有解析提示/);assert.doesNotMatch(details,/本机缺少课件字体/,'a PDF is drawn exactly: no font note');
   assert.match(details,/整课检查已完成 · 2 条修改建议未通过核对，没有采用/);
   assert.doesNotMatch(details,/疑点|待处理/);

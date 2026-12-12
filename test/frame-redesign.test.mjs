@@ -47,8 +47,10 @@ test('frame: breadcrumb, workspace pills, dialogs closed by Escape, next week by
   await ui.evaluate(ESC(`document.querySelector('[role="menu"]')`));
   await waitFor(ui,`!document.querySelector('[role="menu"]')`,{label:'Escape closes the menu'});
 
-  // "添加一周" opens a dialog that defaults to the week after the last one (weeks 3 and 4 → 5).
-  await click(ui,'添加一周');
+  // "添加一周" (in the course's ⋯ menu; card 033 took the hover button out of the list) opens a
+  // dialog that defaults to the week after the last one (weeks 3 and 4 → 5).
+  await ui.evaluate(`document.querySelector('button[aria-label="课程「Debate」更多操作"]').click();true`);
+  await click(ui,'添加一周','[role=menuitem]');
   await waitFor(ui,`!!document.querySelector('dialog[open] select')`,{label:'add-week dialog'});
   assert.equal(await ui.evaluate(`document.querySelector('dialog[open] select').value`),'5');
   await ui.evaluate(ESC(`document.querySelector('dialog[open]')`));

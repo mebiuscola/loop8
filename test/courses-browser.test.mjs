@@ -52,7 +52,9 @@ test('course list: new course, add a week by number, group old weeks by name aft
   const weeks=await (await fetch(base+'/api/projects')).json();
   const added=weeks.find(w=>w.name==='Travel writing');assert.equal(added.week,7);
   // Week 4 is already in Debate: the week picker there marks it as taken.
-  await click(ui,'添加一周','nav section[aria-label="课程 Debate"] button');
+  // (In the course's ⋯ menu since card 033.)
+  await ui.evaluate(`document.querySelector('button[aria-label="课程「Debate」更多操作"]').click();true`);
+  await click(ui,'添加一周','[role=menuitem]');
   await waitFor(ui,`!!document.querySelector('dialog[open] select')`,{label:'Debate week dialog'});
   assert(await ui.evaluate(`[...document.querySelectorAll('dialog[open] option')].find(o=>o.value==='4').disabled`));
  }finally{await ui?.close?.();child.kill();await rm(dir,{recursive:true,force:true});}

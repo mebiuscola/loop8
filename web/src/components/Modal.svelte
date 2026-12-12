@@ -18,11 +18,11 @@
 </dialog>
 
 <style>
- dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 64px);padding:var(--space-5);border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--bg-raised);color:var(--fg);box-shadow:var(--shadow-panel);display:flex;flex-direction:column;gap:var(--space-3);}
+ dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 64px);padding:var(--space-5) var(--space-5) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--bg-raised);color:var(--fg);box-shadow:var(--shadow-panel);display:flex;flex-direction:column;gap:var(--space-3);}
  dialog:not([open]){display:none;}
  dialog.wide{width:min(820px,calc(100vw - 32px));}
  dialog::backdrop{background:var(--backdrop);}
- h2{font-size:var(--text-lg);margin:0;}
- .content{overflow:auto;min-height:0;font-size:var(--text-sm);}
- .actions{display:flex;justify-content:flex-end;gap:var(--space-2);}
+ h2{font-size:var(--text-lg);margin:0;font-weight:var(--weight-heavy);}
+ .content{overflow:auto;min-height:0;font-size:var(--text-sm);line-height:1.7;}
+ .actions{display:flex;justify-content:flex-end;gap:var(--space-2);margin:var(--space-2) calc(-1 * var(--space-5)) 0;padding:var(--space-4) var(--space-5) 0;border-top:1px solid var(--line);}
 </style>

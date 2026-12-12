@@ -89,7 +89,7 @@
  .name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  small{color:var(--fg-muted);font-size:var(--text-xs);}
  .pick{display:flex;align-items:center;gap:var(--space-2);white-space:nowrap;color:var(--fg-muted);}
- select{height:30px;max-width:240px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
+ select{height:var(--control-sm);max-width:240px;}
  .note{font-size:var(--text-xs);color:var(--fg-muted);}
  .error{color:var(--status-failed-fg);font-size:var(--text-xs);}
 </style>

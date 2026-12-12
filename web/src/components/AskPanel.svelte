@@ -113,7 +113,7 @@
     </select>
    </label>
   {/if}
-  <label class="notes-row" title="把这个范围里我的笔记一起交给 AI；回答引用时会标（我的笔记），不会当成课堂或文献的证据"><input type="checkbox" bind:checked={useNotes}/>带上我的笔记</label>
+  <label class="notes-row" title="把这个范围里我的笔记一起交给 AI；回答引用时会标（我的笔记），不会当成课堂或文献的证据"><input type="checkbox" role="switch" bind:checked={useNotes}/>带上我的笔记</label>
   <textarea bind:value={ask.question} onkeydown={keydown} rows="3" placeholder="输入问题（Ctrl+Enter 发送）" aria-label="问题" maxlength="10000"></textarea>
   {#if ask.error}<p class="error-line"><ErrorNote text={ask.error}/></p>{/if}
   <div class="send-row">
@@ -144,8 +144,8 @@
  .focus-chip-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .focus-chip-x{display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:inherit;}
  .focus-chip-x:hover{background:var(--white);}
- select{flex:1;height:28px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);}
- textarea{resize:vertical;min-height:64px;padding:var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
+ select{flex:1;height:var(--control-sm);font-size:var(--text-sm);}
+ textarea{resize:vertical;min-height:64px;}
  .error-line{margin:0;font-size:var(--text-xs);}
  .notes-row{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--fg-muted);}
  .send-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}
