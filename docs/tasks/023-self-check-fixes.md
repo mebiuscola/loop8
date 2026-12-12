@@ -1,6 +1,6 @@
 # 023 · 合并 PR 14–18 后自查发现的问题
 
-- 状态：审查中（待本机验证）
+- 状态：已并入 main（PR 19，2026-12-11）；待本机验证见下方
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-s4gh6b`
 - PR：https://github.com/mebiuscola/loop8/pull/19

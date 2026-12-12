@@ -1,6 +1,6 @@
 # 025 · Deep Dive 引文跳到双语阅读页
 
-- 状态：审查中（等用户本机检查后合并）
+- 状态：已并入 main（PR 22，2026-12-12）；真实课程资料和 Edge 里的小卡位置待本机验证
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：claude/project-thread-1fgdwi
 - PR：
