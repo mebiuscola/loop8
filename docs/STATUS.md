@@ -3,13 +3,13 @@
 > 规则见 `AGENTS.md`。每个助手开始时读这里，结束或换手前更新"当前状态"和"下一步"，与改动一起提交。
 > 只写事实和待办，写清日期；过时的条目删掉或移到"已完成"。
 
-最后更新：2026-12-12（Claude Code，云端会话；PR 23–28 全部并入 `main`，之后由用户用 Codex 在 `D:\classroom-codex` 继续开发）
+最后更新：2026-12-12（Claude Code，云端会话；PR 23–28 全部并入 `main`，之后改为云端开发 + `D:\classroom-test` 验收）
 
 ## 当前状态
 
 - **用户在用的版本：** 2.33.0 加之后的修复（未改版本号）。验收通过的任务并入 `main` 后由 Claude 推送到 GitHub（用户 2026-11-30 同意）；发版仍要先问用户。
 - **当前检出的分支：** `main`。用户双击 `Start.cmd` 运行的就是这个分支的代码。
-- **工作流（2026-12-12 起）：** 用户改为自己用 Codex 在 `D:\classroom-codex`（同一仓库的 worktree）继续开发：每个任务从最新 `main` 开 `fix/…` 或 `feature/…` 分支，规则见 `AGENTS.md`"开发路径"。Claude（本机或云端）仍可按路径 B 实现或审查。2026-12-06 至 12-12 期间默认由云端 Claude 实现，PR 1–28 都是这样来的。
+- **工作流（2026-12-12 起）：** 开发由云端做：ChatGPT 里的 Codex（连 GitHub 仓库）或云端 Claude 开分支、改代码、跑测试、开 PR，不碰用户电脑。用户电脑上的 `D:\classroom-codex` 改名为 `D:\classroom-test`（`D:\classroom-local` 的 worktree），专门用来验收 PR：拉 PR 分支、跑测试、用 `runtime\node.exe scripts/test-server.mjs --data D:\classroom-testdata` 开测试界面（端口 4318）；真实 PowerPoint、Edge、`Start.cmd` 只能在这里验。用户满意后合并进 `main`，合并后才把 `main` 拉到 `D:\classroom-local`（正式版，不在里面开发）。详见 `AGENTS.md`"开发路径"。
 - **全部测试：** 456 项：455 通过、1 项跳过（真实 PowerPoint 测试，需 `CLASSROOM_POWERPOINT=1`），约 100 秒（2026-12-12，云端，`main` 并入 PR 23–28 并重建前端之后；`web/` 的 `npm run check` 0 错误）。全部测试负载高时偶尔有一项不同的计时测试失败、单独跑通过（2026-12-02 至 12-03 记录过 `powerpoint-slides`、`events`、`material-delete`、`courseware-continue`，同时跑两套测试时见过"无法连接本机渲染浏览器"），原因未逐项查。
 
 ## 未合并的分支
