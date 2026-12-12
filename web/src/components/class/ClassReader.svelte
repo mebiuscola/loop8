@@ -42,7 +42,7 @@
  /** A note at the moment the recording is at now (subtitle time). */
  function noteNow(){if(!player)return;notes.request({anchor:anchor(Math.max(0,Math.round((player.currentTime-offset)*1000)))});}
 
- // References named or read aloud in this class (card 026), found by the server without a model.
+ // References named or read aloud in this class (card 031), found by the server without a model.
  // They come after the transcript; if they cannot be read the transcript simply has no links.
  let mentions=$state<ReadingMention[]>([]);
  const mentionKey=$derived(projectId+'|'+sessionId+'|'+data.srtId);

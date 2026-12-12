@@ -1,4 +1,4 @@
-// References named or read aloud in a class transcript (card 026): the links shown over the
+// References named or read aloud in a class transcript (card 031): the links shown over the
 // transcript's English, the switch that hides them, and what a click does (open the reading page at
 // the paragraph read aloud, with "← 回到 讲稿", as a Deep Dive citation does in card 025).
 import type {ReadingMention} from './api';

@@ -1,4 +1,4 @@
-// Card 026 review fixes: an author's name in the file name is not a title; boilerplate read aloud is not linked.
+// Card 031 review fixes: an author's name in the file name is not a title; boilerplate read aloud is not linked.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readingProfile,findMentions} from '../lib/reading-mentions.mjs';

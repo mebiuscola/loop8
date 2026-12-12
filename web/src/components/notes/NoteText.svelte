@@ -1,6 +1,6 @@
 <script lang="ts">
  // A paragraph's words with my highlights in them, references named in it linked (class transcripts,
- // card 026), and (originals only) the concept-index entries underlined. Only inline content: the
+ // card 031), and (originals only) the concept-index entries underlined. Only inline content: the
  // parent element keeps its own tag and offers the place for new notes (data-note-anchor).
  import {segments,type Placed} from '../../lib/notes';
  import {notes} from '../../lib/notes.svelte';

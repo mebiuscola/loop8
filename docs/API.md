@@ -128,7 +128,7 @@
 | GET/HEAD | `/api/projects/:id/audio?id=` | 录音流（支持 Range） |
 | POST | `/api/projects/:id/audio-binding` | 体：`{sessionId, offsetMs?…}`，录音与字幕对齐 |
 | GET | `/api/projects/:id/transcript?session=&version=` | 双语讲稿时间线 |
-| GET | `/api/projects/:id/reading-mentions?session=` | 讲稿里提到的参考文献（卡 026），本地匹配，不调用模型。`{mentions:[{paragraphId, start, end, kind, projectId, sourceId, source, pageIndex, key, excerpt}]}`。`kind`：`title`（文献标题）、`author`（作者）、`quote`（念出文献原文，连续 8 个词以上）。`start`/`end`：讲稿段落 `english` 里的字符位置。`projectId`：文献所在的周（同一门课的其他周也会匹配标题和作者）。`quote` 才有 `key`（与 `reference-reader` 段落的 `key` 相同）、`excerpt`（文献原文里对应的文字）和 `pageIndex`；其余为 null。拿不准的（太短或常见的标题、讲稿里也作普通词用的姓、同时对得上两份文献）不返回。课堂不存在时 `400` |
+| GET | `/api/projects/:id/reading-mentions?session=` | 讲稿里提到的参考文献（卡 031），本地匹配，不调用模型。`{mentions:[{paragraphId, start, end, kind, projectId, sourceId, source, pageIndex, key, excerpt}]}`。`kind`：`title`（文献标题）、`author`（作者）、`quote`（念出文献原文，连续 8 个词以上）。`start`/`end`：讲稿段落 `english` 里的字符位置。`projectId`：文献所在的周（同一门课的其他周也会匹配标题和作者）。`quote` 才有 `key`（与 `reference-reader` 段落的 `key` 相同）、`excerpt`（文献原文里对应的文字）和 `pageIndex`；其余为 null。拿不准的（太短或常见的标题、讲稿里也作普通词用的姓、同时对得上两份文献）不返回。课堂不存在时 `400` |
 
 SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 

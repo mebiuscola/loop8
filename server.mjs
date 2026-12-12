@@ -1371,7 +1371,7 @@ const server=http.createServer(async(req,res)=>{
     if(!generation||generation!==session.generation)throw Error('没有这个讲稿版本。');
     try{const timeline=await loadTranscript(dir,session,p.files,generation),file=p.files.find(f=>f.id===session.audio?.fileId&&f.sessionId===session.id&&f.role==='audio');return respond(res,200,{available:true,...timeline,audio:file?{...session.audio,name:file.name,url:`/api/projects/${encodeURIComponent(id)}/audio?id=${encodeURIComponent(file.id)}`,matched:session.audio.srtId===timeline.srtId&&session.audio.srtHash===timeline.srtHash}:null});}catch(e){return respond(res,200,{available:false,message:e.message});}
    }
-   // References named or read aloud in a class transcript (card 026): found locally, never by a model.
+   // References named or read aloud in a class transcript (card 031): found locally, never by a model.
    if(action==='reading-mentions'&&method==='GET'){
     const session=p.sessions.find(s=>s.id===url.searchParams.get('session'));if(!session)throw Error('课堂不存在。');
     const others=[];

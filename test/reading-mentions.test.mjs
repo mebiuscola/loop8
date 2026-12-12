@@ -1,4 +1,4 @@
-// Card 026 fixed acceptance test: when the class transcript names a reference of the week (its title
+// Card 031 fixed acceptance test: when the class transcript names a reference of the week (its title
 // or author) or reads its words aloud, those words link to the bilingual reading page, found locally
 // without any model; doubtful matches are left alone.
 import test from 'node:test';
