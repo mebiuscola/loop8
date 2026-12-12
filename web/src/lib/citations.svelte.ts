@@ -11,7 +11,8 @@ export function citationRef(href:string){return href.match(/[?&]ref=([A-Za-z0-9_
 /** The in-app address that resolves a citation in the reading page. */
 export const citationHref=(courseId:string,ref:string)=>courseHref(courseId,'read','cite/'+ref);
 
-export interface CitationFocus{ref:string;sourceId:string|null;key:string|null;excerpt:string|null;status:CitationLocation['status'];message:string;seq:number}
+/** side: which text of the paragraph holds `excerpt` (a search hit in the translation marks the Chinese; card 026). */
+export interface CitationFocus{ref:string;sourceId:string|null;key:string|null;excerpt:string|null;side?:'original'|'translation';status:CitationLocation['status'];message:string;seq:number}
 /** scroll: the Deep Dive document's position when the citation was clicked there, else -1. */
 export interface CitationReturn{hash:string;label:string;sourceId:string|null;scroll:number}
 
@@ -45,5 +46,10 @@ class Citations{
   this.focus={ref,sourceId:where.sourceId,key:where.paragraph?.key||null,excerpt:where.excerpt,status:where.status,message:where.message,seq:++this.seq};
  }
  remember(back:CitationReturn){this.back=back;}
+ /** Marks a paragraph found by the global search (card 026): the same scroll and highlight as a citation, without a note or a way back. */
+ showFound(sourceId:string,key:string,excerpt:string|null,side:'original'|'translation'){
+  this.back=null;
+  this.focus={ref:'search',sourceId,key,excerpt,side,status:'found',message:'',seq:++this.seq};
+ }
 }
 export const citations=new Citations();

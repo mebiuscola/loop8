@@ -124,7 +124,9 @@
  onDestroy(()=>{citations.focus=null;});
  // The citation's note and the highlight belong to the material it names; choosing another material ends them.
  const focusHere=$derived(!!focus&&!citeRef&&(!focus.sourceId||focus.sourceId===file?.id));
- const citeFocus=$derived(focusHere&&kind==='ref'&&focus?.key?{key:focus.key,excerpt:focus.excerpt,seq:focus.seq}:null);
+ const citeFocus=$derived(focusHere&&kind==='ref'&&focus?.key?{key:focus.key,excerpt:focus.excerpt,side:focus.side,seq:focus.seq}:null);
+ // The paragraph is in the text column: show it even if it was turned off (a search hit sets the focus directly).
+ $effect(()=>{if(citeFocus&&!untrack(()=>columns.ref.translation))columns.ref.translation=true;});
  const back=$derived(citations.back&&(!citations.back.sourceId||citations.back.sourceId===file?.id)?citations.back:null);
  $effect(()=>{
   const id=file?.id;
