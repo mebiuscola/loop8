@@ -82,6 +82,7 @@
  --radius-sm:6px;
  --radius-md:10px;
  --shadow-panel:0 8px 28px rgba(26,48,47,.16);
+ --backdrop:rgba(26,48,47,.32);   /* behind a modal dialog */
 
  /* Frame */
  --sidebar-width:248px;

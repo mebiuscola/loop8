@@ -30,6 +30,7 @@ import {legacyReading} from './lib/reader.mjs';
 import {receiveAudio,serveAudio,serveLocalFile,streamHash} from './lib/audio.mjs';
 import {resolveReadingReference} from './lib/reading-index.mjs';
 import {locateReadingReference} from './lib/reading-locate.mjs';
+import {searchAll} from './lib/search.mjs';
 import {migrateReadingCitations} from './lib/reading-references.mjs';
 import {loadTranscript,digest} from './lib/transcript.mjs';
 import {asrService} from './lib/asr/service.mjs';
@@ -1149,6 +1150,12 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/settings'){
    if(method==='GET'){const s=await config();return respond(res,200,{...s,modelProfiles:publicProfiles(s),apiKey:undefined,fallbackApiKey:undefined,hasFallbackApiKey:!!s.fallbackApiKey,parseApiKey:undefined,hasParseApiKey:!!s.parseApiKey,mineruKey:undefined,mineruToken:undefined,hasApiKey:!!s.apiKey,hasMineruKey:!!s.mineruKey,hasMineruToken:!!s.mineruToken});}
    if(method==='POST'){const input=await payload(req),s=mergeSettings(await config(),input);await saveSettings(s);return respond(res,200,{ok:true});}
+  }
+  // Global search across every week (card 026): local text only, no model calls, nothing written.
+  if(url.pathname==='/api/search'&&method==='GET'){
+   const limit=Number(url.searchParams.get('limit')||'');
+   try{return respond(res,200,await searchAll({weeks:await conceptWeeks(),courses:await listCourses(DATA),query:url.searchParams.get('q')??'',group:url.searchParams.get('group')||null,limit:Number.isInteger(limit)&&limit>0?limit:undefined}));}
+   catch(e){if(/搜索/.test(e.message))return respond(res,400,{error:e.message});throw e;}
   }
   if(url.pathname==='/api/courses'){
    if(method==='GET')return respond(res,200,{courses:await listCourses(DATA)});
