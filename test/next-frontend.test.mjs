@@ -52,7 +52,7 @@ test('new frontend is served at / with a strict CSP, old addresses redirect, old
   }
   for(const old of ['/app.js','/style.css','/settings.js','/reader.js','/workflow.js'])assert.equal((await get(old)).status,404,old);
   // Standalone pages the server still needs keep their files.
-  for(const kept of ['/reading-reference.js','/reading-reference.css','/pptx-frame.js','/parse-render.js'])assert.equal((await get(kept)).status,200,kept);
+  for(const kept of ['/pptx-frame.js','/parse-render.js'])assert.equal((await get(kept)).status,200,kept);
  }finally{
   child.kill();await pause(100);await rm(temp,{recursive:true,force:true});
  }

@@ -16,6 +16,8 @@
  import {scriptStale} from '../../lib/classroom';
  import {sessionAnalysis,sessionDiveStatus,weekDiveStatus,weeklyAnalysis,shortDate} from '../../lib/deepdive';
  import {isActive,taskStage,taskWord} from '../../lib/task-controls';
+ import {citations} from '../../lib/citations.svelte';
+ import {tick} from 'svelte';
 
  let {project,rest}:{project:Project;rest:string}=$props();
 
@@ -106,6 +108,13 @@
  // The list keeps names readable: a short word here, the full status as a tooltip and in the header.
  const short=(st:{kind:string;text:string},key:string)=>taskWord(project.tasks?.[key])||({done:'✓',stale:'待更新',stopped:'已停止',failed:'失败'} as Record<string,string>)[st.kind]||(st.text.startsWith('需要')?'无讲稿':st.text);
  const weekStatus=$derived(weekDiveStatus(project));
+ // Coming back from a citation (card 025): the document opens where it was left.
+ let body=$state<HTMLElement>();
+ $effect(()=>{
+  const back=citations.back;
+  if(!back||typeof doc!=='string'||!body||back.hash!==location.hash)return;
+  untrack(()=>{const to=back.scroll;citations.back=null;if(to>=0)tick().then(()=>{if(body)body.scrollTop=to;});});
+ });
  const citationIssues=$derived((session?session.analysis?.citationIssues:project.weekly?.analysis?.citationIssues)?.length||0);
 </script>
 
@@ -140,6 +149,7 @@
    </div>
    <div class="end">
     {#if !active&&canGenerate&&(action||result.available)}<label class="use-notes" title="把我的笔记作为单独的一栏交给 AI；用到时标（我的笔记），不当作课堂或文献证据"><input type="checkbox" bind:checked={useNotes}/>参考我的笔记{#if scopeNotes.length}（{scopeNotes.length} 条）{/if}</label>{/if}
+    {#if result.available}<label class="use-notes cite-preview" title="鼠标停在 Reading 引文上时，显示被引用的原文和所在段落的译文"><input type="checkbox" checked={citations.preview} onchange={e=>citations.setPreview((e.currentTarget as HTMLInputElement).checked)}/>引文预览</label>{/if}
     {#if task&&active}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
     {:else if action}<button class="btn btn-primary" onclick={generate} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
     <div class="menu" bind:this={menuWrap}>
@@ -182,7 +192,7 @@
    </div>
   {/if}
 
-  <div class="body">
+  <div class="body" bind:this={body} data-dive-body>
    {#if session&&!session.generation&&waitingForScript&&!active}
     <div class="empty">
      <h2>本节讲稿尚未生成</h2>
@@ -225,6 +235,7 @@
  .fit{height:100%;min-height:0;container-type:inline-size;}
  .use-notes{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--kind-mine);white-space:nowrap;}
  .note.mine{color:var(--kind-mine);}
+ .cite-preview{color:var(--fg-muted);}
  .dive{display:grid;grid-template-columns:240px minmax(0,1fr);height:100%;min-height:0;}
  .list{display:flex;flex-direction:column;gap:2px;padding:var(--space-3) var(--space-2);border-right:1px solid var(--line);background:var(--bg-surface);overflow:auto;}
  .list a{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);color:var(--fg-muted);text-decoration:none;font-size:var(--text-sm);}

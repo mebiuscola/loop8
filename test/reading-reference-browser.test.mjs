@@ -6,11 +6,11 @@ import {mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {browserExecutable,launchRenderer} from '../lib/browser-render.mjs';
-import {openApp,waitFor} from './helpers/app.mjs';
+import {openApp,waitFor,go,waitText} from './helpers/app.mjs';
 import {listenSafe} from '../lib/ports.mjs';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),quote='Distance is an analytical scale, not an excuse to ignore form.';
 function originalPdf(){const content='BT /F1 12 Tf 50 700 Td ('+quote+') Tj ET',objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',`<< /Length ${content.length} >>\nstream\n${content}\nendstream`];let text='%PDF-1.4\n',offsets=[0];for(const [i,obj] of objects.entries()){offsets.push(Buffer.byteLength(text));text+=(i+1)+' 0 obj\n'+obj+'\nendobj\n';}const xref=Buffer.byteLength(text);text+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';return Buffer.from(text);}
-test('weekly Deep Dive citations open original Reading text and PDF in the actual browser, support range requests and reject stale references',async t=>{
+test('weekly Deep Dive citations resolve to the original Reading text, open the reading page in the actual browser and reject stale references',async t=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'classroom-reading-ui-'));let calls=0;
  const mock=http.createServer(async(req,res)=>{let raw='';for await(const chunk of req)raw+=chunk;const b=JSON.parse(raw),system=b.messages[0].content,input=JSON.parse(b.messages[1].content);calls++;let output='Original course navigation notes';
   if(system.includes('Deep Dive issue plan'))output=JSON.stringify({centralQuestion:'Does scale replace form?',issues:[{question:'Does scale replace form?',searchQueries:['analytical scale form']}]});
@@ -26,12 +26,23 @@ test('weekly Deep Dive citations open original Reading text and PDF in the actua
   const importing=async text=>{const response=await fetch(base+route+'/parsed?source='+file.id,{method:'POST',headers:{'x-parse-format':'json'},body:JSON.stringify([{type:'text',page_idx:0,text},{type:'page_number',page_idx:0,text:'17'}])});assert.equal(response.status,200);};await importing(quote);
   await api(route+'/process',{mode:'week'});let state;for(let i=0;i<250;i++){state=await api(route);if(state.status!=='running')break;await sleep(20);}assert.equal(state.status,'done',state.error);assert.equal(state.weekly.analysis.schema,'classroom.deep-dive.v2');
   const markdown=await (await fetch(base+route+'/output?scope=week&name=Weekly_Deep_Dive.md')).text(),link=markdown.match(/\((\/api\/projects\/[^)]+\/reading-reference\?ref=[\w-]+)\)/)?.[1];assert(link,markdown);assert(!markdown.includes('eyJ2Ijox'));assert(link.length<150,'exported Markdown contains a short reference URL');const encoded=new URL(base+link).searchParams.get('ref'),reference=route+'/reading-reference-data?ref='+encoded,data=await api(reference);assert.equal(data.source,'Reading [source].pdf');assert.equal(data.excerpt,quote);assert.equal(data.pageIndex,0);assert.equal(data.printedPage,'17');assert.equal(data.file,undefined);
-  const pdf=route+'/reading-pdf?ref='+encoded,head=await fetch(base+pdf,{method:'HEAD'});assert.equal(head.headers.get('content-type'),'application/pdf');assert.match(head.headers.get('content-disposition'),/^inline/);const ranged=await fetch(base+pdf,{headers:{Range:'bytes=0-4'}});assert.equal(ranged.status,206);assert.equal(await ranged.text(),'%PDF-');assert.equal((await fetch(base+pdf,{headers:{Range:'bytes=999999-'}})).status,416);
+  // The separate citation page and its PDF address are gone (card 025): the old address opens the app's reading page.
+  const old=await fetch(base+link,{redirect:'manual'});assert.equal(old.status,302);assert.equal(old.headers.get('location'),'/#/w/'+encodeURIComponent(p.id)+'/read/cite/'+encoded);
+  assert.equal((await fetch(base+route+'/reading-pdf?ref='+encoded)).status,404);
   let browser=true;try{await browserExecutable();}catch{browser=false;t.diagnostic('Native browser unavailable; HTTP reference tests completed.');}
-  if(browser){ui=await launchRenderer(base,{});await openApp(ui,'/w/'+encodeURIComponent(p.id)+'/deepdive/week');const href=await waitFor(ui,"document.querySelector('main a[href*=reading-reference]')?.getAttribute('href')",{label:'citation link in the weekly Deep Dive'});assert.equal(href,link,'Markdown citation is a safe clickable link');const before=calls;
-   await ui.evaluate('setTimeout(()=>location.href='+JSON.stringify(link)+',0);true');let title='';for(let i=0;i<100;i++){try{title=await ui.evaluate("document.getElementById('reference-title')?.textContent");if(title==='Reading [source].pdf')break;}catch{}await sleep(40);}assert.equal(title,'Reading [source].pdf');assert.equal(await ui.evaluate("document.getElementById('reference-excerpt').textContent"),quote);assert.match(await ui.evaluate("document.getElementById('reference-meta').textContent"),/PDF 第 1 页.*17/);for(let i=0;i<120;i++){if(await ui.evaluate("document.getElementById('reference-pdf').dataset.rendered==='1'"))break;await sleep(40);}assert.equal(await ui.evaluate("document.getElementById('reference-pdf').dataset.rendered"),'1','the original PDF page must actually render');assert(await ui.evaluate("(()=>{const c=document.getElementById('reference-pdf'),pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]<100&&pixels[i+1]<100&&pixels[i+2]<100)n++;return n>100;})()"),'rendered PDF contains source text pixels');assert.equal(calls,before,'opening source references never calls AI');
+  if(browser){ui=await launchRenderer(base,{});await openApp(ui,'/w/'+encodeURIComponent(p.id)+'/deepdive/week');const href=await waitFor(ui,"document.querySelector('main a[href*=\"/read/cite/\"]')?.getAttribute('href')",{label:'citation link in the weekly Deep Dive'});assert.equal(href,'#/w/'+encodeURIComponent(p.id)+'/read/cite/'+encoded,'Markdown citation is a safe in-app link');const before=calls;
+   await ui.evaluate("document.querySelector('main a[href*=\"/read/cite/\"]').click();true");await waitFor(ui,"[...document.querySelectorAll('.para.cited')].some(e=>e.innerText.includes("+JSON.stringify(quote)+"))",{label:'cited paragraph in the reading page'});assert.equal(calls,before,'opening source references never calls AI');
    if(process.env.CLASSROOM_READING_EVIDENCE){await mkdir(process.env.CLASSROOM_READING_EVIDENCE,{recursive:true});await writeFile(path.join(process.env.CLASSROOM_READING_EVIDENCE,'Reading-original.png'),await ui.screenshot(1500,1000));}
   }
-  await importing(quote+' A restored qualification.');assert.equal((await fetch(base+reference)).status,400,'old quote cannot silently bind to a changed parse');assert.equal((await fetch(base+pdf)).status,400);
+  await importing(quote+' A restored qualification.');assert.equal((await fetch(base+reference)).status,400,'old quote cannot silently bind to a changed parse');
+  if(browser){
+   // The highlight is for that visit only: leaving and coming back keeps the reader's own place.
+   await go(ui,'#/w/'+encodeURIComponent(p.id)+'/overview');await waitFor(ui,"!location.hash.includes('/read/')");
+   await go(ui,'#/w/'+encodeURIComponent(p.id)+'/read/ref/'+encodeURIComponent(file.id)+'/p/1');await waitFor(ui,"!!document.querySelector('.para')",{label:'reading page again'});
+   assert(!(await ui.evaluate("!!document.querySelector('.para.cited')")),'an old citation is not highlighted again');
+   // Opening the citation again in the same session sees the new parse at once (no cached location).
+   await go(ui,'#/w/'+encodeURIComponent(p.id)+'/read/cite/'+encoded);await waitText(ui,'重新解析');
+   assert(!(await ui.evaluate("location.hash.includes('/cite/')")),'the citation address is replaced by the reading page');
+  }
  }finally{await ui?.close();child.kill();await new Promise(r=>child.once('exit',r));await new Promise(r=>mock.close(r));await rm(dir,{recursive:true,force:true});}
 });

@@ -51,7 +51,8 @@ class Router{
    const target=last||courseHref(route.courseId,'overview');
    history.replaceState(null,'',target);route=parse(target);
   }
-  if(route.page==='course'){
+  // A citation address (read/cite/<ref>) is replaced by the page it names at once; it is never a place to return to.
+  if(route.page==='course'&&!(route.workspace==='read'&&route.rest.startsWith('cite/'))){
    const all=storage<Record<string,string>>(LAST_KEY,{});all[route.courseId]=location.hash;store(LAST_KEY,all);store(COURSE_KEY,route.courseId);
    rememberPlace(route,location.hash);
   }
@@ -69,6 +70,8 @@ class Router{
  /** Course to show when the app opens with no hash. */
  lastCourse():string|null{return storage<string|null>(COURSE_KEY,null);}
  go(hash:string){if(location.hash!==hash)location.hash=hash;else this.sync();}
+ /** Go to another place in place of the current history entry (e.g. a citation address resolved to its page). */
+ replace(hash:string){history.replaceState(null,'',hash);this.sync();}
  /** Record a new position (e.g. the page scrolled to) without a history entry or a re-render. */
  remember(hash:string){
   if(location.hash===hash)return;

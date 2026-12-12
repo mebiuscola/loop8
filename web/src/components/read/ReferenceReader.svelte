@@ -1,5 +1,5 @@
 <script lang="ts">
- import {onMount} from 'svelte';
+ import {onMount,untrack} from 'svelte';
  import Modal from '../Modal.svelte';
  import {api,type ReferenceReader,type ReferenceParagraph} from '../../lib/api';
  import {openPdf,drawPage,type PdfDoc} from '../../lib/pdf';
@@ -11,7 +11,7 @@
  import {placeNotes,marksFor,type NoteAnchor,type NoteSide} from '../../lib/notes';
  import {notes} from '../../lib/notes.svelte';
 
- let {projectId,reader,columns,jump,onpage,onpages,canRepair,repairLocked,onrepair}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};onpage:(n:number)=>void;onpages:(n:number)=>void;canRepair:boolean;repairLocked:boolean;onrepair:(index:number,restore:boolean)=>void}=$props();
+ let {projectId,reader,columns,jump,cite=null,onpage,onpages,canRepair,repairLocked,onrepair}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};cite?:{key:string;excerpt:string|null;seq:number}|null;onpage:(n:number)=>void;onpages:(n:number)=>void;canRepair:boolean;repairLocked:boolean;onrepair:(index:number,restore:boolean)=>void}=$props();
  let confirmPage=$state<number|null>(null);
 
  // 我的笔记 on this reference, found again by their words in the current paragraphs.
@@ -94,6 +94,53 @@
   scroller.scrollTo({top:page===1?0:target.offsetTop-header});
   jumpTop=scroller.scrollTop;
  });
+
+ // ---- A Reading citation (card 025): bring its paragraph into view, flash it, mark the quoted words. ----
+ // The quoted words are marked with the browser's CSS highlight, so the text and my notes' marks
+ // are left as they are; where the words cannot be found again only the paragraph is marked.
+ let flashKey=$state(''),citeApplied=-1;
+ const paraEl=(key:string)=>scroller?.querySelector<HTMLElement>(`.para[data-key="${CSS.escape(key)}"]`)||null;
+ function align(el:HTMLElement){
+  const header=scroller.querySelector<HTMLElement>('.colhead')?.offsetHeight||0;
+  const top=el.getBoundingClientRect().top-scroller.getBoundingClientRect().top+scroller.scrollTop;
+  scroller.scrollTo({top:Math.max(0,top-header-Math.max(24,scroller.clientHeight/4))});
+  jumpTop=scroller.scrollTop;
+ }
+ function markExcerpt(el:HTMLElement,excerpt:string|null){
+  const registry=(globalThis as {CSS?:{highlights?:Map<string,unknown>}}).CSS?.highlights,H=(globalThis as {Highlight?:new(...r:Range[])=>unknown}).Highlight;
+  registry?.delete('cite-excerpt');
+  const en=el.querySelector('.en');if(!en||!excerpt||!registry||!H)return;
+  // Text nodes and their places in the paragraph's words, spaces folded the same way on both sides.
+  const nodes:{node:Text;from:number}[]=[];let flat='';const map:number[]=[];
+  const walker=document.createTreeWalker(en,NodeFilter.SHOW_TEXT);
+  for(let n=walker.nextNode() as Text|null;n;n=walker.nextNode() as Text|null){
+   nodes.push({node:n,from:map.length});
+   for(let i=0;i<n.data.length;i++){const c=/\s/.test(n.data[i])?' ':n.data[i];if(c===' '&&flat.endsWith(' '))continue;flat+=c;map.push(nodes.length-1,i);}
+  }
+  const want=excerpt.replace(/\s+/g,' ').trim();let at=flat.indexOf(want),len=want.length;
+  if(at<0){const head=want.slice(0,80);at=head.length>=20?flat.indexOf(head):-1;len=head.length;}
+  if(at<0)return;
+  const point=(k:number)=>({node:nodes[map[k*2]].node,offset:map[k*2+1]});
+  const a=point(at),z=point(at+len-1),range=document.createRange();
+  range.setStart(a.node,a.offset);range.setEnd(z.node,z.offset+1);
+  registry.set('cite-excerpt',new H(range));
+ }
+ $effect(()=>{
+  const c=cite;sectionCount;columns.translation;
+  if(!c){flashKey='';(globalThis as {CSS?:{highlights?:Map<string,unknown>}}).CSS?.highlights?.delete('cite-excerpt');return;}
+  if(c.seq===citeApplied||!scroller)return;
+  const el=paraEl(c.key);if(!el)return;
+  citeApplied=c.seq;
+  untrack(()=>{
+   align(el);markExcerpt(el,c.excerpt);
+   flashKey=c.key;setTimeout(()=>{if(flashKey===c.key)flashKey='';},2500);
+   // Pages above may still be drawing and push the paragraph down: keep it in place until the reader scrolls.
+   let moved=false;const stop=()=>moved=true;
+   for(const t of ['wheel','pointerdown','keydown','touchstart'])scroller.addEventListener(t,stop,{once:true,passive:true});
+   for(const ms of [250,800,1600])setTimeout(()=>{if(!moved&&cite?.seq===c.seq){const again=paraEl(c.key);if(again)align(again);}},ms);
+  });
+ });
+ onMount(()=>()=>{(globalThis as {CSS?:{highlights?:Map<string,unknown>}}).CSS?.highlights?.delete('cite-excerpt');});
 </script>
 
 <div class="scroller" bind:this={scroller}>
@@ -156,7 +203,7 @@
      <div class="col">
       {#if g.carriedFrom!==undefined}<p class="carry">本页开头的文字接在第 {g.carriedFrom+1} 页的段落里。</p>{/if}
       {#each g.paragraphs as para (para.key)}
-       <div class="para {para.kind}">
+       <div class="para {para.kind}" data-key={para.key} class:cited={cite?.key===para.key} class:flash={flashKey===para.key}>
         <p class="en" lang="en" data-note-anchor={anchorText(para,'original')}><NoteText text={para.english} marks={marksFor(mine.placed,para.key,'original')} terms={concepts.terms(para.english)}/></p>
         {#if para.chinese}<p class="zh" lang="zh-CN" data-note-anchor={anchorText(para,'translation')}><NoteText text={para.chinese} marks={marksFor(mine.placed,para.key,'translation')}/></p>
         {:else if para.status==='blocked'}<p class="blocked">模型过滤 · 待补译</p>
@@ -179,7 +226,7 @@
   <section>
    <header class="pagehead">页码未提供</header>
    {#each groups.loose as para (para.key)}
-    <div class="para"><p class="en" lang="en" data-note-anchor={anchorText(para,'original')}><NoteText text={para.english} marks={marksFor(mine.placed,para.key,'original')} terms={concepts.terms(para.english)}/></p>{#if para.chinese}<p class="zh" lang="zh-CN" data-note-anchor={anchorText(para,'translation')}><NoteText text={para.chinese} marks={marksFor(mine.placed,para.key,'translation')}/></p>{:else}<p class="missing">尚未翻译</p>{/if}<NoteCards items={mine.placed.filter(x=>x.para===para.key)}/><AddNote anchor={anchor(para)}/></div>
+    <div class="para" data-key={para.key} class:cited={cite?.key===para.key} class:flash={flashKey===para.key}><p class="en" lang="en" data-note-anchor={anchorText(para,'original')}><NoteText text={para.english} marks={marksFor(mine.placed,para.key,'original')} terms={concepts.terms(para.english)}/></p>{#if para.chinese}<p class="zh" lang="zh-CN" data-note-anchor={anchorText(para,'translation')}><NoteText text={para.chinese} marks={marksFor(mine.placed,para.key,'translation')}/></p>{:else}<p class="missing">尚未翻译</p>{/if}<NoteCards items={mine.placed.filter(x=>x.para===para.key)}/><AddNote anchor={anchor(para)}/></div>
    {/each}
   </section>
  {/if}
@@ -208,6 +255,9 @@
  .placeholder{position:absolute;font-size:var(--text-xs);color:var(--fg-muted);}
  .para{position:relative;padding:0 0 var(--space-3) var(--space-3);border-left:2px solid var(--kind-translation);margin-bottom:var(--space-3);}
  .para.title,.para.heading{font-weight:var(--weight-bold);}
+ /* The paragraph a Deep Dive citation points to: a stronger line that stays, and a short flash. */
+ .para.cited{border-left:3px solid var(--accent);}
+ .para.flash{background:var(--accent-soft);transition:background .6s;}
  .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-size:var(--text-md);color:var(--ink-700);}
  .zh{margin:0;font-size:var(--text-md);}
  .zh.earlier{color:var(--fg-muted);}

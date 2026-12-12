@@ -17,3 +17,6 @@ h1,h2,h3{margin:0;font-weight:var(--weight-bold);}
 .btn-primary:hover:not(:disabled){background:var(--accent-strong);border-color:var(--accent-strong);}
 .btn-quiet{border-color:transparent;background:transparent;}
 .btn-quiet:hover:not(:disabled){background:var(--sand-200);border-color:transparent;}
+
+/* The words a Deep Dive citation quotes, in the reading page (card 025; CSS Custom Highlight, the text is left as it is). */
+::highlight(cite-excerpt){background-color:var(--accent-soft);}
