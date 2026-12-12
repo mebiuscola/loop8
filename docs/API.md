@@ -279,6 +279,8 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 - 段落 `source`：`ai_generated` AI 生成、`ai_revised` AI 修改、`manual` 我改过。`chineseStale` 为真表示只改了英文、中文可能没跟上。
 - `suggestion`：AI 的修改建议 `{id, baseRev, at, mode, instruction, note, changes:[{id, kind:"replace"|"insert"|"delete", paragraphId?, after?, english?, chinese?, chineseOnly?, state:"open"|"accepted"|"edited"|"rejected"}]}`；没有时为 null，所有条目处理完后变回 null。
 - **AI 不覆盖答案：** 只有答案为空时，起草结果直接成为答案；其他情况都进 `suggestion`。
+- **题目清单由学生自己改（卡 026，2026-12-12）：** 题目多 `textEdited`（改过题目文字）、`originalText`（第一次改之前的原句，只有找到的题有）、`notesEdited`；题组多 `premiseEdited`、`originalPremise`、`notesEdited`。改过的前提仍是 `origin:"extracted"`（2026-12-12 以前改过的前提是 `manual`，照旧读取）。把文字改回原句就不算改过。重新找题时：改过的题目文字、题号、前提、说明不被覆盖；手动删除的题目或题组不再加回（`Prep/questions.json` 的 `dismissed` 记下原句）；排过顺序的清单不再按课程说明重排，新找到的题放在所在题组末尾，新的题组或单独的题放在课程说明里它前面那一项之后。
+- `GET /prep` 多 `order:[{groupId|null, questions:[id…]}]`（清单的显示顺序，界面照它显示）和 `manualOrder`（是否排过顺序；没排过时按课程说明的先后）。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -288,9 +290,10 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 | POST | `/api/projects/:id/prep-discuss` | 体：`{questionId, mode, message?}`。mode ∈ `revise`（按 message 修改，必填）、`concise` 更简洁、`chinese` 重写 `chineseStale` 段的中文、`on-topic` 检查是否切题（只回意见）、`hints` 只给提示（只回意见）。返回 `202 {id, transport}`。每道题同时只能有一个 AI 请求 |
 | POST | `/api/projects/:id/prep-change` | 体：`{questionId, changeId, action:"accept"|"reject"|"accept-edited", english?, chinese?}`。段落在建议之后被改过时 `accept` 返回 409，只能拒绝或 `accept-edited`（用给的文字，来源 `manual`） |
 | POST | `/api/projects/:id/prep-answer` | 体：`{questionId, rev, paragraphs:[{id?, english, chinese}]}`。整份保存，`rev` 不是最新返回 409。文字变了的段落来源变 `manual`，任何修改都取消定稿 |
-| POST | `/api/projects/:id/prep-question` | 体：`{action:"add", text, after?, groupId?, number?}` / `{action:"edit", questionId, text, number?}` / `{action:"group", questionId, groupId}`（移到别的题组，null 为"其他问题"）/ `{action:"split", questionId, parts:[…]}` / `{action:"merge", questionId, otherId, text?}` / `{action:"move", questionId, to}` |
+| POST | `/api/projects/:id/prep-question` | 体：`{action:"add", text, after?, groupId?, number?}` / `{action:"edit", questionId, text?, number?, notes?:[…]}`（至少给一项；`notes` 最多 6 条，给了就记为手改） / `{action:"group", questionId, groupId}`（移到别的题组，null 为"其他问题"）/ `{action:"split", questionId, parts:[…]}` / `{action:"merge", questionId, otherId, text?}` / `{action:"move", questionId, to}` |
 | GET | `/api/projects/:id/prep-group-delete-plan?group=` | 删除题组前的影响 `{groupId, premise, questions, answered}` |
-| POST | `/api/projects/:id/prep-group` | 体：`{action:"add", premise}` / `{action:"edit", groupId, premise}` / `{action:"readings", groupId, readings:[{text, sourceId}]}` / `{action:"move", groupId, to}` / `{action:"delete", groupId, confirm:true}`。删除题组不删题：题目移到"其他问题"，答案不动 |
+| POST | `/api/projects/:id/prep-order` | 体：`{sections:[{groupId|null, questions:[id…]}]}`，必须列出全部题目和题组各一次（缺了或重复返回 400）。按这个顺序保存，之后重新找题不再重排；题目换了题组同 `group` 动作。排过顺序后，题组的 `move` 和单独题目的 `move` 返回 400（改用本接口） |
+| POST | `/api/projects/:id/prep-group` | 体：`{action:"add", premise}` / `{action:"edit", groupId, premise?, notes?:[…]}` / `{action:"readings", groupId, readings:[{text, sourceId}]}` / `{action:"move", groupId, to}` / `{action:"delete", groupId, confirm:true}`。删除题组不删题：题目移到"其他问题"，答案不动 |
 | POST | `/api/projects/:id/prep-final` | 体：`{questionId, final}`。没有答案或有未处理的建议时不能定稿 |
 | POST | `/api/projects/:id/prep-restore` | 体：`{questionId, rev}`。退回某个版本，本身记一个新版本 |
 | GET | `/api/projects/:id/prep-delete-plan?question=` | 删除一道题前的影响 `{questionId, text, status, paragraphs, versions, chat}` |
