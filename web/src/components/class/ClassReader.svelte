@@ -11,6 +11,7 @@
  import {placeNotes,marksFor,paragraphAt,type NoteAnchor,type NoteSide} from '../../lib/notes';
  import {notes} from '../../lib/notes.svelte';
  import {readingLinks,mentionLinks} from '../../lib/mentions.svelte';
+ import {citations} from '../../lib/citations.svelte';
 
  type Ready=Extract<Transcript,{available:true}>;
  let {projectId,sessionId,data,jump,onparagraph,onproject,onupload}:{
@@ -50,6 +51,8 @@
   untrack(()=>{mentions=[];api.readingMentions(projectId,sessionId).then(r=>{if(key===mentionKey)mentions=r.mentions;},()=>{});});
  });
  const links=$derived(readingLinks.on?mentionLinks(mentions,projectId):new Map());
+ // Back in the transcript: the reading's "← 回到 讲稿" has done its job (else it would linger on that reading).
+ onMount(()=>{if(citations.back?.label==='讲稿')citations.back=null;});
 
  let scroller:HTMLElement;
  let player=$state<HTMLAudioElement>();

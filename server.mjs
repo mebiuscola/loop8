@@ -1177,7 +1177,7 @@ const server=http.createServer(async(req,res)=>{
    if(pendingMaterial&&!action&&method==='GET')return respond(res,200,{...p,materialDeletionPending:{sourceId:pendingMaterial.sourceId,...pendingMaterial.summary}});
    if(pendingMaterial&&action&&!['material-delete','material-delete-plan','task-cancel','queue-cancel'].includes(action))throw Error('请先完成待清理的材料删除。');
    if(['reader','analysis','ask','output','transcript','reading-mentions','reading-reference-data','reading-reference-locate','reference-reader','reference-file'].includes(action)&&await materialCommitPending(dir))return respond(res,409,{error:'材料结果正在提交；若持续出现，请重启以恢复完整提交。'});
-   if(['output','transcript','reader'].includes(action)&&await json(path.join(dir,'.output-transaction.json'),null))return respond(res,409,{error:'结果正在提交；如果此提示持续出现，请重启软件完成恢复。'});
+   if(['output','transcript','reader','reading-mentions'].includes(action)&&await json(path.join(dir,'.output-transaction.json'),null))return respond(res,409,{error:'结果正在提交；如果此提示持续出现，请重启软件完成恢复。'});
    if(!action&&method==='GET'){
     for(const job of readingJobs(id)){
      const file=p.files.find(file=>file.id===job.sourceId);
@@ -1377,7 +1377,7 @@ const server=http.createServer(async(req,res)=>{
     const others=[];
     if(p.courseId)for(const o of await classes()){
      if(o.id===p.id||o.courseId!==p.courseId||o.deletionPending||o.weekDeletionPending)continue;
-     const d=classDir(o.id);if(await materialCommitPending(d))continue;others.push({project:o,dir:d});
+     const d=classDir(o.id);if(await materialCommitPending(d)||await materialDeleteJournal(d))continue;others.push({project:o,dir:d});
     }
     return respond(res,200,{mentions:await transcriptMentions({project:p,dir,session,others})});
    }
