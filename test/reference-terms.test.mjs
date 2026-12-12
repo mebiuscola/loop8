@@ -31,7 +31,7 @@ test('glossary terms must be written in the text; pages come from the text, not 
 test('merging keeps the first rendering and lists the others; only terms in a passage are sent',()=>{
  const units=[{text:'Mimesis and world literature.',pageIndex:0},{text:'Mimesis again.',pageIndex:2}];
  const terms=mergeReferenceTerms([[{english:'mimesis',chinese:'摹仿',scope:'representation',pages:[1]}],[{english:'Mimesis',chinese:'模仿',scope:'Representation',pages:[3]},{english:'world literature',chinese:'世界文学',scope:'',pages:[1]}]],units);
- assert.deepEqual(terms[0],{english:'mimesis',chinese:'摹仿',scope:'representation',pages:[1,3],alternatives:['模仿']});
+ assert.deepEqual(terms[0],{english:'mimesis',chinese:'摹仿',scope:'representation',pages:[1,3],alternatives:['模仿'],alternativeSenses:[{chinese:'模仿',scope:'Representation'}]});
  assert.deepEqual(relevantReferenceTerms(terms,'A note on world literature.'),[{english:'world literature',chinese:'世界文学'}]);
  assert.deepEqual(relevantReferenceTerms(terms,'mimesisless'),[],'whole words only');
 });
