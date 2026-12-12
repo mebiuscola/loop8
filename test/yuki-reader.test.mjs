@@ -1,0 +1,70 @@
+// Exercise Yuki against an isolated local week. No generation, credentials or network providers.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
+import pdfLib from '../vendor/pdf-lib.cjs';
+import {browserExecutable,launchRenderer} from '../lib/browser-render.mjs';
+import {waitFor,waitText,click,reload} from './helpers/app.mjs';
+
+test('Yuki reading room keeps page, notes and type size while switching views',async t=>{
+ try{await browserExecutable();}catch{return t.skip('Requires Edge / Chrome');}
+ const dir=await mkdtemp(join(tmpdir(),'yuki-reader-'));
+ const child=spawn(process.execPath,['server.mjs'],{
+  cwd:new URL('..',import.meta.url),windowsHide:true,stdio:['ignore','pipe','ignore'],
+  env:{...process.env,CLASSROOM_DATA:dir,CLASSROOM_TEST_COPY:'1',PORT:'0'}
+ });
+ let ui,base;
+ child.stdout.on('data',chunk=>{base??=chunk.toString().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];});
+ try{
+  for(let i=0;i<200&&!base;i++)await sleep(30);
+  assert.ok(base);
+  async function post(url,value,headers={'content-type':'application/json'}){
+   const res=await fetch(base+url,{method:'POST',headers,body:Buffer.isBuffer(value)?value:JSON.stringify(value)});
+   assert.ok(res.ok,url+' '+res.status);
+   return res.json();
+  }
+  const {id}=await post('/api/projects',{name:'Practice week'});
+  const route='/api/projects/'+id;
+  const pdf=await pdfLib.PDFDocument.create();
+  const lines=['The library opens at sunrise.','The river runs behind the library.'];
+  for(const line of lines)pdf.addPage([450,580]).drawText(line,{x:32,y:510,size:15});
+  const {files:[file]}=await post(route+'/upload',Buffer.from(await pdf.save()),{'x-file-role':'reading','x-file-name':'Library.pdf'});
+  await post(route+'/parsed?source='+file.id,lines.map((text,page_idx)=>({type:'text',page_idx,text})),{'x-parse-format':'json'});
+  const {paragraphs}=await (await fetch(base+route+'/reference-reader?source='+file.id)).json();
+  await post(route+'/notes',{anchor:{type:'reading',sourceId:file.id,key:paragraphs[1].key,pageIndex:1,side:'original'},text:'对照第一页。'});
+  ui=await launchRenderer(base,{});
+  await ui.screenshot(1290,760);
+  await ui.evaluate(`setTimeout(()=>location.href='/yuki/#/w/${id}/read/ref/${file.id}/p/2',0);true`);
+  await waitFor(ui,"document.querySelector('.frame [aria-label=阅读室]')!==null",{label:'Yuki reader'});
+  await waitText(ui,lines[1],'main');
+  await waitText(ui,'对照第一页。','main');
+  const size="parseFloat(getComputedStyle(document.querySelector('main [lang=en][data-note-anchor]')).fontSize)";
+  const start=await ui.evaluate(size);
+  await ui.evaluate("document.querySelector('main [aria-label=增大字号]').click();true");
+  await waitFor(ui,size+'>'+start);
+  await click(ui,'原页');
+  await waitFor(ui,"!!document.querySelector('main canvas[aria-label]')");
+  await click(ui,'译文');
+  await waitFor(ui,"!document.querySelector('main [data-note-anchor]')");
+  await click(ui,'专注阅读');
+  await waitFor(ui,"!!document.querySelector('main [data-note-anchor]')&&!document.querySelector('main canvas')");
+  await waitText(ui,'对照第一页。','main');
+  await click(ui,'退出专注');
+  await waitFor(ui,"!!document.querySelector('main canvas[aria-label]')");
+  await click(ui,'译文');
+  await reload(ui);
+  await waitFor(ui,size+'>'+start);
+  await waitFor(ui,"document.querySelector('main [aria-label=页码]').value==='2'");
+  await ui.screenshot(390,790);
+  await waitFor(ui,"[...document.querySelectorAll('main [aria-label=阅读室],main .scroller')].every(e=>e.scrollWidth<=e.clientWidth+1)");
+ }finally{
+  await ui?.close();
+  if(child.exitCode===null){const stopped=once(child,'exit');child.kill();await stopped;}
+  await rm(dir,{recursive:true,force:true});
+ }
+});

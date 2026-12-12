@@ -1548,8 +1548,12 @@ const server=http.createServer(async(req,res)=>{
   // The new frontend: its page at /, its built files under /next/. /next and /next/ (the
   // address used during the redesign) lead to /.
   if(method==='GET'&&(url.pathname==='/next'||url.pathname==='/next/'||url.pathname==='/next/index.html')){res.writeHead(302,{Location:'/'});return res.end();}
-  if(method==='GET'&&(url.pathname==='/'||url.pathname.startsWith('/next/'))){
-   const root=path.join(ROOT,'public','next'),relative=url.pathname==='/'?'index.html':decodeURIComponent(url.pathname.slice('/next/'.length)),target=path.resolve(root,relative),checked=path.relative(root,target);if(!checked||checked.startsWith('..')||path.isAbsolute(checked))return respond(res,400,{error:'无效资源路径。'});
+  if(method==='GET'&&url.pathname==='/yuki'){res.writeHead(302,{Location:'/yuki/'});return res.end();}
+  const yuki=url.pathname.startsWith('/yuki/');
+  if(method==='GET'&&(url.pathname==='/'||url.pathname.startsWith('/next/')||yuki)){
+   const frontend=yuki?'yuki':'next';
+   const relative=url.pathname==='/'||url.pathname==='/yuki/'?'index.html':decodeURIComponent(url.pathname.slice(frontend.length+2));
+   const root=path.join(ROOT,'public',frontend),target=path.resolve(root,relative),checked=path.relative(root,target);if(!checked||checked.startsWith('..')||path.isAbsolute(checked))return respond(res,400,{error:'无效资源路径。'});
    const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json'},type=types[path.extname(target)];
    let bytes;try{bytes=await readFile(target);}catch{return respond(res,404,{error:relative==='index.html'?'新界面尚未构建。':'未找到资源。'});}
    res.writeHead(200,{'Content-Type':type||'application/octet-stream','Cache-Control':relative==='index.html'?'no-cache':'max-age=31536000, immutable','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'",'X-Content-Type-Options':'nosniff'});return res.end(bytes);

@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:yuki": "vite build --config yuki/vite.config.mjs",
+    "check:yuki": "svelte-check --tsconfig ./yuki/tsconfig.json",
     "check": "svelte-check --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
