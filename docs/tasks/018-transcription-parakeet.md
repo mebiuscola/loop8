@@ -1,6 +1,6 @@
 # 018 · 录音转字幕（一）：Parakeet v3 本地识别
 
-- 状态：审查中（待本机验证）
+- 状态：已并入 main（PR 12，2026-12-10）；Windows 上的组件和真实录音待本机验证
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-vy4via`
 - PR：https://github.com/mebiuscola/loop8/pull/12
