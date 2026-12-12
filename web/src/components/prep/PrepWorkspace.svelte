@@ -2,13 +2,15 @@
  // 课前问题: the questions in this week's course description and the student's answers
  // (docs/tasks/009-prep-questions-ui.md), grouped under their premise with the readings it names
  // (docs/tasks/010-prep-groups.md). The model only ever suggests changes to an answer;
- // the student accepts them one by one or edits the answer directly.
+ // the student accepts them one by one or edits the answer directly. The list itself is the
+ // student's to edit (docs/tasks/026-prep-edit.md): 编辑 turns it into boxes and move buttons.
  import {onDestroy} from 'svelte';
+ import PrepListEditor from './PrepListEditor.svelte';
  import Modal from '../Modal.svelte';
  import ErrorNote from '../ErrorNote.svelte';
  import {api,ApiError,type Project,type PrepView,type PrepQuestion,type PrepChange,type PrepDiscussMode,type PrepJobStart,type JobKind,type PrepSource,type PrepParagraph,type PrepGroup,type PrepReading} from '../../lib/api';
  import {router,courseHref} from '../../lib/router.svelte';
- import {type AnswerRow,statusLabel,sourceLabel,versionLabel,changeLabel,questionFlags,wordCount,wordDiff,answerRows,changeOutdated,quoteParts,jobKind,formatTime} from '../../lib/prep';
+ import {type AnswerRow,moveQuestionInOrder,statusLabel,sourceLabel,versionLabel,changeLabel,questionFlags,wordCount,wordDiff,answerRows,changeOutdated,quoteParts,jobKind,formatTime} from '../../lib/prep';
 
  let {project,rest=''}:{project:Project;rest?:string}=$props();
  const fail=(e:unknown)=>e instanceof ApiError?e.message:String(e);
@@ -26,23 +28,22 @@
 
  const questions=$derived(view?.questions??[]);
  const groups=$derived(view?.groups??[]);
- // The list follows the course description: each premise with its questions and the questions
- // without one, in the order they appear there (same rule as prepSections in lib/prep-questions.mjs).
+ // The list order comes from the server (prepSections in lib/prep-questions.mjs): the course
+ // description's order, or the student's own once they moved something.
  type Section={key:string;group:PrepGroup|null;questions:PrepQuestion[]};
+ const order=$derived(view?.order??[]);
  const sections=$derived.by(()=>{
-  const ids=new Set(groups.map(g=>g.id));
-  const items=[...groups.map((g,i)=>({group:g as PrepGroup|null,qs:questions.filter(q=>q.groupId===g.id),at:g.position,i})),
-   ...questions.filter(q=>!q.groupId||!ids.has(q.groupId)).map(q=>({group:null as PrepGroup|null,qs:[q],at:q.position,i:questions.indexOf(q)}))];
-  for(const it of items)if(it.group)it.i=it.qs.length?questions.indexOf(it.qs[0])-0.5:questions.length+groups.indexOf(it.group);
-  let last=-1;const at=new Map<object,number>();
-  for(const it of [...items].sort((a,b)=>a.i-b.i)){if(it.at===null)at.set(it,last+0.5);else{at.set(it,it.at);last=it.at;}}
-  items.sort((a,b)=>at.get(a)!-at.get(b)!||a.i-b.i);
   const out:Section[]=[];
-  for(const it of items){const prev=out.at(-1);if(!it.group&&prev&&!prev.group)prev.questions.push(...it.qs);else out.push({key:it.group?.id??'loose-'+it.qs[0].id,group:it.group,questions:[...it.qs]});}
+  for(const s of order){
+   const group=s.groupId?groups.find(g=>g.id===s.groupId)??null:null;
+   const qs=s.questions.map(id=>questions.find(q=>q.id===id)).filter((q):q is PrepQuestion=>!!q);
+   if(!group&&!qs.length)continue;
+   out.push({key:group?.id??'loose-'+qs[0].id,group,questions:qs});
+  }
   return out;
  });
+ let editing=$state(false);
  const groupOf=(q:PrepQuestion)=>q.groupId?groups.find(g=>g.id===q.groupId)??null:null;
- const sectionOf=(q:PrepQuestion)=>sections.find(s=>s.questions.includes(q))??null;
  const readingName=(r:PrepReading)=>r.sourceId?view?.readings.find(x=>x.sourceId===r.sourceId)?.name??null:null;
  const readHref=(sourceId:string)=>courseHref(project.id,'read','ref/'+encodeURIComponent(sourceId)+'/p/1');
  const premiseShort=(g:PrepGroup)=>g.premise.length>60?g.premise.slice(0,58)+'…':g.premise;
@@ -139,17 +140,17 @@
   e.preventDefault();if(!selected)return;actionError='';
   try{await api.prepQuestion(project.id,{action:'edit',questionId:selected.id,text:renameText});renaming=false;await load();}catch(err){actionError=fail(err);}
  }
- /** Up or down within its own group. */
- const neighbour=(q:PrepQuestion,by:number)=>{const list=sectionOf(q)?.questions??[];return list[list.indexOf(q)+by]??null;};
- async function move(q:PrepQuestion,by:number){
-  const other=neighbour(q,by);if(!other)return;const to=questions.indexOf(other);
-  try{await api.prepQuestion(project.id,{action:'move',questionId:q.id,to});await load();}catch(e){actionError=fail(e);}
+ /** Up or down: within its group, or past a neighbouring group for a question without one. */
+ const neighbour=(q:PrepQuestion,by:-1|1)=>moveQuestionInOrder(order,q.id,by);
+ async function move(q:PrepQuestion,by:-1|1){
+  const next=neighbour(q,by);if(!next)return;
+  try{await api.prepOrder(project.id,next);await load();}catch(e){actionError=fail(e);}
  }
  let deleting=$state<{questionId:string;text:string;paragraphs:number;versions:number;chat:number}|null>(null),deleteBusy=$state(false);
- async function planDelete(){if(!selected)return;try{deleting=await api.prepDeletePlan(project.id,selected.id);}catch(e){actionError=fail(e);}}
+ async function planDelete(q=selected){if(!q)return;try{deleting=await api.prepDeletePlan(project.id,q.id);}catch(e){actionError=fail(e);}}
  async function confirmDelete(){
   if(!deleting)return;deleteBusy=true;
-  try{await api.prepDelete(project.id,deleting.questionId);deleting=null;await load();router.go(courseHref(project.id,'prep'));}
+  try{const gone=deleting.questionId;await api.prepDelete(project.id,gone);deleting=null;await load();if(selected?.id===gone||rest===gone)router.go(courseHref(project.id,'prep'));}
   catch(e){actionError=fail(e);}finally{deleteBusy=false;}
  }
  let showQuote=$state(false);
@@ -304,6 +305,7 @@
  <aside class="list" aria-label="题目清单">
   <div class="list-head">
    <h1>课前问题</h1>
+   {#if view&&(questions.length||groups.length)}<button class="btn btn-quiet" class:on={editing} onclick={()=>editing=!editing} aria-pressed={editing}>{editing?'完成':'编辑'}</button>{/if}
    {#if view?.finding}
     <span class="running" role="status">正在找题…</span><button class="btn btn-quiet" onclick={()=>stop(null)} disabled={!view.finding.jobId}>停止</button>
    {:else}
@@ -317,6 +319,10 @@
    <p class="note warn" role="status">课程说明已变化 · 可重新找题（已有的答案会保留）</p>
   {/if}
   {#if loadError}<p class="note"><ErrorNote text={loadError}/></p>{/if}
+  {#if editing}
+   {#if actionError}<p class="note"><ErrorNote text={actionError}/></p>{/if}
+   <PrepListEditor projectId={project.id} {sections} {order} onsaved={load} onerror={m=>actionError=m} ondeletequestion={q=>planDelete(q)} ondeletegroup={g=>planGroupDelete(g)}/>
+  {:else}
   {#each sections as section (section.key)}
    {@const g=section.group}
    <section class="group" aria-label={g?'题组':'其他问题'}>
@@ -346,6 +352,7 @@
         {/each}
        </ul>
       {/if}
+      {#if g.premiseEdited}<span class="flag edited">已改</span>{/if}
       {#if g.origin==='extracted'&&!g.found}<span class="flag">原文中找不到</span>{:else if g.origin==='extracted'&&!g.inBb}<span class="flag">介绍里已没有</span>{/if}
      </div>
     {:else if groups.length}
@@ -372,6 +379,7 @@
     {/if}
    </section>
   {/each}
+  {/if}
   {#if view&&view.found&&!questions.length&&!groups.length}<p class="note">课程说明里没有找到需要回答的题目。可以手动添加。</p>{/if}
   {#if premiseEdit&&!premiseEdit.groupId}
    <form class="add" onsubmit={savePremise}>
@@ -427,6 +435,7 @@
      <div class="qmeta">
       <span class="state {q.status}">{statusLabel[q.status]}</span>
       {#each questionFlags(q) as flag (flag)}<span class="flag">{flag}</span>{/each}
+      {#if q.textEdited}<span class="flag edited" title={q.originalText?'原句：'+q.originalText:''}>已改</span>{/if}
       {#if q.origin==='extracted'}<button class="link" onclick={()=>showQuote=!showQuote} aria-expanded={showQuote}>原文</button>{/if}
      </div>
     </div>
@@ -668,6 +677,8 @@
  .state.discussing{color:var(--kind-analysis);background:var(--status-stale-bg);}
  .state.final{color:var(--status-done-fg);background:var(--status-done-bg);}
  .flag{color:var(--status-stopped-fg);}
+ .flag.edited{color:var(--status-running-fg);}
+ .list-head .btn.on{background:var(--sand-200);}
  .running{color:var(--status-running-fg);font-size:var(--text-sm);}
  .note{margin:var(--space-2) var(--space-3);font-size:var(--text-sm);color:var(--fg-muted);}
  .answer .note{margin:var(--space-2) 0;}
