@@ -3,7 +3,7 @@
 - 状态：待合并（云端验收通过，待本机验证）
 - 实现路径：B（Claude 直接实现，云端）
 - 分支：`claude/project-thread-dp262o`
-- PR：（开 PR 后填写）
+- PR：https://github.com/mebiuscola/loop8/pull/27
 - 用户批准：2026-12-12（用户在项目对话里选了"检查并改进生成提示词质量"，同意修改 `skills/`；没有调用真实模型）
 
 ## 目标（用户能感到的变化）
