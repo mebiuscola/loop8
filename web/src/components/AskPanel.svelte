@@ -10,7 +10,7 @@
 
  // Scope list follows the backend's ask scopes: week, preparation, or one session.
  const scopes=$derived([
-  {id:'week',label:'本周课'},
+  {id:'week',label:'本周'},
   {id:'preparation',label:'本周教学材料'},
   ...project.sessions.map(s=>({id:s.id,label:s.type+' · '+s.title})),
  ]);
@@ -102,8 +102,8 @@
  <form onsubmit={send}>
   {#if focus}
    <div class="scope-row">范围
-    <span class="chip" title={focus.label}><span class="chip-text">{focus.label}</span>
-     <button type="button" class="chip-x" onclick={()=>useFocus=false} title="改为按整体范围提问" aria-label="去掉当前位置"><Icon name="close" size={12}/></button>
+    <span class="focus-chip" title={focus.label}><span class="focus-chip-text">{focus.label}</span>
+     <button type="button" class="focus-chip-x" onclick={()=>useFocus=false} title="改为按整体范围提问" aria-label="去掉当前位置"><Icon name="close" size={12}/></button>
     </span>
    </div>
   {:else}
@@ -140,14 +140,14 @@
  .empty{color:var(--fg-muted);font-size:var(--text-sm);}
  form{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3) var(--space-4);border-top:1px solid var(--line);}
  .scope-row{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-xs);color:var(--fg-muted);}
- .chip{display:inline-flex;align-items:center;gap:var(--space-1);min-width:0;max-width:100%;height:26px;padding:0 var(--space-1) 0 var(--space-2);border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);font-size:var(--text-xs);}
- .chip-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
- .chip-x{display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:inherit;}
- .chip-x:hover{background:var(--white);}
+ .focus-chip{display:inline-flex;align-items:center;gap:var(--space-1);min-width:0;max-width:100%;height:26px;padding:0 var(--space-1) 0 var(--space-2);border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);font-size:var(--text-xs);}
+ .focus-chip-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .focus-chip-x{display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:inherit;}
+ .focus-chip-x:hover{background:var(--white);}
  select{flex:1;height:28px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);}
  textarea{resize:vertical;min-height:64px;padding:var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
  .error-line{margin:0;font-size:var(--text-xs);}
- .notes-row{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--kind-mine);}
+ .notes-row{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--fg-muted);}
  .send-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}
  .progress{flex:1;font-size:var(--text-xs);color:var(--status-running-fg);}
 </style>

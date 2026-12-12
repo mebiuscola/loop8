@@ -109,9 +109,10 @@ test('课前问题: find questions, draft with AI, accept a suggestion change by
   for(let i=0;i<100;i++){q=(await prep()).questions[1];if(q.answer.paragraphs.length)break;await sleep(50);}
   assert.deepEqual(q.answer.paragraphs.map(p=>[p.english,p.source]),[['Framing selects; lying asserts what is false.','manual']]);
 
-  // 8. The week's overview shows the questions' progress and links here.
+  // 8. The week page shows the questions' progress under 课前 and links here.
   await go(ui,'/w/'+week.id+'/overview');
   await waitText(ui,'3 道题','main');
-  assert.match(await text(ui,'main'),/去课前问题/);
+  assert.match(await text(ui,'section[aria-label="课前"]'),/课前问题[\s\S]*3 道题/);
+  assert(await ui.evaluate(`[...document.querySelectorAll('section[aria-label="课前"] a')].some(a=>a.getAttribute('href').endsWith('/prep'))`));
  }finally{await ui?.close?.();child.kill();mock.close();await rm(data,{recursive:true,force:true}).catch(()=>{});}
 });

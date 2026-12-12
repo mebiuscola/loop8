@@ -312,7 +312,7 @@
   </div>
   {#if jobErrors.find}<p class="note"><ErrorNote text={jobErrors.find}/></p>{:else if findNote&&!view?.finding}<p class="note" role="status">{findNote}</p>{/if}
   {#if view&&!hasBb}
-   <p class="note">还没有课程说明。先在<a href={courseHref(project.id,'overview')}>概览</a>粘贴本周 Blackboard 上的课程说明，再来找题。</p>
+   <p class="note">还没有课程说明。先在<a href={courseHref(project.id,'overview')}>本周页</a>粘贴本周 Blackboard 上的课程说明，再来找题。</p>
   {:else if view?.bbChanged}
    <p class="note warn" role="status">课程说明已变化 · 可重新找题（已有的答案会保留）</p>
   {/if}

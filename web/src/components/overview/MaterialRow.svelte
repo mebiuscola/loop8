@@ -130,8 +130,9 @@
   {:else if view.step?.kind==='read'}
    <a class="btn" href={readHref}>阅读</a>
   {:else if view.step}
-   <!-- Next steps use the normal button style: "＋ 添加文件" stays the page's one main button. -->
-   <button class="btn" onclick={step} disabled={working||locked}>{view.step.label}</button>
+   <!-- A step that starts background work (model or parsing service) carries the generate mark;
+        the week page's one primary button stays its next step. -->
+   <button class="btn btn-gen" onclick={step} disabled={working||locked} title="在后台运行，会调用模型或解析服务"><Icon name="spark" size={14}/>{view.step.label}</button>
   {/if}
   <div class="menu" bind:this={menuWrap}>
    <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多" aria-label={'更多 · '+file.name}>⋯</button>

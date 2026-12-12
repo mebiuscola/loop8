@@ -158,8 +158,8 @@
  {#if !sessions.length}
   <div class="empty">
    <h2>本周还没有课堂记录</h2>
-   <p>在"概览"中添加一节课（Lecture / Seminar）后会出现在这里。</p>
-   <a class="btn btn-primary" href={courseHref(project.id,'overview')}>去概览添加课堂</a>
+   <p>在"本周"页添加一节课（Lecture / Seminar）后会出现在这里。</p>
+   <a class="btn btn-primary" href={courseHref(project.id,'overview')}>去本周页添加课堂</a>
   </div>
  {:else if session&&status}
   <div class="toolbar">
@@ -187,7 +187,7 @@
        {#if session.generation}<div class="menu-sep" role="separator"></div><span class="menu-label">下载</span>
         <a role="menuitem" href={api.outputUrl(project.id,'Class_Script_Bilingual.md',session.id)}>双语讲稿（Markdown）</a>{/if}
        <div class="menu-sep" role="separator"></div>
-       <a role="menuitem" href={courseHref(project.id,'overview')}>重命名、删除这节课（在概览中）</a>
+       <a role="menuitem" href={courseHref(project.id,'overview')}>重命名、删除这节课（在本周页）</a>
       </div>
      {/if}
     </div>

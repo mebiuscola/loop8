@@ -1,16 +1,27 @@
-// Hash routes: #/w/<courseId>/<workspace>[/<rest>], #/settings and #/concepts[/<entryId>] (概念索引).
+// Hash routes: #/ (home), #/c/<courseId> (a course page; card 029), #/w/<weekId>/<workspace>[/<rest>]
+// (a week: historically named `courseId` in the code), #/settings and #/concepts[/<entryId>] (概念索引).
 // Each course remembers the last place it was viewed (IA decision Q3).
 
 export type Workspace='overview'|'prep'|'read'|'class'|'deepdive';
 export const workspaces:{id:Workspace;label:string}[]=[
- {id:'overview',label:'概览'},{id:'prep',label:'课前问题'},{id:'read',label:'阅读'},{id:'class',label:'课堂'},{id:'deepdive',label:'Deep Dive'},
+ {id:'overview',label:'本周'},{id:'prep',label:'课前问题'},{id:'read',label:'阅读'},{id:'class',label:'课堂'},{id:'deepdive',label:'Deep Dive'},
 ];
 
-export type Route={page:'home'}|{page:'settings'}|{page:'concepts';entryId:string|null}|{page:'course';courseId:string;workspace:Workspace;rest:string};
+export type Route={page:'home'}|{page:'courseIndex';courseId:string}|{page:'settings'}|{page:'concepts';entryId:string|null}|{page:'course';courseId:string;workspace:Workspace;rest:string};
 
 const LAST_KEY='classroom.next.lastPlace';
 const COURSE_KEY='classroom.next.lastCourse';
 const PLACE_KEY='classroom.next.lastWorkspacePlace';   // per course, the last place in each workspace
+const RECENT_KEY='classroom.next.recentReading';        // newest first: where reading and class review left off
+
+/** A place in a week's reading or class workspace, for "接着上次读的地方" on the home page. */
+export interface RecentPlace{weekId:string;workspace:'read'|'class';hash:string;at:number;}
+function rememberRecent(route:Route,hash:string){
+ if(route.page!=='course'||(route.workspace!=='read'&&route.workspace!=='class'))return;
+ const list=storage<RecentPlace[]>(RECENT_KEY,[]).filter(r=>!(r.weekId===route.courseId&&r.workspace===route.workspace));
+ list.unshift({weekId:route.courseId,workspace:route.workspace,hash,at:Date.now()});
+ store(RECENT_KEY,list.slice(0,12));
+}
 
 function storage<T>(key:string,fallback:T):T{try{const v=localStorage.getItem(key);return v?JSON.parse(v):fallback;}catch{return fallback;}}
 function store(key:string,value:unknown){try{localStorage.setItem(key,JSON.stringify(value));}catch{/* private mode */}}
@@ -26,12 +37,15 @@ function parse(hash:string):Route{
  const parts=hash.replace(/^#\/?/,'').split('/').map(decodeURIComponent);
  if(parts[0]==='settings')return {page:'settings'};
  if(parts[0]==='concepts')return {page:'concepts',entryId:parts[1]||null};
+ if(parts[0]==='c'&&parts[1])return {page:'courseIndex',courseId:parts[1]};
  if(parts[0]==='w'&&parts[1]){
   const workspace=(workspaces.some(w=>w.id===parts[2])?parts[2]:'overview') as Workspace;
   return {page:'course',courseId:parts[1],workspace,rest:parts.slice(3).join('/')};
  }
  return {page:'home'};
 }
+
+export function coursePageHref(courseId:string){return '#/c/'+encodeURIComponent(courseId);}
 
 export function courseHref(courseId:string,workspace?:Workspace,rest=''){
  return '#/w/'+encodeURIComponent(courseId)+(workspace?'/'+workspace+(rest?'/'+rest:''):'');
@@ -54,7 +68,7 @@ class Router{
   // A citation address (read/cite/<ref>) is replaced by the page it names at once; it is never a place to return to.
   if(route.page==='course'&&!(route.workspace==='read'&&route.rest.startsWith('cite/'))){
    const all=storage<Record<string,string>>(LAST_KEY,{});all[route.courseId]=location.hash;store(LAST_KEY,all);store(COURSE_KEY,route.courseId);
-   rememberPlace(route,location.hash);
+   rememberPlace(route,location.hash);rememberRecent(route,location.hash);
   }
   this.route=route;
  }
@@ -67,8 +81,9 @@ class Router{
   const saved=storage<Record<string,Record<string,string>>>(PLACE_KEY,{})[courseId]?.[workspace];
   return saved&&(saved===home||saved.startsWith(home+'/'))?saved:home;
  }
- /** Course to show when the app opens with no hash. */
+ /** The week viewed last (the app itself opens on the home page; user decision 2026-12-06). */
  lastCourse():string|null{return storage<string|null>(COURSE_KEY,null);}
+ recentPlaces():RecentPlace[]{return storage<RecentPlace[]>(RECENT_KEY,[]);}
  go(hash:string){if(location.hash!==hash)location.hash=hash;else this.sync();}
  /** Go to another place in place of the current history entry (e.g. a citation address resolved to its page). */
  replace(hash:string){history.replaceState(null,'',hash);this.sync();}
@@ -77,7 +92,7 @@ class Router{
   if(location.hash===hash)return;
   history.replaceState(null,'',hash);
   const route=parse(hash);
-  if(route.page==='course'){const all=storage<Record<string,string>>(LAST_KEY,{});all[route.courseId]=hash;store(LAST_KEY,all);rememberPlace(route,hash);}
+  if(route.page==='course'){const all=storage<Record<string,string>>(LAST_KEY,{});all[route.courseId]=hash;store(LAST_KEY,all);rememberPlace(route,hash);rememberRecent(route,hash);}
  }
 }
 
