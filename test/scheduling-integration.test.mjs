@@ -185,7 +185,7 @@ test('browser controls queue, pause, resume and cancel while only locking the ta
   await buttonReady('删除整周…','main [role=menuitem]',false);
   await waitText(ui,'结束相关任务后才能删除','main [role=menu]');
   await buttonReady('＋ 添加文件');
-  await ui.evaluate(`(()=>{const overview=document.querySelector('[aria-label="概览"]'),files=new DataTransfer();
+  await ui.evaluate(`(()=>{const overview=document.querySelector('[aria-label="本周"]'),files=new DataTransfer();
    files.items.add(new File(['New fixture evidence'],'New material.txt'));
    overview.dispatchEvent(new DragEvent('drop',{dataTransfer:files,bubbles:true}));return true;})()`);
   await click(ui,'上传','dialog[open] button');

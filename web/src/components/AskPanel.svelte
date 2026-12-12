@@ -10,7 +10,7 @@
 
  // Scope list follows the backend's ask scopes: week, preparation, or one session.
  const scopes=$derived([
-  {id:'week',label:'本周课'},
+  {id:'week',label:'本周'},
   {id:'preparation',label:'本周教学材料'},
   ...project.sessions.map(s=>({id:s.id,label:s.type+' · '+s.title})),
  ]);

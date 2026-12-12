@@ -71,7 +71,8 @@
  onDestroy(()=>{clearTimeout(openTimer);clearTimeout(closeTimer);clearTimeout(noteTimer);});
 </script>
 
-<svelte:window onkeydown={e=>{if(e.key==='Escape')open=false;}}/>
+<!-- Capture: an open card takes Escape before the side panel around it would close. -->
+<svelte:window onkeydowncapture={e=>{if(e.key==='Escape'&&open){open=false;e.preventDefault();}}}/>
 
 <a bind:this={link} class="reading-cite" href={target} aria-describedby={open?id:undefined}
  onclick={follow} onmouseenter={enter} onmouseleave={leave} onfocus={enter} onblur={leave}>{text}</a>{#if note}<span class="cite-note" role="status">（{note}）</span>{/if}

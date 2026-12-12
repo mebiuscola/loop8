@@ -63,7 +63,7 @@ test('actual UI and HTTP tasks keep scripts, per-session analysis and selected w
   if(browser){
    ui=await launchRenderer(base,{});const course='/w/'+encodeURIComponent(p.id);
    await openApp(ui,course+'/class/'+encodeURIComponent(lecture.id),{width:1500,height:1100});
-   assert.equal(await ui.evaluate("[...document.querySelectorAll('.topbar nav a')].map(a=>a.textContent.trim()).join('|')"),'概览|课前问题|阅读|课堂|Deep Dive');
+   assert.equal(await ui.evaluate("[...document.querySelectorAll('.topbar nav a')].map(a=>a.textContent.trim().replace(/\\d+$/,'')).join('|')"),'本周|课前问题|阅读|课堂|Deep Dive');
    await waitText(ui,'LECTURE_ONLY','main');
    assert.equal(await ui.evaluate("[...document.querySelectorAll('main .btn-primary')].filter(b=>/Deep Dive/.test(b.textContent)).length"),0,'the class page starts no Deep Dive');
    // Weekly Deep Dive with only the lecture included.

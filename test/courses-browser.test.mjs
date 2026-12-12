@@ -38,11 +38,11 @@ test('course list: new course, add a week by number, group old weeks by name aft
   assert.match(debate,/W4 · DebateW4[\s\S]*W8 · DebateW8/,'weeks in week order');
   assert.match(await text(ui,'nav section[aria-label="未归类"]'),/Misc notes/);
 
-  // A new course, then a week in it chosen by number and named.
+  // A new course (a dialog), then the week dialog for it: a week chosen by number and named.
   await click(ui,'新建课程');
   await fill(ui,'新课程名称','Encounters');
   await click(ui,'创建');
-  await waitFor(ui,`!!document.querySelector('nav section[aria-label="课程 Encounters"] select')`,{label:'week form opens for the new course'});
+  await waitFor(ui,`!!document.querySelector('dialog[open] select')&&document.querySelector('dialog[open]').textContent.includes('Encounters')`,{label:'week dialog opens for the new course'});
   await fill(ui,'第几周','7');
   await fill(ui,'本周名称','Travel writing');
   await click(ui,'添加');
@@ -53,6 +53,7 @@ test('course list: new course, add a week by number, group old weeks by name aft
   const added=weeks.find(w=>w.name==='Travel writing');assert.equal(added.week,7);
   // Week 4 is already in Debate: the week picker there marks it as taken.
   await click(ui,'添加一周','nav section[aria-label="课程 Debate"] button');
-  assert(await ui.evaluate(`[...document.querySelectorAll('nav section[aria-label="课程 Debate"] option')].find(o=>o.value==='4').disabled`));
+  await waitFor(ui,`!!document.querySelector('dialog[open] select')`,{label:'Debate week dialog'});
+  assert(await ui.evaluate(`[...document.querySelectorAll('dialog[open] option')].find(o=>o.value==='4').disabled`));
  }finally{await ui?.close?.();child.kill();await rm(dir,{recursive:true,force:true});}
 });

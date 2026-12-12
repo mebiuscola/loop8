@@ -1,10 +1,13 @@
 <script lang="ts">
  // Small line icons drawn inline so the build needs no icon font.
- let {name,size=18}:{name:'book'|'chevron-left'|'chevron-right'|'chevron-down'|'plus'|'gear'|'tasks'|'ask'|'close'|'external'|'note'|'link';size?:number}=$props();
+ let {name,size=18}:{name:'book'|'chevron-left'|'chevron-right'|'chevron-down'|'plus'|'gear'|'tasks'|'ask'|'close'|'external'|'note'|'link'|'loop'|'more'|'home';size?:number}=$props();
 </script>
 
 <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
- {#if name==='book'}<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>
+ {#if name==='loop'}<path d="M12 12c-2-2.7-3.5-4-5.5-4a4 4 0 0 0 0 8c2 0 3.5-1.3 5.5-4s3.5-4 5.5-4a4 4 0 0 1 0 8c-2 0-3.5-1.3-5.5-4z"/>
+ {:else if name==='more'}<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>
+ {:else if name==='home'}<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+ {:else if name==='book'}<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>
  {:else if name==='chevron-left'}<path d="m15 6-6 6 6 6"/>
  {:else if name==='chevron-right'}<path d="m9 6 6 6-6 6"/>
  {:else if name==='chevron-down'}<path d="m6 9 6 6 6-6"/>

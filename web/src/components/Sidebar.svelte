@@ -4,6 +4,7 @@
  // stay in "未归类" until the user groups them (by hand, or by name after seeing the plan).
  import Icon from './Icon.svelte';
  import Modal from './Modal.svelte';
+ import Menu from './Menu.svelte';
  import {store} from '../lib/store.svelte';
  import {router,courseHref} from '../lib/router.svelte';
  import {api,ApiError,type Course} from '../lib/api';
@@ -21,7 +22,6 @@
  }
  const activeId=$derived(router.route.page==='course'?router.route.courseId:null);
  const grouped=$derived(groupWeeks(store.courses,store.projects));
- const flat=$derived([...grouped.groups.flatMap(g=>g.weeks),...grouped.loose]);
 
  // ---- folded groups, remembered in this browser ----
  const FOLD_KEY='classroom.next.foldedCourses';
@@ -33,10 +33,10 @@
 
  // ---- new course ----
  let creatingCourse=$state(false),courseName=$state(''),courseError=$state(''),busy=$state(false);
- async function createCourse(event:SubmitEvent){
-  event.preventDefault();if(!courseName.trim())return;
+ async function createCourse(event?:SubmitEvent){
+  event?.preventDefault();if(!courseName.trim())return;
   busy=true;courseError='';
-  try{const c=await api.createCourse(courseName.trim());await store.refresh();creatingCourse=false;courseName='';addingTo=c.id;weekNumber=1;weekName='';
+  try{const c=await api.createCourse(courseName.trim());await store.refresh();creatingCourse=false;courseName='';openAddWeek(c.id);
    folded=folded.filter(x=>x!==c.id);}
   catch(e){courseError=fail(e);}
   finally{busy=false;}
@@ -46,11 +46,13 @@
  let addingTo=$state<string|null>(null),weekNumber=$state(1),weekName=$state(''),weekError=$state('');
  const usedWeeks=(courseId:string)=>new Set(store.projects.filter(p=>p.courseId===courseId&&p.week).map(p=>p.week));
  function openAddWeek(courseId:string){
-  const used=usedWeeks(courseId);let next=1;while(used.has(next)&&next<MAX_WEEK)next++;
+  // The week after the last one (weeks 3 and 4 → 5); the first free week when the last is week 30.
+  const used=usedWeeks(courseId);let next=Math.max(0,...used as Set<number>)+1;
+  if(next>MAX_WEEK){next=1;while(used.has(next)&&next<MAX_WEEK)next++;}
   addingTo=courseId;weekNumber=next;weekName='';weekError='';
  }
- async function createWeek(event:SubmitEvent){
-  event.preventDefault();if(!addingTo)return;
+ async function createWeek(event?:SubmitEvent){
+  event?.preventDefault();if(!addingTo)return;
   busy=true;weekError='';
   try{const p=await api.createProject(weekName.trim(),addingTo,weekNumber);await store.refresh();addingTo=null;router.go(courseHref(p.id,'overview'));}
   catch(e){weekError=fail(e);}
@@ -66,6 +68,7 @@
   try{const plan=await api.courseDeletePlan(course.id);dialog={kind:'delete',course,weeks:plan.weeks};}
   catch(e){courseError=fail(e);}
  }
+ const addingCourse=$derived(addingTo?store.courses.find(c=>c.id===addingTo)||null:null);
  const plan=$derived(dialog?.kind==='auto'?autoGroupPlan(store.courses,store.projects):null);
  async function runDialog(){
   if(!dialog)return;dialogBusy=true;dialogError='';
@@ -89,7 +92,7 @@
 
 <nav class="sidebar" class:collapsed aria-label="课程">
  <div class="head">
-  <a class="brand" href="#/" title="Classroom"><Icon name="book"/>{#if !collapsed}<span>Classroom</span>{/if}</a>
+  <a class="brand" href="#/" title="Loop8"><span class="mark"><Icon name="loop" size={18}/></span>{#if !collapsed}<span>Loop8</span><span class="sub">文芸部室</span>{/if}</a>
   <button class="toggle" onclick={()=>collapsed=!collapsed} title={collapsed?'展开课程列表':'收起课程列表'} aria-expanded={!collapsed}>
    <Icon name={collapsed?'chevron-right':'chevron-left'} size={16}/>
   </button>
@@ -104,14 +107,16 @@
       <button class="fold" onclick={()=>toggleFold(g.id)} aria-expanded={open} title={open?'收起这门课':'展开这门课'}>
        <Icon name={open?'chevron-down':'chevron-right'} size={14}/><span class="group-name">{g.name}</span><span class="count">{g.weeks.length}</span>
       </button>
-      <button class="more" onclick={()=>actionsFor=actionsFor===g.id?null:g.id} aria-expanded={actionsFor===g.id} aria-label={'课程「'+g.name+'」更多操作'} title="更多">⋯</button>
+      <button class="more" onclick={()=>actionsFor=actionsFor===g.id?null:g.id} aria-expanded={actionsFor===g.id} aria-haspopup="menu" aria-label={'课程「'+g.name+'」更多操作'} title="更多"><Icon name="more" size={16}/></button>
+      {#if actionsFor===g.id}
+       <Menu label={'课程「'+g.name+'」'} onclose={()=>actionsFor=null}>
+        <button role="menuitem" onclick={()=>{actionsFor=null;openAddWeek(g.id);}}><Icon name="plus" size={14}/>添加一周</button>
+        <button role="menuitem" onclick={()=>{actionsFor=null;renameInput=g.name;dialogError='';dialog={kind:'rename',course:g.course};}}>重命名课程</button>
+        <hr/>
+        <button role="menuitem" class="danger" onclick={()=>openDelete(g.course)}>删除课程…</button>
+       </Menu>
+      {/if}
      </div>
-     {#if actionsFor===g.id}
-      <div class="group-actions">
-       <button class="btn btn-quiet light" onclick={()=>{actionsFor=null;renameInput=g.name;dialogError='';dialog={kind:'rename',course:g.course};}}>重命名课程</button>
-       <button class="btn btn-quiet light" onclick={()=>openDelete(g.course)}>删除课程…</button>
-      </div>
-     {/if}
      {#if open}
       <ul class="courses">
        {#each g.weeks as p (p.id)}
@@ -126,25 +131,7 @@
         <li class="empty">还没有周</li>
        {/each}
       </ul>
-      {#if addingTo===g.id}
-       {@const used=usedWeeks(g.id)}
-       <form class="create" onsubmit={createWeek}>
-        <div class="create-row">
-         <select bind:value={weekNumber} aria-label="第几周" disabled={busy}>
-          {#each Array.from({length:MAX_WEEK},(_,i)=>i+1) as n}<option value={n} disabled={used.has(n)}>第 {n} 周{used.has(n)?'（已有）':''}</option>{/each}
-         </select>
-        </div>
-        <!-- svelte-ignore a11y_autofocus -->
-        <input bind:value={weekName} placeholder={'可选，不填就叫 Week '+weekNumber} aria-label="本周名称" maxlength="120" autofocus disabled={busy}/>
-        <div class="create-actions">
-         <button type="button" class="btn btn-quiet light" onclick={()=>{addingTo=null;weekError='';}}>取消</button>
-         <button type="submit" class="btn btn-primary" disabled={busy||used.has(weekNumber)}>添加</button>
-        </div>
-        {#if weekError}<p class="error" role="alert">{weekError}</p>{/if}
-       </form>
-      {:else}
        <button class="add-week" onclick={()=>openAddWeek(g.id)}><Icon name="plus" size={14}/>添加一周</button>
-      {/if}
      {/if}
     </section>
    {/each}
@@ -177,23 +164,19 @@
    {#if store.loaded&&!store.connectionError&&!store.projects.length&&!store.courses.length}<p class="empty">还没有课程。先新建一门课，再在课程下添加每一周。</p>{/if}
   </div>
 
-  {#if creatingCourse}
-   <form class="create" onsubmit={createCourse}>
-    <!-- svelte-ignore a11y_autofocus -->
-    <input bind:value={courseName} placeholder="例如 Debate" aria-label="新课程名称" maxlength="60" autofocus disabled={busy}/>
-    <div class="create-actions">
-     <button type="button" class="btn btn-quiet light" onclick={()=>{creatingCourse=false;courseError='';}}>取消</button>
-     <button type="submit" class="btn btn-primary" disabled={busy||!courseName.trim()}>创建</button>
-    </div>
-    {#if courseError}<p class="error" role="alert">{courseError}</p>{/if}
-   </form>
-  {:else}
-   <button class="add" onclick={()=>{creatingCourse=true;courseError='';}}><Icon name="plus" size={16}/>新建课程</button>
-   {#if courseError}<p class="error" role="alert">{courseError}</p>{/if}
-  {/if}
+  <button class="add" onclick={()=>{creatingCourse=true;courseError='';courseName='';}}><Icon name="plus" size={16}/>新建课程</button>
+  {#if courseError&&!creatingCourse}<p class="error" role="alert">{courseError}</p>{/if}
  {:else}
   <ul class="courses mini">
-   {#each flat as p (p.id)}
+   {#each grouped.groups as g (g.id)}
+    {#if g.weeks.length}<li class="mini-course" title={g.name} aria-hidden="true">{Array.from(g.name)[0]}</li>{/if}
+    {#each g.weeks as p (p.id)}
+     {@const state=store.courseState(p)}
+     <li><a href={courseHref(p.id)} class:active={p.id===activeId} title={g.name+' · '+weekLabel(p)+' · '+dotText[state]}><span class="dot {state}"></span><span class="initial">{abbrev(p)}</span></a></li>
+    {/each}
+   {/each}
+   {#if grouped.loose.length}<li class="mini-course" title="未归类" aria-hidden="true">…</li>{/if}
+   {#each grouped.loose as p (p.id)}
     {@const state=store.courseState(p)}
     <li><a href={courseHref(p.id)} class:active={p.id===activeId} title={p.name+' · '+dotText[state]}><span class="dot {state}"></span><span class="initial">{abbrev(p)}</span></a></li>
    {/each}
@@ -207,13 +190,45 @@
  </div>
 </nav>
 
+{#if creatingCourse}
+ <Modal title="新建课程" onclose={()=>{creatingCourse=false;courseError='';}} busy={busy}>
+  <form id="new-course" onsubmit={createCourse}>
+   <label class="field">课程名称
+    <!-- svelte-ignore a11y_autofocus -->
+    <input bind:value={courseName} placeholder="例如 Debate" aria-label="新课程名称" maxlength="60" autofocus disabled={busy}/>
+   </label>
+  </form>
+  {#if courseError}<p class="dialog-error" role="alert">{courseError}</p>{/if}
+  {#snippet actions()}<button class="btn btn-primary" type="submit" form="new-course" disabled={busy||!courseName.trim()}>创建</button>{/snippet}
+ </Modal>
+{/if}
+
+{#if addingTo}
+ {@const used=usedWeeks(addingTo)}
+ <Modal title={'添加一周'+(addingCourse?' · '+addingCourse.name:'')} onclose={()=>{addingTo=null;weekError='';}} busy={busy}>
+  <form id="add-week" class="week-form" onsubmit={createWeek}>
+   <label class="field">第几周
+    <select bind:value={weekNumber} aria-label="第几周" disabled={busy}>
+     {#each Array.from({length:MAX_WEEK},(_,i)=>i+1) as n}<option value={n} disabled={used.has(n)}>第 {n} 周{used.has(n)?'（已有）':''}</option>{/each}
+    </select>
+   </label>
+   <label class="field">这一周的名字（可选）
+    <!-- svelte-ignore a11y_autofocus -->
+    <input bind:value={weekName} placeholder={'不填就叫 Week '+weekNumber} aria-label="本周名称" maxlength="120" autofocus disabled={busy}/>
+   </label>
+  </form>
+  {#if weekError}<p class="dialog-error" role="alert">{weekError}</p>{/if}
+  {#snippet actions()}<button class="btn btn-primary" type="submit" form="add-week" disabled={busy||used.has(weekNumber)}>添加</button>{/snippet}
+ </Modal>
+{/if}
+
 {#if dialog}
  <Modal title={dialog.kind==='rename'?'重命名课程':dialog.kind==='delete'?'删除课程':'按名称自动归类'} onclose={()=>dialog=null} busy={dialogBusy} wide={dialog.kind==='auto'}>
   {#if dialog.kind==='rename'}
    <label class="field">名称<input type="text" bind:value={renameInput} maxlength="60"/></label>
   {:else if dialog.kind==='delete'}
    {#if dialog.weeks}
-    <p>「{dialog.course.name}」下面还有 {dialog.weeks} 周。请先把这些周移到别的课程（概览 ⋯ →"本周名称和课程…"）或删除，再删除课程。</p>
+    <p>「{dialog.course.name}」下面还有 {dialog.weeks} 周。请先把这些周移到别的课程（本周页 ⋯ →"本周名称和课程…"）或删除，再删除课程。</p>
    {:else}
     <p>将删除课程「{dialog.course.name}」。它下面没有周，不会删除任何资料。</p>
    {/if}
@@ -225,7 +240,7 @@
     </ul>
    {:else}<p>没有能按名称归类的周。</p>{/if}
    {#if plan.skipped.length}
-    <p>以下几周留在"未归类"，可以在它的概览 ⋯ →"本周名称和课程…"里手动选：</p>
+    <p>以下几周留在"未归类"，可以在它的本周页 ⋯ →"本周名称和课程…"里手动选：</p>
     <ul class="plan">{#each plan.skipped as item (item.weekId)}<li>{item.weekName}：{item.reason}</li>{/each}</ul>
    {/if}
   {/if}
@@ -246,6 +261,11 @@
  .sidebar{display:flex;flex-direction:column;height:100%;background:var(--bg-sidebar);color:var(--fg-sidebar);padding:var(--space-3) var(--space-2);gap:var(--space-2);overflow:hidden;}
  .head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:0 var(--space-1);min-height:36px;}
  .collapsed .head{flex-direction:column;}
+ .mark{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);background:var(--accent);color:var(--on-accent);}
+ .sub{font-family:var(--font-ui);font-size:var(--text-xs);font-weight:normal;letter-spacing:0;color:var(--fg-sidebar-muted);align-self:flex-end;padding-bottom:2px;}
+ .mini-course{margin-top:var(--space-2);text-align:center;font-family:var(--font-display);font-size:var(--text-xs);font-weight:700;color:var(--fg-sidebar-muted);}
+ .week-form{display:flex;flex-direction:column;gap:var(--space-3);}
+ .field select{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);}
  .brand{display:flex;align-items:center;gap:var(--space-2);color:var(--fg-sidebar);text-decoration:none;font-family:var(--font-display);font-weight:700;font-size:var(--text-lg);letter-spacing:.02em;}
  .toggle{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:transparent;color:var(--fg-sidebar);}
  .toggle:hover{background:var(--bg-sidebar-active);}
@@ -263,11 +283,6 @@
  .initial{font-size:var(--text-xs);}
  .add{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2);border-radius:var(--radius-sm);border:1px dashed var(--line-strong);background:transparent;color:var(--fg-sidebar);font-size:var(--text-sm);}
  .add:hover{background:var(--bg-sidebar-active);}
- .create{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-2);border-radius:var(--radius-sm);background:var(--bg-sidebar-active);}
- .create input{height:32px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid transparent;background:var(--bg-raised);color:var(--fg);}
- .create-actions{display:flex;justify-content:flex-end;gap:var(--space-2);}
- .light{color:var(--fg-sidebar);}
- .light:hover:not(:disabled){background:var(--bg-sidebar-active);}
  .error{margin:0;font-size:var(--text-xs);color:var(--status-failed-fg);}
  .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-2);padding-top:var(--space-2);border-top:1px solid var(--line);}
  .collapsed .foot{justify-content:center;flex-direction:column;}
@@ -277,19 +292,15 @@
  .list{overflow-y:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-2);}
  .list .courses{flex:none;overflow:visible;}
  .group{display:flex;flex-direction:column;gap:2px;}
- .group-head{display:flex;align-items:center;gap:var(--space-1);}
- .fold{flex:1;min-width:0;display:flex;align-items:center;gap:var(--space-1);padding:var(--space-1) var(--space-1);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);font-size:var(--text-xs);font-weight:var(--weight-bold);text-align:left;}
+ .group-head{position:relative;display:flex;align-items:center;gap:var(--space-1);}
+ .fold{flex:1;min-width:0;display:flex;align-items:center;gap:var(--space-1);padding:6px var(--space-1);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar);font-size:var(--text-sm);font-weight:var(--weight-bold);text-align:left;}
  .fold:hover,.more:hover{background:var(--bg-sidebar-active);color:var(--fg-sidebar);}
  .group-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .count{margin-left:auto;font-weight:normal;}
- .more{flex:none;width:24px;height:24px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
- .group-actions{display:flex;flex-wrap:wrap;gap:var(--space-1);padding-left:var(--space-3);}
- .group-actions .btn{height:26px;font-size:var(--text-xs);}
+ .more{flex:none;display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
  .list .courses a{padding-left:var(--space-4);}
  .add-week{display:flex;align-items:center;gap:var(--space-1);margin-left:var(--space-4);padding:var(--space-1) var(--space-2);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);font-size:var(--text-xs);text-align:left;}
  .add-week:hover{background:var(--bg-sidebar-active);color:var(--fg-sidebar);}
- .create-row{display:flex;gap:var(--space-2);}
- .create select{flex:1;height:32px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid transparent;background:var(--bg-raised);color:var(--fg);}
  .field{display:flex;flex-direction:column;gap:var(--space-1);}
  .field input{height:34px;padding:0 var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);}
  .plan{margin:var(--space-2) 0;padding-left:var(--space-4);display:flex;flex-direction:column;gap:2px;}

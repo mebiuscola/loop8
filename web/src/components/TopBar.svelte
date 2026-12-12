@@ -4,18 +4,28 @@
  import {store} from '../lib/store.svelte';
  import {router,workspaces} from '../lib/router.svelte';
  import {isActive} from '../lib/task-controls';
+ import {weekLabel} from '../lib/courses';
 
  let {askOpen=$bindable(false),notesOpen=$bindable(false),askAvailable=false}:{askOpen?:boolean;notesOpen?:boolean;askAvailable?:boolean}=$props();
  let tasksOpen=$state(false);
  let wrap:HTMLElement;
 
  const route=$derived(router.route);
- const title=$derived(route.page==='course'?(store.current?.name||store.projects.find(p=>p.id===route.courseId)?.name||''):route.page==='settings'?'设置':route.page==='concepts'?'概念索引':'');
+ const week=$derived(route.page==='course'?(store.current?.id===route.courseId?store.current:store.projects.find(p=>p.id===route.courseId))??null:null);
+ const courseName=$derived(week?.courseId?store.courses.find(c=>c.id===week.courseId)?.name||'':'');
+ const title=$derived(week?weekLabel(week):route.page==='settings'?'设置':route.page==='concepts'?'概念索引':'');
+ // What each workspace holds, shown beside its name; an empty workspace is dimmed but still opens.
+ const counts=$derived.by(()=>{
+  const p=store.current&&route.page==='course'&&store.current.id===route.courseId?store.current:null;
+  if(!p)return {} as Record<string,number|undefined>;
+  return {prep:p.prep?.total??0,read:p.files.filter(f=>f.role==='ppt'||f.role==='reading').length,class:p.sessions.length} as Record<string,number|undefined>;
+ });
+ function pick(event:Event){if(route.page==='course')router.go(router.placeHref(route.courseId,(event.currentTarget as HTMLSelectElement).value as typeof route.workspace));}
  const running=$derived(store.tasks.filter(t=>t.task.status==='running').length);
  const queued=$derived(store.tasks.filter(t=>t.task.status==='queued').length);
  const paused=$derived(store.tasks.filter(t=>t.task.status==='paused').length);
  const attention=$derived(store.tasks.filter(t=>!isActive(t.task)&&(t.kind==='failed'||t.kind==='stopped')).length);
- const counts=$derived([running&&running+' 个任务进行中',queued&&queued+' 个任务排队中',paused&&paused+' 个任务已暂停'].filter(Boolean).join(' · '));
+ const taskText=$derived([running&&running+' 个任务进行中',queued&&queued+' 个任务排队中',paused&&paused+' 个任务已暂停'].filter(Boolean).join(' · '));
 
  function outside(event:MouseEvent){if(tasksOpen&&wrap&&!wrap.contains(event.target as Node))tasksOpen=false;}
  function key(event:KeyboardEvent){if(event.key==='Escape')tasksOpen=false;}
@@ -24,62 +34,78 @@
 <svelte:window onclick={outside} onkeydown={key}/>
 
 <header class="topbar">
- <div class="title" title={title}>{title}</div>
+ {#if week}
+  <nav class="crumbs" aria-label="位置">
+   {#if courseName}<span class="course" title={courseName}>{courseName}</span><span class="sep" aria-hidden="true">/</span>{/if}
+   <span class="title" title={title}>{title}</span>
+  </nav>
+ {:else}
+  <div class="title" title={title}>{title}</div>
+ {/if}
 
  {#if route.page==='course'}
-  <nav class="tabs" aria-label="工作区">
+  <nav class="seg tabs" aria-label="工作区">
    {#each workspaces as w (w.id)}
-    <a href={router.placeHref(route.courseId,w.id)} class:active={route.workspace===w.id} aria-current={route.workspace===w.id?'page':undefined}>{w.label}</a>
+    {@const n=counts[w.id]}
+    <a href={router.placeHref(route.courseId,w.id)} class:empty={n===0} aria-current={route.workspace===w.id?'page':undefined}>{w.label}{#if n}<span class="n">{n}</span>{/if}</a>
    {/each}
   </nav>
+  <select class="picker" aria-label="工作区" value={route.workspace} onchange={pick}>
+   {#each workspaces as w (w.id)}<option value={w.id}>{w.label}{counts[w.id]?' · '+counts[w.id]:''}</option>{/each}
+  </select>
  {/if}
 
  <div class="actions">
   <div class="tasks" bind:this={wrap}>
-   <button class="btn btn-quiet" class:busy={running||queued} onclick={()=>tasksOpen=!tasksOpen} aria-expanded={tasksOpen} aria-haspopup="dialog" title="后台任务" aria-label={counts?'后台任务，'+counts:'后台任务'}>
+   <button class="btn btn-pill" class:busy={running||queued} onclick={()=>tasksOpen=!tasksOpen} aria-expanded={tasksOpen} aria-haspopup="dialog" title="后台任务" aria-label={taskText?'后台任务，'+taskText:'后台任务'}>
     <Icon name="tasks" size={16}/>
-    {#if counts}<span class="long">{counts}</span><span class="count" aria-hidden="true">{[running&&running+' 进行',queued&&queued+' 排队',paused&&paused+' 暂停'].filter(Boolean).join(' · ')}</span>
+    {#if taskText}<span class="long">{taskText}</span><span class="count" aria-hidden="true">{[running&&running+' 进行',queued&&queued+' 排队',paused&&paused+' 暂停'].filter(Boolean).join(' · ')}</span>
     {:else if attention}<span class="warn long">{attention} 个任务待处理</span><span class="warn count">{attention}</span>
-    {:else}<span class="visually-hidden">后台任务</span>{/if}
+    {:else}<span class="long">后台任务</span>{/if}
    </button>
    {#if tasksOpen}<TaskPanel onclose={()=>tasksOpen=false}/>{/if}
   </div>
   {#if askAvailable}
    <!-- My notes and Ask share the side area: opening one closes the other. -->
-   <button class="btn" class:btn-primary={notesOpen&&!askOpen} onclick={()=>{notesOpen=!(notesOpen&&!askOpen);if(notesOpen)askOpen=false;}} aria-pressed={notesOpen&&!askOpen} title="我的笔记"><Icon name="note" size={16}/><span class="ask-label">我的笔记</span></button>
-   <button class="btn" class:btn-primary={askOpen} onclick={()=>{askOpen=!askOpen;if(askOpen)notesOpen=false;}} aria-pressed={askOpen} title="提问"><Icon name="ask" size={16}/><span class="ask-label">提问</span></button>
+   <button class="btn btn-pill" class:on={notesOpen&&!askOpen} onclick={()=>{notesOpen=!(notesOpen&&!askOpen);if(notesOpen)askOpen=false;}} aria-pressed={notesOpen&&!askOpen} title="我的笔记"><Icon name="note" size={16}/><span class="ask-label">我的笔记</span></button>
+   <button class="btn btn-pill" class:on={askOpen} onclick={()=>{askOpen=!askOpen;if(askOpen)notesOpen=false;}} aria-pressed={askOpen} title="提问"><Icon name="ask" size={16}/><span class="ask-label">提问</span></button>
   {/if}
  </div>
 </header>
 
 <style>
- .topbar{display:flex;align-items:center;gap:var(--space-4);height:var(--topbar-height);padding:0 var(--space-4);background:var(--bg-surface);border-bottom:1px solid var(--line);}
- .title{flex:0 1 auto;min-width:4em;font-size:var(--text-lg);font-weight:var(--weight-bold);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
- .tabs{flex:none;display:flex;gap:var(--space-1);height:100%;}
- .tabs a{display:flex;align-items:center;padding:0 var(--space-3);color:var(--fg-muted);text-decoration:none;font-size:var(--text-sm);border-bottom:2px solid transparent;white-space:nowrap;}
- .actions{flex:none;}
- /* Narrow windows: the task button keeps its icon and count only. */
+ .topbar{container:topbar/inline-size;display:flex;align-items:center;gap:var(--space-4);height:var(--topbar-height);padding:0 var(--space-4);background:var(--bg-surface);border-bottom:1px solid var(--line);}
+ .crumbs{flex:0 1 auto;min-width:4em;display:flex;align-items:baseline;gap:var(--space-2);overflow:hidden;white-space:nowrap;}
+ .crumbs .course{color:var(--fg-muted);font-size:var(--text-sm);overflow:hidden;text-overflow:ellipsis;max-width:16ch;}
+ .sep{color:var(--fg-muted);}
+ .title{flex:0 1 auto;min-width:4em;font-family:var(--font-display);font-size:var(--text-lg);font-weight:var(--weight-bold);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .tabs{flex:none;flex-wrap:nowrap;}
+ .tabs a{text-decoration:none;white-space:nowrap;}
+ .tabs a.empty:not([aria-current]){opacity:.6;}
+ .n{margin-left:6px;font-size:var(--text-xs);color:var(--fg-muted);font-variant-numeric:tabular-nums;}
+ .tabs a[aria-current] .n{color:var(--accent-strong);}
+ .picker{display:none;}
+ .on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-strong);}
+ /* The top bar's own width decides what fits (a side panel narrows it as much as the window does). */
  .count{display:none;}
- @media (max-width:1100px){.long{display:none;}.count{display:inline;}}
- /* With 我的笔记 next to 提问, both keep only their icons on a narrow window. */
- @media (max-width:800px){
+ @container topbar (max-width:1000px){.long{display:none;}.count{display:inline;}}
+ @container topbar (max-width:820px){
   .ask-label{display:none;}
-  /* Five workspaces plus two side buttons: the tabs scroll sideways rather than push the page wider. */
+  .crumbs .course,.crumbs .sep{display:none;}
+  /* Five workspaces plus side buttons: the pills scroll sideways rather than push the page wider. */
   .tabs{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;}
  }
- .tabs a:hover{color:var(--fg);}
- .tabs a.active{color:var(--accent-strong);border-bottom-color:var(--accent);font-weight:var(--weight-medium);}
- .actions{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
+ @container topbar (max-width:680px){.title,.crumbs{display:none;}}
+ .actions{margin-left:auto;flex:none;display:flex;align-items:center;gap:var(--space-2);}
  .tasks{position:relative;}
  .busy{color:var(--status-running-fg);}
  .warn{color:var(--status-stopped-fg);}
- /* Phone width: the course name is in the course list; tabs and buttons tighten to fit. */
+ /* Phone width: the week name is in the course list; a picker replaces the pills. */
  @media (max-width:600px){
   .topbar{gap:var(--space-2);padding:0 var(--space-2);}
-  .title{display:none;}
-  .tabs{gap:0;}
-  .tabs a{padding:0 var(--space-2);}
-  .ask-label{display:none;}
+  .title,.crumbs{display:none;}
+  .tabs{display:none;}
+  .picker{display:block;min-width:0;flex:0 1 auto;height:34px;padding:0 var(--space-2);border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--bg-surface);color:var(--fg);font:inherit;font-size:var(--text-sm);}
   .actions{gap:var(--space-1);}
   .actions .btn{padding:0 var(--space-2);}
  }
