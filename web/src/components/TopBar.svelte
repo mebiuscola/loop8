@@ -1,6 +1,7 @@
 <script lang="ts">
  import Icon from './Icon.svelte';
  import TaskPanel from './TaskPanel.svelte';
+ import SearchLauncher from './search/SearchLauncher.svelte';
  import {store} from '../lib/store.svelte';
  import {router,workspaces} from '../lib/router.svelte';
  import {isActive} from '../lib/task-controls';
@@ -35,6 +36,7 @@
  {/if}
 
  <div class="actions">
+  <SearchLauncher/>
   <div class="tasks" bind:this={wrap}>
    <button class="btn btn-quiet" class:busy={running||queued} onclick={()=>tasksOpen=!tasksOpen} aria-expanded={tasksOpen} aria-haspopup="dialog" title="后台任务" aria-label={counts?'后台任务，'+counts:'后台任务'}>
     <Icon name="tasks" size={16}/>

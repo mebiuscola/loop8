@@ -98,6 +98,14 @@ export interface ReferenceTerm{english:string;chinese:string;scope?:string;pages
 /** Where a Reading citation sits in the bilingual reading page (docs/API.md "reading-reference-locate"). */
 export interface CitationLocation{status:'found'|'page'|'visual'|'stale'|'courseware'|'removed'|'invalid';message:string;sourceId:string|null;source:string|null;role:string|null;pageIndex:number|null;printedPage:string|null;excerpt:string|null;evidenceKind:string|null;paragraph:{key:string;english:string;chinese:string;status:string;earlierChinese?:string}|null;}
 export interface ReferenceReader{pageOrigins?:Record<number,'mineru'|'pdf-text-layer'>;reusableOcrPages?:number[];terminology?:{terms:ReferenceTerm[];status:'complete'|'partial'|string;error?:string;current:boolean}|null;sourceId:string;source:string;pdf:boolean;generated:boolean;stale:boolean;sourceChanged:boolean;needsReparse?:boolean;needsPublish?:boolean;pageBreakChecks?:number;paragraphs:ReferenceParagraph[];summary:{total:number;completed:number;blocked:number};taskStatus?:string;sourceWarnings?:{missingPages?:number[];uncertaintyCount?:number};}
+/** Global search (docs/API.md "全局搜索", card 026). marks: [start, end) offsets in snippet.text. */
+export type SearchGroupId='reading'|'transcript'|'notes';
+interface SearchHitBase{projectId:string;weekName:string;courseId:string|null;course:string|null;week:number|null;matched:string;snippet:{text:string;marks:[number,number][]};}
+export type SearchHit=
+ (SearchHitBase&{field:'original'|'translation';sourceId:string;source:string;key:string;pageIndex:number|null;printedPage:string|null})|
+ (SearchHitBase&{field:'original'|'translation'|'subtitle';sessionId:string;session:string;sessionType:string;atMs:number;endMs:number|null;speaker:string|null})|
+ (SearchHitBase&{field:'note'|'quote';noteId:string;anchor:NoteAnchor;where:string;kind:'highlight'|'note';gone:boolean;sourceRole:string|null});
+export interface SearchResult{query:string;terms:string[];groups:{id:SearchGroupId;total:number;hits:SearchHit[]}[];skipped:{projectId:string;name:string;reason:string}[];}
 export type Provider='api'|'antigravity-acp'|'claude-acp'|'chatgpt-plan';
 /** connectionId groups API models sharing an address and key (absent: the model is its own connection). */
 export interface ModelProfile{id:string;name:string;provider?:Provider;connectionId?:string;baseUrl?:string;model:string;apiKey?:string;hasApiKey?:boolean;clearApiKey?:boolean;contextChars?:number;maxOutputTokens?:number;outputTokenField?:string;visionEnabled?:boolean;acpEntry?:'cli'|'standalone'|'claude';acpExecutable?:string;acpThinking?:string;}
@@ -154,6 +162,7 @@ export const api={
  weekPlace:(id:string,courseId:string|null,week:number|null)=>post<Project>(project(id)+'/week-place',{courseId,week}),
  reader:(id:string,sourceId:string)=>request<CoursewareReader>(project(id)+'/reader?source='+encodeURIComponent(sourceId)),
  pageImageUrl:(id:string,sourceId:string,pageIndex:number,hash:string)=>project(id)+'/page-image?source='+encodeURIComponent(sourceId)+'&page='+(pageIndex+1)+'&hash='+encodeURIComponent(hash),
+ search:(q:string,o:{group?:SearchGroupId;limit?:number}={},signal?:AbortSignal)=>request<SearchResult>('/api/search?q='+encodeURIComponent(q)+(o.group?'&group='+o.group:'')+(o.limit?'&limit='+o.limit:''),{signal}),
  locateReference:(id:string,ref:string)=>request<CitationLocation>(project(id)+'/reading-reference-locate?ref='+encodeURIComponent(ref)),
  referenceReader:(id:string,sourceId:string)=>request<ReferenceReader>(project(id)+'/reference-reader?source='+encodeURIComponent(sourceId)),
  referenceFileUrl:(id:string,sourceId:string)=>project(id)+'/reference-file?source='+encodeURIComponent(sourceId),

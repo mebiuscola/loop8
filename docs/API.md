@@ -41,6 +41,14 @@
 | GET | `/api/courses/:id/delete-plan` | `{id, name, weeks, deletable}`：删除前的影响 |
 | POST | `/api/courses/:id/delete` | 体：`{confirm:true}`。只删除没有周的课程，不删除任何一周的资料 |
 
+## 0a. 全局搜索（2026-12-12，卡 026）
+
+一次搜所有课程、所有周的参考文献原文和译文、讲稿（还没生成讲稿或讲稿与字幕不再对应的课堂搜字幕原文）和我的笔记。只读本机已有的文字，不调用模型，不改动任何资料、译文、讲稿或笔记（和打开阅读页一样，可能刷新阅读索引缓存），不返回文件路径。每周的文字按文件大小和修改时间缓存，材料、译文、讲稿、笔记变了下次搜索就是新的。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/search?q=&group=&limit=` | `q`：1–200 字符，空格隔开的词都要出现在同一条里（可分别在原文和译文里），英文双引号包住的按整个词组；不分大小写和重音（é = e），全角字母按半角。`group`：只搜一组（`reading`/`transcript`/`notes`）；`limit`：每组最多返回几条（默认 20，最多 500）。返回 `{query, terms, groups:[{id, total, hits}], skipped:[{projectId, name, reason}]}`，组的顺序为 `reading`、`transcript`、`notes`，`total` 是全部命中数。每条命中都有 `projectId, weekName, courseId, course, week, field, matched, snippet:{text, marks:[[起,止]]}`（`marks` 是 `snippet.text` 里命中词的位置；`matched` 是原文中第一处命中的原样文字）。`reading`：`sourceId, source, key, pageIndex, printedPage`，`key` 与 `reference-reader` 段落的 `key` 相同，`field` 为 `original`/`translation`。`transcript`：`sessionId, session, sessionType, atMs, endMs, speaker`，`field` 为 `original`（讲稿英文）/`translation`（讲稿中文）/`subtitle`（字幕原文，`speaker`、`endMs` 为 null）。`notes`：`noteId, anchor, where, kind, gone, sourceRole`（`gone`：笔记所在的材料或课堂已删除；`sourceRole`：笔记所在材料的类型，不在材料上时为 null），`field` 为 `note`（笔记内容）/`quote`（划线的原话）。空查询或范围无效时 `400`。暂时读不到的周（整周正在删除、材料结果正在提交）列在 `skipped` |
+
 ## 0b. 概念索引（跨周、跨课程关联，2026-12-06，卡 011）
 
 条目存在 `data/concepts.json`（`{schema:1, entries, relations, manualHits, hidden, dismissedTerms}`，文件不存在时为空）。条目类型 `type`：`person` 人物 / `concept` 概念 / `text` 文本 / `theme` 主题。`origin`：`term`（由术语表自动建）/ `manual`。

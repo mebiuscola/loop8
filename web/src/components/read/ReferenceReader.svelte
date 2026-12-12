@@ -11,7 +11,7 @@
  import {placeNotes,marksFor,type NoteAnchor,type NoteSide} from '../../lib/notes';
  import {notes} from '../../lib/notes.svelte';
 
- let {projectId,reader,columns,jump,cite=null,onpage,onpages,canRepair,repairLocked,onrepair}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};cite?:{key:string;excerpt:string|null;seq:number}|null;onpage:(n:number)=>void;onpages:(n:number)=>void;canRepair:boolean;repairLocked:boolean;onrepair:(index:number,restore:boolean)=>void}=$props();
+ let {projectId,reader,columns,jump,cite=null,onpage,onpages,canRepair,repairLocked,onrepair}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};cite?:{key:string;excerpt:string|null;side?:'original'|'translation';seq:number}|null;onpage:(n:number)=>void;onpages:(n:number)=>void;canRepair:boolean;repairLocked:boolean;onrepair:(index:number,restore:boolean)=>void}=$props();
  let confirmPage=$state<number|null>(null);
 
  // 我的笔记 on this reference, found again by their words in the current paragraphs.
@@ -106,10 +106,10 @@
   scroller.scrollTo({top:Math.max(0,top-header-Math.max(24,scroller.clientHeight/4))});
   jumpTop=scroller.scrollTop;
  }
- function markExcerpt(el:HTMLElement,excerpt:string|null){
+ function markExcerpt(el:HTMLElement,excerpt:string|null,side:'original'|'translation'='original'){
   const registry=(globalThis as {CSS?:{highlights?:Map<string,unknown>}}).CSS?.highlights,H=(globalThis as {Highlight?:new(...r:Range[])=>unknown}).Highlight;
   registry?.delete('cite-excerpt');
-  const en=el.querySelector('.en');if(!en||!excerpt||!registry||!H)return;
+  const en=el.querySelector(side==='translation'?'.zh':'.en');if(!en||!excerpt||!registry||!H)return;
   // Text nodes and their places in the paragraph's words, spaces folded the same way on both sides.
   const nodes:{node:Text;from:number}[]=[];let flat='';const map:number[]=[];
   const walker=document.createTreeWalker(en,NodeFilter.SHOW_TEXT);
@@ -132,7 +132,7 @@
   const el=paraEl(c.key);if(!el)return;
   citeApplied=c.seq;
   untrack(()=>{
-   align(el);markExcerpt(el,c.excerpt);
+   align(el);markExcerpt(el,c.excerpt,c.side);
    flashKey=c.key;setTimeout(()=>{if(flashKey===c.key)flashKey='';},2500);
    // Pages above may still be drawing and push the paragraph down: keep it in place until the reader scrolls.
    let moved=false;const stop=()=>moved=true;
