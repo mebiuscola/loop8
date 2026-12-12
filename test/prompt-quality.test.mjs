@@ -1,4 +1,4 @@
-// Card 026 fixed acceptance tests: consistent renderings across a lecture and across a reference,
+// Card 030 fixed acceptance tests: consistent renderings across a lecture and across a reference,
 // quotations in Deep Dive checked against the supplied original, and prompts that describe the
 // fields the program sends.
 import test from 'node:test';
