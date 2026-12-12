@@ -25,7 +25,7 @@
  let preview=$state<CoursePreview|null>(null);
 
  type Kind='ppt'|'ref';
- // rest = "<ppt|ref>/<sourceId>/p/<page>", or "cite/<ref>": a Reading citation, resolved to its page (card 024)
+ // rest = "<ppt|ref>/<sourceId>/p/<page>", or "cite/<ref>": a Reading citation, resolved to its page (card 025)
  // Each part of the address is its own plain value, so a refresh of the course data (which now
  // arrives whenever anything in the course is saved) never counts as a change of address and
  // never sends the reader back to the page first named in it.
@@ -98,7 +98,7 @@
   if(file){router.remember(href(kind,file.id,n));readerCache.setPage(project.id,kind,file.id,n);}
  }
  function goPage(n:number){if(!total)return;const target=Math.min(total,Math.max(1,n));page=target;jump={page:target,seq:++seq};if(file){router.remember(href(kind,file.id,target));readerCache.setPage(project.id,kind,file.id,target);}}
- // ---- Reading citations (card 024) ----
+ // ---- Reading citations (card 025) ----
  // "cite/<ref>" is looked up once and replaced in history by the page it names, so the browser's
  // back button returns to where the citation was clicked, not to this address.
  const citeRef=$derived(urlKind==='cite'?parts[1]||'':'');

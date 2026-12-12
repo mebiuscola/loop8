@@ -1,4 +1,4 @@
-// Reading citations in AI text (card 024): where each one sits in the bilingual reading page,
+// Reading citations in AI text (card 025): where each one sits in the bilingual reading page,
 // the hover-card switch, the paragraph the reading page should show, and the way back.
 import {api,type CitationLocation} from './api';
 import {courseHref} from './router.svelte';

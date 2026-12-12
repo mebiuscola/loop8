@@ -95,7 +95,7 @@
   jumpTop=scroller.scrollTop;
  });
 
- // ---- A Reading citation (card 024): bring its paragraph into view, flash it, mark the quoted words. ----
+ // ---- A Reading citation (card 025): bring its paragraph into view, flash it, mark the quoted words. ----
  // The quoted words are marked with the browser's CSS highlight, so the text and my notes' marks
  // are left as they are; where the words cannot be found again only the paragraph is marked.
  let flashKey=$state(''),citeApplied=-1;

@@ -108,7 +108,7 @@
  // The list keeps names readable: a short word here, the full status as a tooltip and in the header.
  const short=(st:{kind:string;text:string},key:string)=>taskWord(project.tasks?.[key])||({done:'✓',stale:'待更新',stopped:'已停止',failed:'失败'} as Record<string,string>)[st.kind]||(st.text.startsWith('需要')?'无讲稿':st.text);
  const weekStatus=$derived(weekDiveStatus(project));
- // Coming back from a citation (card 024): the document opens where it was left.
+ // Coming back from a citation (card 025): the document opens where it was left.
  let body=$state<HTMLElement>();
  $effect(()=>{
   const back=citations.back;

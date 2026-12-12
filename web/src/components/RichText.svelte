@@ -2,7 +2,7 @@
  // Renders AI text from lib/markdown.ts data (never as HTML). "chat" is the compact
  // Ask style; "doc" is the reading style used for Deep Dive documents.
  // Class citations become links that open the class at that moment; Reading citations open the
- // cited paragraph in the reading page (CitationLink, card 024).
+ // cited paragraph in the reading page (CitationLink, card 025).
  import {blocks,type Inline} from '../lib/markdown';
  import {clock} from '../lib/classroom';
  import {courseHref} from '../lib/router.svelte';

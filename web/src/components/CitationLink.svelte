@@ -1,5 +1,5 @@
 <script lang="ts">
- // A Reading citation in AI text (card 024). A click opens the cited paragraph in the bilingual
+ // A Reading citation in AI text (card 025). A click opens the cited paragraph in the bilingual
  // reading page of this app; resting on it (or keyboard focus) shows a small card with the quoted
  // words and the paragraph's translation, unless the hover card is turned off (citations.preview).
  import {onDestroy} from 'svelte';
