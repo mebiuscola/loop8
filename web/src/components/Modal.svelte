@@ -20,7 +20,7 @@
  dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 64px);padding:var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);color:var(--fg);box-shadow:var(--shadow-panel);display:flex;flex-direction:column;gap:var(--space-3);}
  dialog:not([open]){display:none;}
  dialog.wide{width:min(820px,calc(100vw - 32px));}
- dialog::backdrop{background:rgba(26,48,47,.32);}
+ dialog::backdrop{background:var(--backdrop);}
  h2{font-size:var(--text-lg);margin:0;}
  .content{overflow:auto;min-height:0;font-size:var(--text-sm);}
  .actions{display:flex;justify-content:flex-end;gap:var(--space-2);}
