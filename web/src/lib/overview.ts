@@ -43,7 +43,7 @@ export function materialView(p:Project,f:SourceFile,reader?:CoursewareReader|Ref
 
  // Reading and BB PDFs are first parsed (their own text layer, MinerU for scans, or an imported parse).
  if(!f.parsed){
-  if(f.parseStatus==='failed')return {kind:'failed',text:'解析失败'+(f.error?' · 详见详情':''),step:{kind:'parse-pdf',label:'重新解析'}};
+  if(f.parseStatus==='failed')return {kind:'failed',text:'解析失败'+(f.error?' · 原因见这一行和“处理记录”':''),step:{kind:'parse-pdf',label:'重新解析'}};
   return {kind:'idle',text:'待解析',step:{kind:'parse-pdf',label:'解析 PDF'}};
  }
  if(f.role==='bb')return {kind:'done',text:'已解析',step:null};

@@ -16,7 +16,7 @@
  import {router,courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
  import {askContext} from '../../lib/ask-context.svelte';
- import {coursewareStatus,referenceStatus,type MaterialStatus} from '../../lib/reading';
+ import {coursewareStatus,referenceStatus,parseFailure,type MaterialStatus} from '../../lib/reading';
  import {isActive,lockText,pdfTaskKey,taskStage,taskWord} from '../../lib/task-controls';
  import {taskDisplay,taskLabel} from '../../lib/status';
  import {citations} from '../../lib/citations.svelte';
@@ -164,7 +164,7 @@
    return status.kind==='idle'?'生成本周课件导读':status.kind==='stale'?'更新本周课件导读':'继续生成导读';
   }
   if(needsReparse)return (current as RR).pdf?'重新解析 PDF':null;
-  if(!file.parsed)return /\.pdf$/i.test(file.name)?'解析 PDF':null;
+  if(!file.parsed)return /\.pdf$/i.test(file.name)?(file.parseStatus==='failed'?'重新解析':'解析 PDF'):null;
   if(status.kind==='done'||status.text==='读取中…')return null;
   return status.kind==='idle'?'翻译这份文献':status.kind==='stale'?'重新翻译':'补译剩余';
  });
@@ -341,7 +341,13 @@
   {:else if file&&loadError[keyOf(kind,file.id)]}
    <div class="empty-card"><h2>无法读取这份材料</h2><p>{loadError[keyOf(kind,file.id)]}</p><div class="actions"><button class="btn" onclick={()=>load(kind,file.id,true)}>重试</button></div></div>
   {:else if file&&kind==='ref'&&!file.parsed}
-   <div class="empty-card"><h2>{file.parseStatus==='running'?'这份参考文献正在解析':'这份参考文献还没有解析'}</h2><p>{file.parseStatus==='running'?'解析完成后，这里会逐页对照原文和译文。':'在本周页开始解析，完成后这里会逐页对照原文和译文。'}</p>{#if file.parseStatus!=='running'}<div class="actions"><a class="btn" href={courseHref(project.id,'overview')}>去本周页</a></div>{/if}</div>
+   {#if file.parseStatus==='failed'}
+    {@const why=parseFailure(file.error)}
+    <!-- Failed: the reason in plain words and what fixes it; the toolbar's 重新解析 is the one main button. -->
+    <div class="empty-card"><h2>这份参考文献解析失败</h2><p>{why.reason}</p>{#if why.settings}<div class="actions"><a class="btn" href="#/settings">去设置填写</a></div>{/if}</div>
+   {:else}
+    <div class="empty-card"><h2>{file.parseStatus==='running'?'这份参考文献正在解析':'这份参考文献还没有解析'}</h2><p>{file.parseStatus==='running'?'解析完成后，这里会逐页对照原文和译文。':'点上方“解析 PDF”，完成后这里会逐页对照原文和译文。'}</p></div>
+   {/if}
   {:else if !current}
    <p class="loading">正在读取…</p>
   {:else if kind==='ppt'}

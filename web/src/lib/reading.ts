@@ -67,3 +67,12 @@ export function referenceStatus(project:Project,file:SourceFile,reader?:Referenc
 export function boldParts(text:string):{text:string;bold:boolean}[]{
  return text.split(/(\*\*[^*\n]+\*\*)/g).filter(Boolean).map(part=>/^\*\*[^*\n]+\*\*$/.test(part)?{text:part.slice(2,-2),bold:true}:{text:part,bold:false});
 }
+
+/** Why parsing a PDF failed, in plain words, and whether filling in settings fixes it (review round 4). */
+export function parseFailure(error?:string):{reason:string;settings:boolean}{
+ const e=(error||'').trim();
+ if(/MinerU[^。]*Token|Token[^。]*MinerU/i.test(e))return {reason:'没有填写 MinerU API Token，扫描版 PDF 需要它来识别文字。',settings:true};
+ if(!e)return {reason:'没有留下具体原因，可以重新解析一次。',settings:false};
+ const first=e.split(/(?<=[。！？.!?])\s*/)[0];
+ return {reason:first.length>120?first.slice(0,118)+'…':first,settings:/设置/.test(first)};
+}

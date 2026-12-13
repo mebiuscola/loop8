@@ -104,7 +104,7 @@
      <ul>
       {#each g.hits as hit,i (hitKey(hit,i))}
        <li><button type="button" class="hit" onclick={()=>search.go(hit)}>
-        <span class="meta"><span class="field {fieldKind(hit)}">{fieldLabel(hit)}</span><span class="week">{weekLabel(hit)}</span><span class="place">{place(hit)}</span></span>
+        <span class="meta" title={weekLabel(hit)+" · "+place(hit)}><span class="field {fieldKind(hit)}">{fieldLabel(hit)}</span><span class="week">{weekLabel(hit)}</span><span class="place">{place(hit)}</span></span>
         <span class="text" lang={hit.field==='translation'||hit.field==='note'?'zh-CN':undefined}>{#each parts(hit.snippet) as part,j (j)}{#if part.mark}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
        </button></li>
       {/each}
@@ -141,7 +141,11 @@
  .hit{display:flex;flex-direction:column;gap:var(--space-1);width:100%;text-align:left;border:0;background:transparent;color:inherit;font:inherit;padding:var(--space-2) var(--space-2);border-radius:var(--radius-sm);cursor:pointer;}
  .hit:hover,.hit:focus-visible{background:var(--accent-soft);outline:0;}
  .hit:focus-visible{box-shadow:inset 0 0 0 2px var(--focus);}
- .meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2);font-size:var(--text-xs);color:var(--fg-subtle);}
+ .meta{display:flex;flex-wrap:nowrap;align-items:baseline;gap:var(--space-2);min-width:0;font-size:var(--text-xs);color:var(--fg-subtle);}
+ /* One line for every source: the place gives way first, then the week (review round 4). */
+ .meta>.field{flex:none;}
+ .meta>.week{flex:0 1 auto;min-width:4em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .meta>.place{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .week{color:var(--fg-muted);font-weight:var(--weight-medium);}
  .field{flex:none;padding:0 var(--space-1);border-left:2px solid currentColor;font-weight:var(--weight-medium);}
  .field.original{color:var(--kind-original);}

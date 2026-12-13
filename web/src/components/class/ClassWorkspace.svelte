@@ -274,4 +274,5 @@
  .hint a{color:var(--accent);}
  progress.asr{width:160px;accent-color:var(--accent);}
  @container (max-width:760px){select{max-width:220px;}}
+ @container (max-width:600px){select{flex:1 1 100%;max-width:none;text-overflow:ellipsis;}}
 </style>
