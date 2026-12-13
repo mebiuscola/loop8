@@ -221,6 +221,10 @@
   if(kind==='ppt'&&list.length>1&&action)out.push({text:'课件导读按整周生成，会一起处理本周全部课件。'});
   return out;
  });
+ // Notes about how the original page is drawn (近似效果 etc.) are not said in the notice line: they
+ // live under ⋯ › 关于这份材料, next to 原页预览… (design review 2026-12-13). Other facts: one is said.
+ const lead=$derived(hasLead?null:about.find(a=>!a.preview)??null);
+ const aboutRest=$derived(about.filter(a=>a!==lead));
  let dialog=$state<''|'preview'|'trial'|'retry'>(''),dialogPage=$state(0);
  function openDialog(kind:'preview'|'trial'|'retry',pageIndex=page-1){menuOpen=false;dialogPage=pageIndex;dialog=kind;}
 </script>
@@ -246,7 +250,7 @@
     {#if printed}<span class="printed" title="书上印的页码">印刷页 {printed}</span>{/if}
     <button class="btn btn-quiet icon" onclick={()=>goPage(page+1)} disabled={!total||page>=total} title="下一页"><Icon name="chevron-right" size={16}/></button>
    </div>
-   <fieldset class="cols" aria-label="显示"><span class="cols-label">显示</span><span class="seg multi">
+   <fieldset class="cols" aria-label="显示"><span class="seg seg-sm multi">
     <label><input type="checkbox" bind:checked={columns[kind].original}/>原页</label>
     <label><input type="checkbox" bind:checked={columns[kind].translation}/>译文</label>
     {#if kind==='ppt'}<label><input type="checkbox" bind:checked={columns.ppt.notes}/>细读</label>{/if}
@@ -254,7 +258,7 @@
   {/if}
 
   <div class="end">
-   {#if file&&status}{@const display=taskDisplay(task)||taskDisplay(pdfTask?.status==='cancelled'?pdfTask:undefined)||status}<span class="st"><StatusBadge kind={display.kind} text={display.text}/></span>{/if}
+   {#if file&&status}{@const display=taskDisplay(task)||taskDisplay(pdfTask?.status==='cancelled'?pdfTask:undefined)||status}<span class="st" class:idle={display.kind==='idle'}><StatusBadge kind={display.kind} text={display.text}/></span>{/if}
    {#if task&&isActive(task)}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
    {:else if action}<button class="btn btn-primary" onclick={start} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button>{/if}
    <div class="menu" bind:this={menuWrap}>
@@ -267,6 +271,11 @@
        <div class="menu-sep" role="separator"></div>
        <span class="menu-label">高级</span>
        <button role="menuitem" onclick={()=>openDialog('retry')}>用其他模型补译…</button>
+      {/if}
+      {#if file&&aboutRest.length}
+       <div class="menu-sep" role="separator"></div>
+       <span class="menu-label">关于这份材料</span>
+       {#each aboutRest as n,i (i)}<p class="menu-note" title={n.detail||undefined}>{n.text}</p>{/each}
       {/if}
       {#if file&&kind==='ppt'}
        <div class="menu-sep" role="separator"></div>
@@ -281,14 +290,14 @@
  </div>
 
  {#if !file&&focusHere&&focus?.message}<div class="ws-notice"><span class="cite-msg" role="status">{focus.message}</span></div>{/if}
- {#if file&&status&&(actionError||focusHere&&focus?.message||isActive(task)&&taskStage(task)||otherTasks.length||kind==='ppt'&&materialLock||about.length)}
+ {#if file&&status&&(actionError||focusHere&&focus?.message||isActive(task)&&taskStage(task)||otherTasks.length||kind==='ppt'&&materialLock||lead)}
   <div class="ws-notice" class:warn={!!actionError}>
    {#if actionError}<ErrorNote text={actionError}/>{/if}
    {#if focusHere&&focus?.message}<span class="cite-msg" role="status">{focus.message}</span>
    {:else if !actionError}
     {#if isActive(task)&&taskStage(task)}<span>{taskStage(task)}</span>
     {:else if kind==='ppt'&&materialLock}<span>{materialLock}</span>
-    {:else if about.length}<span title={about[0].detail||undefined}>{about[0].text}</span>{#if about[0].preview}<button class="link" onclick={()=>openDialog('preview')}>原页预览设置…</button>{/if}
+    {:else if lead}<span title={lead.detail||undefined}>{lead.text}</span>
     {/if}
    {/if}
    {#each otherTasks as other (other.key)}
@@ -296,11 +305,6 @@
      <TaskButtons courseId={project.id} taskKey={other.key} task={other.task}/>
     </span>
    {/each}
-   {#if about.length>(hasLead?0:1)}
-    <details class="end"><summary>{hasLead?'关于这份材料（'+about.length+'）':'还有 '+(about.length-1)+' 条说明'}</summary>
-     <ul class="about">{#each about.slice(hasLead?0:1) as n,i (i)}<li>{n.text}{#if n.preview}{' '}<button class="link" onclick={()=>openDialog('preview')}>原页预览设置…</button>{/if}{#if n.detail}<small>{n.detail}</small>{/if}</li>{/each}</ul>
-    </details>
-   {/if}
   </div>
  {/if}
 
@@ -336,7 +340,6 @@
 <style>
  .read{display:flex;flex-direction:column;height:100%;min-height:0;container-type:inline-size;}
  /* A narrower work area keeps the toolbar on one line: the primary button already says what is missing. */
- @container (max-width:900px){.cols-label{display:none;}}
  .task-line{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);}
  select{min-width:0;max-width:340px;font-size:var(--text-sm);}
  .pager{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-sm);color:var(--fg-muted);}
@@ -344,18 +347,18 @@
  .pager input{width:52px;padding:0 4px;text-align:center;-moz-appearance:textfield;appearance:textfield;}
  .pager input::-webkit-inner-spin-button,.pager input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
  .cols{display:flex;align-items:center;gap:var(--space-2);margin:0;padding:0;border:0;}
- .cols-label{font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);}
  .seg.multi>label{position:relative;}
- /* The column toggles: several can be on at once, each a pill that lights up when on. */
- .seg.multi>label:has(input:checked){color:var(--accent-strong);}
+ /* The column toggles can be on together: an on toggle is accent text on an accent tint, an off one plain. */
+ .seg.multi>label:has(input:checked){background:var(--accent-soft);color:var(--accent-strong);box-shadow:none;}
+ /* In a narrower work area a "not started" chip gives way: the primary button next to it already says what is missing. */
+ @container (max-width:1000px){.st.idle:has(+ .btn-primary){display:none;}}
+ /* Groups in the toolbar are set apart by a thin rule. */
+ .pager,.cols{padding-left:var(--space-3);border-left:1px solid var(--line);}
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
  .menu{position:relative;}
- .about{margin:var(--space-2) 0 0;padding-left:var(--space-4);display:flex;flex-direction:column;gap:var(--space-1);color:var(--fg-muted);font-size:var(--text-xs);}
- .about small{display:block;color:var(--fg-subtle);}
- details.end{margin-left:auto;}
+ .menu-note{margin:0;padding:4px 12px;max-width:300px;font-size:var(--text-xs);line-height:1.5;color:var(--fg-muted);white-space:normal;}
  .cite-msg{color:var(--fg);}
  .back{flex:none;color:var(--accent-strong);}
- .link{border:0;background:none;padding:0;color:var(--accent);font-size:inherit;cursor:pointer;}
  .body{flex:1;min-height:0;position:relative;}
  .loading{padding:var(--space-5);color:var(--fg-muted);}
 </style>

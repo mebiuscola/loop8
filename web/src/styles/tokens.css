@@ -73,12 +73,12 @@
 
  /* Status (the six status words of docs/IA-PROPOSAL.md). */
  --status-idle-fg:#56505e;    --status-idle-bg:#efe9dc;
- --status-running-fg:#33608c; --status-running-bg:#e6eef7;
+ --status-running-fg:#5b5793; --status-running-bg:#ecebf5;
  --status-stopped-fg:#56505e; --status-stopped-bg:#e9e3d5;
  --status-failed-fg:#a3362c;  --status-failed-bg:#f6e1dc;
  --status-done-fg:#2f6b4a;    --status-done-bg:#e3f0e6;
  /* Progress marks (three parts of a week): distinct hues, not shades of one. */
- --progress-done:var(--lavender-600); --progress-running:#6f93c2; --progress-idle:var(--paper-250); --progress-failed:#a3362c;
+ --progress-done:var(--lavender-600); --progress-running:#9d99c4; --progress-idle:var(--paper-250); --progress-failed:#a3362c;
  --status-stale-fg:#8a5a12;   --status-stale-bg:#f7e8c6;
 
  /* Content kinds: original page / translation / classroom speech / AI analysis. */
@@ -106,7 +106,7 @@
     translations, transcripts, quotes) in 思源宋体 / Noto Serif SC. All three are bundled (OFL), never
     loaded from the network. The serif sits one weight step above the sans so its thin strokes read. */
  --font-sans:"Inter Variable","Noto Sans SC Variable","Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
- --font-serif:"Noto Serif SC Variable","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+ --font-serif:"Source Serif 4 Variable","Noto Serif SC Variable","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
  --font-ui:var(--font-sans);
  --font-display:var(--font-serif);
  --font-reading:var(--font-serif);
@@ -120,8 +120,9 @@
  --text-reading:16px;   /* reading text in the serif */
  --weight-regular:400;
  --weight-medium:500;
- --weight-bold:600;
- --weight-heavy:700;
+ --weight-bold:500;    /* emphasis in Chinese UI text: 500, never heavier (design review 2026-12-13) */
+ --weight-heavy:600;   /* card and section titles */
+ --weight-title:700;   /* page titles */
  --weight-reading:500;  /* the serif's body weight */
  --tracking-tight:-0.011em;   /* Inter at display sizes */
 
@@ -154,4 +155,7 @@
  --topbar-height:56px;
  --ask-width:380px;
  --page-wide:1240px;   /* home, course and week pages */
+ --card-pad:24px;
+ --card-gap:16px;
+ --measure:68ch;       /* reading line length */
 }

@@ -25,13 +25,23 @@
  const courseIndexId=$derived(router.route.page==='courseIndex'?router.route.courseId:null);
  const grouped=$derived(groupWeeks(store.courses,store.projects));
 
- // ---- folded groups, remembered in this browser ----
- const FOLD_KEY='classroom.next.foldedCourses';
- let folded=$state<string[]>((()=>{try{return JSON.parse(localStorage.getItem(FOLD_KEY)||'[]');}catch{return [];}})());
- function toggleFold(id:string){
-  folded=folded.includes(id)?folded.filter(x=>x!==id):[...folded,id];
-  try{localStorage.setItem(FOLD_KEY,JSON.stringify(folded));}catch{/* private mode */}
+ // ---- open and folded groups, remembered in this browser ----
+ // A long list (more than 12 weeks) opens only the course you are in; the others stay folded until
+ // opened. A course opened or folded by hand stays that way (design review 2026-12-13).
+ const OPEN_KEY='classroom.next.openCourses',FOLD_KEY='classroom.next.foldedCourses';
+ let choice=$state<Record<string,boolean>>((()=>{
+  try{const saved=localStorage.getItem(OPEN_KEY);if(saved)return JSON.parse(saved);
+   return Object.fromEntries((JSON.parse(localStorage.getItem(FOLD_KEY)||'[]') as string[]).map(id=>[id,false]));}
+  catch{return {};}
+ })());
+ const crowded=$derived(store.projects.length>12);
+ const currentCourse=$derived(activeId?(store.projects.find(p=>p.id===activeId)?.courseId??''):courseIndexId);
+ const isOpen=(id:string)=>id in choice?choice[id]:(!crowded||id===currentCourse);
+ function setOpen(id:string,open:boolean){
+  choice={...choice,[id]:open};
+  try{localStorage.setItem(OPEN_KEY,JSON.stringify(choice));}catch{/* private mode */}
  }
+ function toggleFold(id:string){setOpen(id,!isOpen(id));}
 
  // ---- new course ----
  let creatingCourse=$state(false),courseName=$state(''),courseError=$state(''),busy=$state(false);
@@ -39,7 +49,7 @@
   event?.preventDefault();if(!courseName.trim())return;
   busy=true;courseError='';
   try{const c=await api.createCourse(courseName.trim());await store.refresh();creatingCourse=false;courseName='';openAddWeek(c.id);
-   folded=folded.filter(x=>x!==c.id);}
+   setOpen(c.id,true);}
   catch(e){courseError=fail(e);}
   finally{busy=false;}
  }
@@ -111,7 +121,7 @@
 
    <div class="section-label">课程</div>
    {#each grouped.groups as g (g.id)}
-    {@const open=!folded.includes(g.id)}
+    {@const open=isOpen(g.id)}
     <section class="group" aria-label={'课程 '+g.name}>
      <div class="row group-head" class:active={courseIndexId===g.id}>
       <button class="ico chev" onclick={()=>toggleFold(g.id)} aria-expanded={open} aria-label={(open?'收起':'展开')+'「'+g.name+'」'} title={open?'收起这门课':'展开这门课'}>
@@ -151,7 +161,7 @@
    {/each}
 
    {#if grouped.loose.length}
-    {@const open=!folded.includes('')}
+    {@const open=isOpen('')}
     <section class="group" aria-label="未归类">
      <div class="row group-head">
       <button class="ico chev" onclick={()=>toggleFold('')} aria-expanded={open} aria-label={open?'收起「未归类」':'展开「未归类」'} title={open?'收起':'展开'}>
@@ -221,7 +231,7 @@
  {#if p.week}
   {@const topic=weekTopic(p,courseName)}
   <!-- One inline run, so the text reads "W4 · Name" (the dot is kept for screen readers and copy, not shown). -->
-  <span class="label"><span class="wk">W{p.week}</span>{#if topic}<span class="sep">{' · '}</span>{topic}{/if}</span>
+  <span class="label"><span class="wk">W{p.week}</span>{#if topic}<span class="sep">{' · '}</span><span class="topic">{topic}</span>{:else}<span class="sep">{' · '}</span><span class="topic untitled">未命名</span>{/if}</span>
  {:else}
   <span class="label">{p.name}</span>
  {/if}
@@ -306,13 +316,13 @@
  .toggle{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
  .toggle:hover{background:var(--bg-sidebar-hover);color:var(--fg);}
 
- .list{position:relative;flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding:var(--space-1) var(--space-3) var(--space-3);}
+ .list{position:relative;flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;display:flex;flex-direction:column;padding:var(--space-1) var(--space-2) var(--space-6) var(--space-3);-webkit-mask-image:linear-gradient(to bottom,black calc(100% - 24px),transparent);mask-image:linear-gradient(to bottom,black calc(100% - 24px),transparent);}
  .nav{display:flex;flex-direction:column;gap:2px;margin-bottom:var(--space-4);}
- .section-label{padding:0 10px;margin-bottom:var(--space-1);font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-sidebar-muted);}
+ .section-label{padding:0 10px;margin-bottom:var(--space-1);font-size:12px;font-weight:var(--weight-medium);color:var(--fg-sidebar-muted);}
 
  .row{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 10px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar);font-size:var(--text-sm);font-weight:var(--weight-medium);text-align:left;text-decoration:none;transition:background var(--ease),color var(--ease);}
- .row:hover{background:var(--bg-sidebar-hover);color:var(--fg);}
- .row.active{background:var(--bg-sidebar-active);color:var(--fg-sidebar-active);font-weight:var(--weight-bold);box-shadow:var(--shadow-seg);}
+ .row:hover{background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--fg);}
+ .row.active{background:var(--bg-raised);color:var(--fg-sidebar-active);font-weight:var(--weight-medium);box-shadow:inset 0 0 0 1px var(--line);}
  .ico{flex:none;display:grid;place-items:center;width:20px;height:20px;color:var(--fg-sidebar-muted);}
  .row.active .ico{color:var(--accent);}
  .label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -320,12 +330,12 @@
 
  .group{display:flex;flex-direction:column;margin-bottom:2px;}
  .group-head{padding-right:4px;}
- .group-head .label{font-weight:var(--weight-bold);color:var(--fg);}
+ .group-head .label{font-family:var(--font-serif);font-size:15px;font-weight:var(--weight-bold);color:var(--fg);font-optical-sizing:auto;}
  .chev{padding:0;border:0;border-radius:4px;background:transparent;}
  .chev:hover{color:var(--fg);}
  .group-link{align-self:stretch;display:flex;align-items:center;text-decoration:none;}
  .fold{padding:0;border:0;background:transparent;text-align:left;align-self:stretch;}
- .count{font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--fg-sidebar-muted);}
+ .count{font-size:12px;font-weight:var(--weight-regular);color:var(--fg-sidebar-muted);font-variant-numeric:tabular-nums;}
  .more{display:none;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
  .more:hover{background:var(--bg-sidebar-hover);color:var(--fg);}
  /* The week count gives way to ⋯ on hover, keyboard focus, or while the menu is open. */
@@ -335,9 +345,12 @@
  @media (hover:none){.group-head .more{display:grid;}.group-head .count{display:none;}}
 
  .weeks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;}
- .week{height:32px;}
+ .week{height:32px;padding-left:22px;}
+ .week .topic{font-family:var(--font-serif);font-size:15px;font-weight:var(--weight-regular);color:var(--fg-muted);font-optical-sizing:auto;}
+ .week.active .topic{font-weight:var(--weight-medium);color:var(--accent);}
+ .week .topic.untitled{font-family:var(--font-ui);font-size:13px;color:var(--fg-subtle);}
  .week .trail{min-width:7px;order:3;}
- .wk{display:inline-block;min-width:30px;font-variant-numeric:tabular-nums;font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-sidebar-muted);}
+ .wk{display:inline-block;width:28px;font-family:var(--font-ui);font-variant-numeric:tabular-nums;font-size:12px;font-weight:var(--weight-medium);color:var(--fg-subtle);}
  .sep{color:transparent;white-space:pre;}
  .row.active .wk{color:var(--accent);}
  .sub-action{color:var(--fg-sidebar-muted);font-size:var(--text-xs);}
@@ -351,7 +364,7 @@
  .empty{margin:0;padding:var(--space-1) 10px var(--space-1) 40px;font-size:var(--text-xs);color:var(--fg-sidebar-muted);list-style:none;}
  .error{margin:var(--space-1) 10px 0;font-size:var(--text-xs);color:var(--status-failed-fg);}
 
- .foot{flex:none;padding:var(--space-2) var(--space-3) var(--space-3);border-top:1px solid var(--line);}
+ .foot{flex:none;padding:var(--space-2) 16px var(--space-3) var(--space-3);border-top:1px solid var(--line);}
  .version{font-size:var(--text-xs);font-weight:var(--weight-regular);color:var(--fg-sidebar-muted);}
 
  /* Collapsed: a 64px rail of 40px tiles, all centred on one vertical line. */

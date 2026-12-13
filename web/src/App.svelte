@@ -172,7 +172,7 @@
  }
  .main{display:flex;flex-direction:column;min-width:0;min-height:0;}
  /* Only the content scrolls; the top bar never moves. */
- .content{flex:1;overflow:auto;padding:var(--space-4) var(--space-5);}
+ .content{flex:1;overflow:auto;scrollbar-gutter:stable;padding:var(--space-4) var(--space-5);}
  /* Workspaces with their own toolbar and scrolling fill the area edge to edge. */
  .content.flush{padding:0;overflow:hidden;}
  .banner{margin:0;padding:var(--space-2) var(--space-5);background:var(--status-failed-bg);color:var(--status-failed-fg);font-size:var(--text-sm);}

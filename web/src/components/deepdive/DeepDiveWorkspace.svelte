@@ -172,7 +172,7 @@
   {#if isWeek}
    <div class="scope" role="group" aria-label="纳入的课堂">
     <span class="scope-label">纳入：</span>
-    <span class="always">本周教学材料</span>
+    <label class="always" title="始终纳入：整周 Deep Dive 总会分析本周教学材料"><input type="checkbox" checked disabled/>本周教学材料</label>
     {#each sessions as s (s.id)}
      <label class:off={!s.generation} title={s.generation?(scriptStale(project,s)?'讲稿待更新：纳入后会注明使用的是旧讲稿':''):'这节课还没有讲稿，不能纳入'}>
       <input type="checkbox" checked={choice.has(s.id)} disabled={!s.generation||active} onchange={e=>toggle(s.id,(e.currentTarget as HTMLInputElement).checked)}/>
@@ -214,7 +214,7 @@
    {:else if !result.available}
     <div class="empty-card">
      <h2>{active?'正在生成':session?'还没有本节 Deep Dive':'还没有整周 Deep Dive'}</h2>
-     <p>{active?'生成在后台进行，可以先去读别的材料；完成后会显示在这里。':session?'根据这节课的讲稿和本周相关材料生成分析，不会纳入其他课堂的发言。':'分析本周教学材料和上面勾选的课堂。一节课都不勾时，只分析教学材料。'}</p>
+     <p>{active?'生成在后台进行，可以先去读别的材料；完成后会显示在这里。':session?'根据这节课的讲稿和本周相关材料生成分析，不会纳入其他课堂的发言。':'分析本周教学材料和上面勾选的课堂；一节都不勾时只分析教学材料。'}</p>
      {#if !active&&action&&canGenerate}<div class="actions"><button class="btn btn-primary" onclick={generate} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button></div>{/if}
     </div>
    {:else if docError}
@@ -263,7 +263,7 @@
  .menu{position:relative;}
  .scope{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-4);min-height:44px;padding:var(--space-2) var(--space-5);border-bottom:1px solid var(--line);background:var(--paper-50);font-size:var(--text-sm);}
  .scope-label{color:var(--fg-muted);font-size:var(--text-xs);font-weight:var(--weight-bold);}
- .always{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:var(--radius-pill);background:var(--accent-soft);color:var(--accent-strong);font-size:var(--text-xs);font-weight:var(--weight-bold);}
+ .scope label.always{cursor:default;}
  .scope label{display:flex;align-items:center;gap:var(--space-2);cursor:pointer;}
  .scope label.off{color:var(--fg-subtle);cursor:default;}
  .scope small{color:var(--fg-muted);font-size:var(--text-xs);}

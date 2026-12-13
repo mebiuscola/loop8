@@ -183,12 +183,14 @@
     {@const prev=paragraphs[i-1]}
     <section class="para" class:playing={i===active} class:flash={i===flash} data-p={i}>
      <div class="meta">
-      <button class="time" type="button" onclick={()=>seek(i)} disabled={!playable} title={playable?'从这里播放':audio?'录音未关联当前字幕':'上传录音后可播放'}>{playable?'▶ ':''}{clock(p.startMs)}</button>
+      <button class="time" type="button" onclick={()=>seek(i)} disabled={!playable} title={playable?'从这里播放':audio?'录音未关联当前字幕':'上传录音后可播放'}>{#if playable}<Icon name="play" size={10}/>{/if}{clock(p.startMs)}</button>
       {#if !prev||prev.speaker!==p.speaker||chapters.has(i)}<span class="speaker {p.speaker==='Lecturer'?'lecturer':p.speaker==='Student'?'student':'unclear'}">{speakerLabel[p.speaker]}</span>{/if}
       {#if issues.has(i)}<span class="check" title={issues.get(i)!.join('；')}>待核对</span>{/if}
      </div>
+     <div class="lines {p.speaker==='Lecturer'?'lecturer':p.speaker==='Student'?'student':'unclear'}">
      <p class="en" lang="en" data-note-anchor={anchorText(p.startMs,'original')}><NoteText text={p.english} marks={marksFor(mine.placed,p.id,'original')} terms={concepts.terms(p.english)} links={links.get(p.id)}/></p>
      <p class="zh" lang="zh-CN" data-note-anchor={anchorText(p.startMs,'translation')}><NoteText text={p.chinese} marks={marksFor(mine.placed,p.id,'translation')}/></p>
+     </div>
      <NoteCards items={mine.placed.filter(x=>x.para===p.id)} onplay={playable?seekMs:undefined}/>
      <AddNote anchor={anchor(p.startMs)}/>
      <details class="source">
@@ -262,8 +264,8 @@
 
 <style>
  .class-reader{display:flex;flex-direction:column;height:100%;min-height:0;container-type:inline-size;}
- .scroll{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:var(--space-5);padding:var(--space-4) var(--space-5) var(--space-6);}
- .text{max-width:820px;width:100%;justify-self:center;}
+ .scroll{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:var(--space-5);padding:var(--space-4) var(--space-5) var(--space-6);}
+ .text{max-width:700px;width:100%;justify-self:center;}
  .legend{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-5);margin:0 0 var(--space-4);color:var(--fg-muted);font-size:var(--text-xs);}
  .links-switch{display:inline-flex;align-items:center;gap:var(--space-1);cursor:pointer;}
  h2{font-size:var(--text-lg);margin:var(--space-5) 0 var(--space-3);padding-top:var(--space-2);border-top:1px solid var(--line);}
@@ -271,16 +273,22 @@
  .para.playing{background:var(--status-running-bg);}
  .para.flash{box-shadow:inset 3px 0 0 var(--accent);background:var(--accent-soft);transition:background .6s;}
  .meta{display:flex;align-items:center;gap:var(--space-2);margin-bottom:var(--space-1);}
- .time{border:0;background:transparent;padding:0;font-size:var(--text-xs);color:var(--accent);font-variant-numeric:tabular-nums;cursor:pointer;}
+ .time{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;padding:0;font-size:var(--text-xs);color:var(--fg-muted);font-variant-numeric:tabular-nums;cursor:pointer;}
+ .time:hover:not(:disabled){color:var(--accent-strong);}
  .time:disabled{color:var(--fg-muted);cursor:default;}
  .speaker{padding:1px var(--space-2);border-radius:999px;font-size:var(--text-xs);font-weight:var(--weight-bold);}
- .speaker.lecturer{color:var(--kind-speech);background:var(--status-running-bg);}
- .speaker.student{color:var(--status-done-fg);background:var(--status-done-bg);}
- .speaker.unclear{color:var(--status-stopped-fg);background:var(--status-stopped-bg);}
+ /* Who spoke is identity, not status: neutral tags, the lecturer in the accent tint. */
+ .speaker.lecturer{color:var(--accent-strong);background:var(--accent-soft);}
+ .speaker.student{color:var(--fg);background:var(--paper-150);}
+ .speaker.unclear{color:var(--fg-muted);outline:1px dashed var(--line-strong);outline-offset:-1px;}
  .check{font-size:var(--text-xs);color:var(--status-stopped-fg);}
- .en,.zh{margin:0;padding-left:var(--space-3);white-space:pre-wrap;line-height:1.7;font-family:var(--font-reading);font-weight:var(--weight-reading);}
- .en{border-left:2px solid var(--kind-speech);font-size:var(--text-md);}
- .zh{border-left:2px solid var(--kind-translation);margin-top:var(--space-1);font-size:var(--text-reading);color:var(--ink-700);}
+ /* One rule beside the passage, its colour saying who spoke; English above, the Chinese translation below in a quieter tone. */
+ .lines{padding-left:var(--space-3);border-left:2px solid var(--line-strong);}
+ .lines.lecturer{border-left-color:var(--accent);}
+ .lines.unclear{border-left-style:dashed;}
+ .en,.zh{margin:0;white-space:pre-wrap;line-height:1.7;font-family:var(--font-reading);font-weight:var(--weight-reading);}
+ .en{font-size:var(--text-reading);font-weight:var(--weight-regular);color:var(--fg);}
+ .zh{margin-top:6px;font-size:15px;color:var(--fg-muted);}
  /* 来源与核对: out of the way until the paragraph is pointed at or focused (C7). */
  .source{position:absolute;top:var(--space-2);right:84px;font-size:var(--text-xs);color:var(--fg-muted);opacity:0;transition:opacity .15s;}
  .para:hover .source,.para:focus-within .source,.source[open]{opacity:1;}
@@ -309,7 +317,7 @@
  .seek:focus-visible{outline:none;}
  .seek:focus-visible::-webkit-slider-thumb{box-shadow:var(--focus-ring);}
  .rate{width:84px;height:var(--control-sm);font-size:var(--text-xs);}
- .note-now{color:var(--kind-mine);border-color:var(--note-card-line);background:var(--note-card-bg);}
+ .note-now{color:var(--accent-strong);border-color:var(--accent-line);}
  .more{position:relative;display:inline-flex;}
  .tick{margin-left:auto;padding-left:var(--space-4);color:var(--accent);display:inline-flex;}
  .offset{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-3);}

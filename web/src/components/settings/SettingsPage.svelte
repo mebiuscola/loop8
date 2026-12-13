@@ -131,23 +131,27 @@
 </div>
 
 <style>
- .settings{display:grid;grid-template-columns:220px minmax(0,1fr);height:100%;min-height:0;}
- .nav{display:flex;flex-direction:column;gap:2px;padding:var(--space-4) var(--space-3);border-right:1px solid var(--line);background:var(--paper-50);}
- .nav button{display:flex;justify-content:space-between;align-items:center;height:36px;text-align:left;padding:0 var(--space-3);border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-sidebar);}
- .nav button:hover{background:var(--bg-hover);color:var(--fg);}
- .nav button.on{background:var(--bg-raised);border-color:var(--line);box-shadow:var(--shadow-card);color:var(--fg);font-weight:var(--weight-bold);}
- .dot{color:var(--status-stopped-fg);font-size:10px;}
- .main{display:flex;flex-direction:column;min-height:0;}
- .body{flex:1;overflow:auto;padding:var(--space-6) var(--space-6) 64px;}
+ .settings{display:flex;flex-direction:column;height:100%;min-height:0;}
+ /* Sections are tabs above the page, so settings never add a third column next to the app sidebar. */
+ .nav{display:flex;gap:var(--space-5);flex:none;padding:0 max(var(--space-6),calc((100% - 720px) / 2));border-bottom:1px solid var(--line);background:var(--bg-app);overflow-x:auto;}
+ .nav button{position:relative;display:flex;align-items:center;gap:6px;height:44px;padding:0;border:0;border-radius:0;background:transparent;font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-muted);white-space:nowrap;}
+ .nav button:hover{color:var(--fg);}
+ .nav button.on{color:var(--accent);}
+ .nav button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--accent);}
+ .nav button:focus-visible{outline:0;box-shadow:var(--focus-ring);border-radius:4px;}
+ .dot{width:6px;height:6px;border-radius:50%;background:var(--status-stopped-fg);font-size:0;}
+ .main{flex:1;display:flex;flex-direction:column;min-height:0;}
+ .body{flex:1;overflow:auto;scrollbar-gutter:stable both-edges;padding:32px var(--space-6) 64px;}
+ .body>*{max-width:720px;margin-left:auto;margin-right:auto;}
  h1{font-size:var(--text-2xl);}
- .lead{margin:var(--space-1) 0 var(--space-5);color:var(--fg-muted);font-size:var(--text-sm);font-weight:var(--weight-regular);}
- .cards{display:flex;flex-direction:column;gap:var(--space-4);max-width:880px;}
- .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
- .card header h2{font-size:var(--text-lg);}
- .card header p{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
+ .lead{margin:var(--space-2) auto var(--space-5);max-width:720px;color:var(--fg-muted);font-size:var(--text-sm);font-weight:var(--weight-regular);text-wrap:pretty;}
+ .cards{display:flex;flex-direction:column;gap:var(--card-gap);}
+ .card{padding:var(--card-pad);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
+ .card header h2{font-size:18px;font-weight:var(--weight-heavy);}
+ .card header p{margin:var(--space-1) 0 0;max-width:640px;color:var(--fg-muted);font-size:var(--text-sm);text-wrap:pretty;}
  .check{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm);}
  .tests{display:flex;gap:var(--space-2);}
- .savebar{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3);padding:var(--space-3) var(--space-6);border-top:1px solid var(--line);background:var(--bg-raised);}
+ .savebar{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3);padding:var(--space-3) max(var(--space-6),calc((100% - 720px) / 2));border-top:1px solid var(--line);background:var(--bg-raised);}
  .state{font-size:var(--text-sm);color:var(--fg-muted);}
  .state.warn{color:var(--status-stopped-fg);}
  .error{color:var(--status-failed-fg);}

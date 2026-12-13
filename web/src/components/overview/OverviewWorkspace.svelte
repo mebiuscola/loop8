@@ -385,11 +385,13 @@
  .ring{padding:var(--space-5);display:flex;align-items:center;}
  .ring ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3);width:100%;}
  .ring li{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:var(--text-sm);}
- .ring .bar{height:6px;border-radius:3px;background:var(--paper-200);}
- .ring li.done .bar{background:var(--progress-done);}
- .ring li.running .bar{background:var(--progress-running);}
- .ring li.failed .bar{background:var(--status-failed-fg);}
- .ring li .part{display:flex;align-items:center;gap:var(--space-2);height:24px;font-weight:var(--weight-heavy);white-space:nowrap;}
+ /* Filled by how far the part has come: empty, half (under way), full; a failure shows full in red. */
+ .ring .bar{position:relative;height:4px;border-radius:2px;background:var(--progress-idle);overflow:hidden;}
+ .ring .bar::after{content:'';position:absolute;inset:0 auto 0 0;width:0;border-radius:2px;background:var(--progress-done);}
+ .ring li.done .bar::after{width:100%;}
+ .ring li.running .bar::after{width:50%;}
+ .ring li.failed .bar::after{width:100%;background:var(--progress-failed);}
+ .ring li .part{display:flex;align-items:center;gap:var(--space-2);height:24px;font-weight:var(--weight-medium);white-space:nowrap;}
  .ring li small{font-size:var(--text-xs);color:var(--fg-muted);}
  .ring li.failed small{color:var(--status-failed-fg);}
 

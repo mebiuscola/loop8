@@ -83,8 +83,9 @@
 <div class="original" bind:this={host} style:--aspect={aspect}>
  {#if mode==='cached'}
   <figure class="slide" class:ready={phase==='ready'}>
-   {#if near}<img src={imageUrl} alt={'课件原页 第 '+n+' 页'} decoding="async" onload={()=>phase='ready'} onerror={()=>{phase='error';note='原页预览读取失败。可在"⋯ › 原页预览"中改用其他方式。';}}/>{/if}
-   {#if phase!=='ready'}<figcaption>{phase==='error'?note:'正在加载原页…'}</figcaption>{/if}
+   {#if near}<img src={imageUrl} alt={'课件原页 第 '+n+' 页'} decoding="async" onload={()=>phase='ready'} onerror={()=>{phase='error';note='可在右上角"⋯ › 原页预览"中改用其他方式显示。';}}/>{/if}
+   {#if phase==='error'}<figcaption class="failed"><strong>原页预览读取失败</strong><span>{note}</span></figcaption>
+   {:else if phase!=='ready'}<figcaption>正在加载原页…</figcaption>{/if}
   </figure>
  {:else if mode==='pdf'}
   <figure class="slide" class:ready={phase==='ready'}>
@@ -111,5 +112,8 @@
  iframe{display:block;width:100%;height:100%;border:0;background:var(--white);}
  .slide.live:not(.ready) iframe{position:absolute;inset:0;opacity:0;}
  figcaption{padding:var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);text-align:center;}
+ figcaption.failed{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:440px;}
+ figcaption.failed strong{font-size:15px;font-weight:var(--weight-heavy);color:var(--fg);}
+ figcaption.failed span{font-size:var(--text-sm);text-wrap:pretty;}
  .warn{margin:var(--space-1) 0 0;font-size:var(--text-xs);color:var(--status-stopped-fg);}
 </style>

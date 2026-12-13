@@ -32,10 +32,10 @@ test('the theme is warm beige with cream cards and a soft lavender accent',()=>{
 test('controls in a bundled sans, titles and reading text in the bundled serif, sizes from 13px',()=>{
  assert.equal(token('font-ui'),'var(--font-sans)','controls, lists and labels use the sans');
  for(const name of ['font-display','font-reading'])assert.equal(token(name),'var(--font-serif)',`--${name} uses the serif`);
- assert.match(token('font-serif'),/^"Noto Serif SC Variable"/);
+ assert.match(token('font-serif'),/^"Source Serif 4 Variable","Noto Serif SC Variable"/);
  assert.match(token('font-sans'),/^"Inter Variable","Noto Sans SC Variable"/);
  const main=readFileSync(join(root,'main.ts'),'utf8');
- for(const pkg of ['noto-serif-sc','noto-sans-sc','inter'])assert.match(main,new RegExp(`import '@fontsource-variable/${pkg}'`),`${pkg} is bundled with the app, not loaded from the network`);
+ for(const pkg of ['source-serif-4','noto-serif-sc','noto-sans-sc','inter'])assert.match(main,new RegExp(`import '@fontsource-variable/${pkg}'`),`${pkg} is bundled with the app, not loaded from the network`);
  for(const m of tokens.matchAll(/--text-[a-z0-9]+:(\d+)px/g))assert.ok(Number(m[1])>=13,`font size ${m[0]} is at least 13px`);
  assert.ok(Number(token('text-reading').replace('px',''))>=16,'reading text is at least 16px');
 });

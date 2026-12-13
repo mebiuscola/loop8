@@ -34,20 +34,24 @@
  <header>
   <div>
    <h1>概念索引</h1>
-   <p class="lead">同一个人物、概念、文本或主题在不同周、不同课里出现的地方。只在原文里查找（课件、参考文献、课堂讲稿），译文和 AI 内容不算。</p>
+   <p class="lead">同一个人物、概念或文本在不同周、不同课里出现的地方。只查原文，不含译文和 AI 内容。</p>
   </div>
-  {#if concepts.list.length}<button class="btn btn-primary" type="button" onclick={openCreate}>新建条目</button>{/if}
+  <div class="head-end">
+   <label class="check"><input type="checkbox" role="switch" checked={concepts.underline} onchange={e=>concepts.setUnderline((e.currentTarget as HTMLInputElement).checked)}/>在原文里标出条目</label>
+   {#if concepts.list.length}<button class="btn btn-primary" type="button" onclick={openCreate}>新建条目</button>{/if}
+  </div>
  </header>
 
+ {#if concepts.list.length}
  <div class="tools">
   <div class="kinds seg" role="group" aria-label="类型">
-   <button type="button" class:active={kind==='all'} aria-pressed={kind==='all'} onclick={()=>kind='all'}>全部 {concepts.list.length}</button>
-   {#each ENTRY_TYPES as t (t.id)}<button type="button" class:active={kind===t.id} aria-pressed={kind===t.id} onclick={()=>kind=t.id}>{t.label} {counts[t.id]}</button>{/each}
+   <button type="button" class:active={kind==='all'} aria-pressed={kind==='all'} onclick={()=>kind='all'}>全部 <span class="n">{concepts.list.length}</span></button>
+   {#each ENTRY_TYPES as t (t.id)}<button type="button" class:active={kind===t.id} aria-pressed={kind===t.id} onclick={()=>kind=t.id}>{t.label}{#if counts[t.id]} <span class="n">{counts[t.id]}</span>{/if}</button>{/each}
   </div>
   <select class="course-filter" aria-label="课程" bind:value={course}><option value="all">全部课程</option>{#each store.courses as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select>
   <input class="grow" type="search" aria-label="搜索" bind:value={search} placeholder="搜索名称、别名或中文"/>
-  <label class="check"><input type="checkbox" role="switch" checked={concepts.underline} onchange={e=>concepts.setUnderline((e.currentTarget as HTMLInputElement).checked)}/>在阅读页和讲稿里标出条目</label>
  </div>
+ {/if}
 
  {#if concepts.error}<p><ErrorNote text={concepts.error}/></p>{/if}
  {#if concepts.skipped.length}<p class="note">暂时读不到：{concepts.skipped.map(s=>s.name+'（'+s.reason+'）').join('、')}。这几周的出现处稍后会补上。</p>{/if}
@@ -57,7 +61,7 @@
  {:else if !concepts.list.length}
   <div class="empty-card">
    <h2>还没有条目</h2>
-   <p>在阅读页或讲稿里选中原文，选"加入概念索引"；课件整课检查和参考文献术语表里两周以上都出现的术语，也会自动成为条目。</p>
+   <p>在阅读页或讲稿里选中一段原文，选"加入概念索引"。两周以上都出现的术语也会自动加入。</p>
    <div class="actions"><button class="btn btn-primary" onclick={openCreate}>新建条目</button></div>
   </div>
  {:else}
@@ -99,12 +103,14 @@
  .page{max-width:var(--page-wide);margin:0 auto;padding:var(--space-6) var(--space-6) 56px;}
  header{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4);margin-bottom:var(--space-4);}
  h1{font-size:var(--text-2xl);}
- .lead{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);max-width:640px;}
+ .lead{margin:var(--space-2) 0 0;color:var(--fg-muted);font-size:var(--text-sm);max-width:640px;text-wrap:pretty;}
+ .head-end{display:flex;align-items:center;gap:var(--space-4);flex:none;}
+ .seg .n{color:var(--fg-subtle);font-weight:var(--weight-regular);margin-left:2px;}
  .tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);margin-bottom:var(--space-3);}
  label{display:flex;flex-direction:column;gap:4px;font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);}
  .grow{flex:1;min-width:180px;}
  .course-filter{min-width:150px;}
- .empty-card{max-width:none;margin:var(--space-2) 0 0;}
+ .empty-card{margin:32px auto 0;}
  label.check{flex-direction:row;align-items:center;gap:var(--space-2);height:var(--control);font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg);cursor:pointer;}
  input[type=search],input[type=text],select{font-size:var(--text-sm);}
  .note{padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--status-stopped-bg);color:var(--status-stopped-fg);font-size:var(--text-sm);}

@@ -100,7 +100,7 @@
   {#if claude}
   <div class="line">
    <span class="muted">程序：{model.claudeExecutable?model.claudeSource||'已设置':'未找到随包的 claude-agent-acp.exe'}</span>
-   {#if model.claudeExecutable}<button class="btn btn-quiet" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>{/if}
+   {#if model.claudeExecutable}<button class="btn btn-quiet btn-text" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>{/if}
   </div>
   {#if showPath||!model.claudeExecutable}
    <label class="path">
@@ -112,7 +112,7 @@
   {:else}
   <div class="line">
    <span class="muted">程序：{model.acpExecutable?model.acpSource||'已设置':'未找到随包的 agy_acp_server.exe'}</span>
-   <button class="btn btn-quiet" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>
+   <button class="btn btn-quiet btn-text" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>
   </div>
   {#if showPath||!model.acpExecutable}
    <label class="path">
@@ -123,7 +123,7 @@
   {/if}
   {/if}
   <div class="actions">
-   <button class="btn btn-primary" type="button" disabled={accountsBusy||!program} onclick={signIn}>{acpStatus==='ok'?'刷新可用模型':acpStatus==='needLogin'?'重新登录':'登录并读取模型'}</button>
+   <button class="btn" type="button" disabled={accountsBusy||!program} onclick={signIn}>{acpStatus==='ok'?'刷新可用模型':acpStatus==='needLogin'?'重新登录':'登录并读取模型'}</button>
    {#if canLogout}
     {#if confirmLogout}
      <span class="confirm">退出后，所有 {name} 模型都需要重新登录才能使用。<button class="btn" type="button" onclick={logout}>确定退出</button><button class="btn btn-quiet" type="button" onclick={()=>confirmLogout=false}>取消</button></span>
@@ -137,7 +137,7 @@
   <JobView job={job.state}/>
  {:else}
   <div class="actions">
-   {#if !status?.connected}<button class="btn btn-primary" type="button" disabled={waiting} onclick={()=>chatSignIn(false)}>登录 ChatGPT</button>{/if}
+   {#if !status?.connected}<button class="btn" type="button" disabled={waiting} onclick={()=>chatSignIn(false)}>登录 ChatGPT</button>{/if}
    {#if status?.permissionDeclined}<button class="btn" type="button" onclick={()=>chatSignIn(true)}>重新授权</button>{/if}
    {#if status?.connected}<button class="btn" type="button" onclick={readChatModels}>{available.length?'刷新可用模型':'读取可用模型'}</button><button class="btn btn-quiet" type="button" onclick={disconnect}>断开连接</button>{/if}
    <a class="btn btn-quiet" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">管理使用量</a>
@@ -157,10 +157,10 @@
 </section>
 
 <style>
- .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
+ .card{padding:var(--card-pad);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
  header{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--space-4);}
- h2{font-size:var(--text-lg);}
- header p{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
+ h2{font-size:18px;font-weight:var(--weight-heavy);}
+ header p{margin:var(--space-1) 0 0;max-width:640px;color:var(--fg-muted);font-size:var(--text-sm);text-wrap:pretty;}
  .state{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:var(--radius-pill);background:var(--status-idle-bg);color:var(--status-idle-fg);font-size:var(--text-xs);font-weight:var(--weight-bold);}
  .state.warn{background:var(--status-stopped-bg);color:var(--status-stopped-fg);}
  .state.ok{background:var(--status-done-bg);color:var(--status-done-fg);}

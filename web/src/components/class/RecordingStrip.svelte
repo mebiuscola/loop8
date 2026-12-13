@@ -56,10 +56,10 @@
    <span class="fact"><span class="k">字幕</span>{#if current}<span class="v">使用中：<strong>{title(current)}</strong>{' '}<span class="muted">{current.origin?detail(current):current.name}</span></span>{:else}<span class="muted">还没有字幕</span>{/if}</span>
   </div>
   <div class="end">
-   {#if recording&&!recognising}<button class="btn btn-quiet" disabled={locked||!!busy} onclick={onrecognize}>识别录音</button>{/if}
-   {#if versions.length}<button class="btn btn-quiet" aria-expanded={open} onclick={()=>open=!open}>{open?'收起字幕版本':'字幕版本（'+versions.length+'）'}</button>{/if}
+   {#if recording&&!recognising}<button class="btn btn-quiet btn-sm" disabled={locked||!!busy} onclick={onrecognize}>识别录音</button>{/if}
+   {#if versions.length}<button class="btn btn-quiet btn-sm" aria-expanded={open} onclick={()=>open=!open}>{open?'收起字幕版本':'字幕版本（'+versions.length+'）'}</button>{/if}
    <span class="wrap">
-    <button class="btn btn-quiet" aria-haspopup="menu" aria-expanded={uploadMenu} disabled={uploadLocked} onclick={()=>uploadMenu=!uploadMenu}>上传</button>
+    <button class="btn btn-quiet btn-sm" aria-haspopup="menu" aria-expanded={uploadMenu} disabled={uploadLocked} onclick={()=>uploadMenu=!uploadMenu}>上传</button>
     {#if uploadMenu}
      <Menu label="上传录音或字幕" onclose={()=>uploadMenu=false}>
       <button role="menuitem" onclick={()=>pick('srt')}>{current?'替换字幕':'上传字幕'}<small>.srt</small></button>
@@ -109,13 +109,13 @@
 {/if}
 
 <style>
- .strip{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-2) var(--space-5);border-bottom:1px solid var(--line);background:var(--bg-raised);font-size:var(--text-sm);}
+ .strip{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-1) var(--space-5);border-bottom:1px solid var(--line);background:var(--bg-app);font-size:var(--text-xs);color:var(--fg-muted);}
  .line{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);align-items:center;min-height:36px;}
  .facts{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-5);min-width:0;flex:1;}
  .fact{display:inline-flex;align-items:baseline;gap:var(--space-2);min-width:0;max-width:100%;}
- .fact strong{font-weight:var(--weight-bold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .fact strong{font-weight:var(--weight-medium);color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
- .k{flex:none;font-size:var(--text-xs);font-weight:var(--weight-heavy);color:var(--fg-subtle);}
+ .k{flex:none;font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--fg-subtle);}
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-1);}
  .wrap{position:relative;display:inline-flex;}
  .muted{color:var(--fg-muted);font-weight:var(--weight-regular);}

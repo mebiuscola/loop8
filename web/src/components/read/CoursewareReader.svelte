@@ -46,7 +46,9 @@
  const anchorText=(pageIndex:number,paragraph:number,side:NoteSide)=>JSON.stringify(anchor(pageIndex,paragraph,side));
 
  let scroller:HTMLElement;
- const shown=$derived([columns.original&&'original',columns.translation&&'translation',columns.notes&&'notes'].filter(Boolean) as string[]);
+ // Before the deck is read there is nothing to show beside the original: it gets the page alone, centred.
+ const cols=$derived(parsed?columns:{original:true,translation:false,notes:false});
+ const shown=$derived([cols.original&&'original',cols.translation&&'translation',cols.notes&&'notes'].filter(Boolean) as string[]);
  const template=$derived(shown.map(c=>c==='original'?'minmax(280px,1.15fr)':c==='translation'?'minmax(260px,1fr)':'minmax(220px,.85fr)').join(' ')||'1fr');
 
 
@@ -55,24 +57,33 @@
  // the chosen page stays shown (the last pages may not reach the top); any scrolling by the
  // reader, however soon after the jump, updates it.
  let jumpTop=-1;
+ // The page at the top of the view, kept there when the window or the panels beside the reader change its width.
+ let current=1;
+ function scrollToPage(page:number){
+  const target=scroller?.querySelector<HTMLElement>(`section[data-page="${page}"]`);
+  if(!target)return false;
+  const header=scroller.querySelector<HTMLElement>('.colhead')?.offsetHeight||0;
+  scroller.scrollTo({top:page===1?0:target.offsetTop-header});
+  jumpTop=scroller.scrollTop;current=page;
+  return true;
+ }
  onMount(()=>{
+  let width=scroller.clientWidth;
+  const resize=new ResizeObserver(()=>{if(scroller.clientWidth!==width){width=scroller.clientWidth;scrollToPage(current);}});
+  resize.observe(scroller);
   const visible=new Map<number,number>();
   const observer=new IntersectionObserver(entries=>{
    for(const e of entries){const n=Number((e.target as HTMLElement).dataset.page);if(e.isIntersecting)visible.set(n,e.boundingClientRect.top);else visible.delete(n);}
    if(!visible.size||Math.abs(scroller.scrollTop-jumpTop)<2)return;
-   onpage(Math.min(...visible.keys()));
+   current=Math.min(...visible.keys());onpage(current);
   },{root:scroller,rootMargin:'-40px 0px -60% 0px'});
   scroller.querySelectorAll('section[data-page]').forEach(s=>observer.observe(s));
-  return ()=>observer.disconnect();
+  return ()=>{observer.disconnect();resize.disconnect();};
  });
 
  $effect(()=>{
   const {page}=jump;
-  const target=scroller?.querySelector<HTMLElement>(`section[data-page="${page}"]`);
-  if(!target)return;
-  const header=scroller.querySelector<HTMLElement>('.colhead')?.offsetHeight||0;
-  scroller.scrollTo({top:page===1?0:target.offsetTop-header});
-  jumpTop=scroller.scrollTop;
+  scrollToPage(page);
  });
 
  // Hints are doubts from parsing; they do not mean the page is unfinished. Checked ones fold away.
@@ -107,12 +118,12 @@
 
 <svelte:window onclick={outside} onkeydown={e=>{if(e.key==='Escape')menuPage=-1;}}/>
 
-<div class="scroller" bind:this={scroller}>
- <div class="colhead" style:grid-template-columns={template}>
-  {#if columns.original}<span class="source-label">原页</span>{/if}
-  {#if columns.translation}<span class="source-label translation">双语译文</span>{/if}
-  {#if columns.notes}<span class="source-label ai">细读 · AI 分析</span>{/if}
- </div>
+<div class="scroller" class:single={!parsed} bind:this={scroller}>
+ {#if parsed}<div class="colhead" style:grid-template-columns={template}>
+  {#if cols.original}<span class="source-label">原页</span>{/if}
+  {#if cols.translation}<span class="source-label translation">双语译文</span>{/if}
+  {#if cols.notes}<span class="source-label ai">细读 · AI 分析</span>{/if}
+ </div>{/if}
 
  {#if !rows.length}
   <p class="empty">这份课件还没有可读的页面。请先在"本周"页为它生成导读。</p>
@@ -139,13 +150,13 @@
      {/if}
     </span></header>
    <div class="row" style:grid-template-columns={template}>
-    {#if columns.original}
+    {#if cols.original}
      <div class="col">
       <!-- The original page stays in view while its translation scrolls (UI issue 28); placeholder while loading (issue 27). -->
       <div class="sticky"><OriginalPage {projectId} {reader} pageIndex={p.pageIndex} mode={mode==='browser'?'cached':mode} {pdf} {pptx} {reload}/></div>
      </div>
     {/if}
-    {#if columns.translation}
+    {#if cols.translation}
      {@const mine=pageNotes.get(p.pageIndex)}
      <div class="col translation-col">
       {#if mine?.lost.length}<LostNotes items={mine.lost}/>{/if}
@@ -163,7 +174,7 @@
       {/each}
      </div>
     {/if}
-    {#if columns.notes}
+    {#if cols.notes}
      <div class="col notes-col">
       {#if p.closeReading}
        <p class="notes">{#each boldParts(p.closeReading) as part, i (i)}{#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}</p>
@@ -175,13 +186,14 @@
      </div>
     {/if}
    </div>
-   {#if !columns.notes}{@render hintList(p,n)}{/if}
+   {#if !cols.notes}{@render hintList(p,n)}{/if}
   </section>
  {/each}
 </div>
 
 <style>
  .scroller{position:absolute;inset:0;overflow:auto;container-type:inline-size;padding:0 var(--space-4) var(--space-6);}
+ .scroller.single>*{max-width:880px;margin-left:auto;margin-right:auto;}
  .colhead{position:sticky;top:0;z-index:2;display:grid;gap:var(--space-4);padding:var(--space-3) 0 var(--space-2);background:var(--bg-app);border-bottom:1px solid var(--line);}
  .empty-note{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin:var(--space-4) 0;padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);font-size:var(--text-sm);color:var(--fg-muted);}
  .empty-note strong{color:var(--fg);margin-right:var(--space-1);}

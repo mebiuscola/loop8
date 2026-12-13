@@ -68,7 +68,7 @@ test('actual UI and HTTP tasks keep scripts, per-session analysis and selected w
    assert.equal(await ui.evaluate("[...document.querySelectorAll('main .btn-primary')].filter(b=>/Deep Dive/.test(b.textContent)).length"),0,'the class page starts no Deep Dive');
    // Weekly Deep Dive with only the lecture included.
    await go(ui,'#'+course+'/deepdive/week');
-   await waitFor(ui,"[...document.querySelectorAll('main [aria-label=纳入的课堂] input')].length===2&&[...document.querySelectorAll('main [aria-label=纳入的课堂] input')].every(i=>!i.disabled)",{label:'both classes can be included'});
+   await waitFor(ui,"[...document.querySelectorAll('main [aria-label=纳入的课堂] label:not(.always) input')].length===2&&[...document.querySelectorAll('main [aria-label=纳入的课堂] label:not(.always) input')].every(i=>!i.disabled)",{label:'both classes can be included'});
    await ui.evaluate(`(()=>{const l=[...document.querySelectorAll('main [aria-label=纳入的课堂] label')].find(l=>l.textContent.includes(${JSON.stringify(seminar.title)}));const box=l.querySelector('input');if(box.checked)box.click();return true;})()`);
    await click(ui,'生成整周 Deep Dive','main button');
    state=await until(async()=>{const value=await api(route);return value.status!=='running'&&value.weekly?.generation&&value;});
