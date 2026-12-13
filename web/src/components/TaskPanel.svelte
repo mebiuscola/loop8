@@ -41,7 +41,9 @@
     {@const dismissible=!t.key.startsWith('ai:')&&['error','partial','interrupted','cancelled'].includes(t.task.status)}
     <li class={t.kind}>
      <div class="main">
-      <div class="title"><span class="course">{t.courseName}</span>{' · '+t.action}{#if t.target}<span class="target">{' · '+t.target}</span>{/if}</div>
+      <!-- Two lines: what the task is, then where (week · target) on one shortened line. The text still reads
+           "week · action · target" for screen readers and copy. -->
+      <div class="title" title={t.courseName+' · '+t.action+(t.target?' · '+t.target:'')}><span class="course">{t.courseName}</span><span class="action"><span class="sep-h">{' · '}</span>{t.action}</span>{#if t.target}<span class="target"><span class="sep-h">{' · '}</span>{t.target}</span>{/if}</div>
       {#if (active||t.kind!=='done')&&stage}<div class="detail">{stage}</div>{/if}
       {#if t.key.startsWith('reference:')&&t.task.status!=='queued'}<div class="detail"><ReferenceTaskDetails task={t.task} compact/></div>
       {:else if !active&&t.task.error&&t.task.error!==stage}<div class="detail">{t.task.error}</div>{/if}
@@ -73,9 +75,12 @@
  li{display:flex;gap:var(--space-3);align-items:center;justify-content:space-between;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line);}
  li:last-child{border-bottom:0;}
  .main{min-width:0;}
- .title{font-size:var(--text-sm);}
- .course{font-weight:var(--weight-medium);}
- .target{color:var(--fg-muted);overflow-wrap:anywhere;}
+ .title{display:flex;flex-wrap:wrap;align-items:baseline;font-size:var(--text-xs);color:var(--fg-muted);min-width:0;}
+ .action{order:-1;flex-basis:100%;font-size:var(--text-sm);font-weight:var(--weight-heavy);color:var(--fg);}
+ .course{flex:0 1 auto;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .target{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .target::before{content:'·';margin:0 4px;}
+ .sep-h{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
  .detail{margin-top:2px;font-size:var(--text-xs);color:var(--fg-muted);overflow-wrap:anywhere;}
  li.failed .detail{color:var(--status-failed-fg);}
  li.stopped .detail{color:var(--status-stopped-fg);}

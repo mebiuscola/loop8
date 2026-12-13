@@ -218,9 +218,9 @@
    {/each}
    {#if grouped.loose.length}
     <span class="tile course static" class:current={grouped.loose.some(p=>p.id===activeId)} title="未归类" aria-hidden="true">未</span>
-    {#each grouped.loose as p, i (p.id)}
+    {#each grouped.loose as p (p.id)}
      {@const state=store.courseState(p)}
-     <a class="tile week" class:active={p.id===activeId} href={courseHref(p.id)} title={'未归类 · '+p.name+' · '+dotText[state]} aria-label={'未归类 · '+p.name+(state!=='ready'?'，'+dotText[state]:'')}>{p.week?'W'+p.week:i+1}{#if state!=='ready'}<span class="dot {state}"></span>{/if}</a>
+     <a class="tile week" class:active={p.id===activeId} href={courseHref(p.id)} title={'未归类 · '+p.name+' · '+dotText[state]} aria-label={'未归类 · '+p.name+(state!=='ready'?'，'+dotText[state]:'')}>{#if p.week}W{p.week}{:else}<Icon name="calendar" size={14}/>{/if}{#if state!=='ready'}<span class="dot {state}"></span>{/if}</a>
     {/each}
    {/if}
   </div>

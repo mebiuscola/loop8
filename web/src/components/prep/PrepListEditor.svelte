@@ -112,7 +112,7 @@
  .tag{font-size:var(--text-xs);color:var(--kind-original);font-weight:var(--weight-medium);}
  .edited{font-size:var(--text-xs);color:var(--status-running-fg);}
  .loose{font-size:var(--text-sm);color:var(--fg-muted);margin:0;}
- textarea,input{width:100%;padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);field-sizing:content;resize:vertical;}
+ textarea,input{width:100%;padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);field-sizing:content;resize:none;}
  /* The editor shows the questions as the list does: interface text, not reading text. */
  textarea.premise,textarea.qtext{font-family:var(--font-ui);font-size:var(--text-sm);font-weight:var(--weight-medium);line-height:1.5;}
  textarea.notes{font-size:var(--text-xs);color:var(--fg-muted);}

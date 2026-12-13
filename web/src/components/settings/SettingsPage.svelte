@@ -69,7 +69,7 @@
 <div class="settings">
  <nav class="nav" aria-label="设置分类">
   {#each sections as [id,label] (id)}
-   <button class:on={section===id} aria-current={section===id?'page':undefined} onclick={()=>{section=id;model.error='';model.message='';}}>
+   <button class:on={section===id} aria-current={section===id?'page':undefined} onclick={e=>{section=id;model.error='';model.message='';e.currentTarget.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});}}>
     {label}{#if model.saved&&dirtyOf(id)}<span class="dot" title="有未保存的修改">●</span>{/if}
    </button>
   {/each}
@@ -135,7 +135,10 @@
  /* Sections are tabs above the page, so settings never add a third column next to the app sidebar. */
  .nav{display:flex;gap:var(--space-5);flex:none;padding:0 max(var(--space-6),calc((100% - 880px) / 2));border-bottom:1px solid var(--line);background:var(--bg-app);overflow-x:auto;}
  .nav button{position:relative;display:flex;align-items:center;gap:6px;height:44px;padding:0;border:0;border-radius:0;background:transparent;font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-muted);white-space:nowrap;}
+ .nav button{flex:none;}
  .nav button:hover{color:var(--fg);}
+ /* Phone width: the tabs scroll sideways; a fade at the right edge says there is more. */
+ @media (max-width:640px){.nav{padding:0 var(--space-4);gap:var(--space-4);scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,black calc(100% - 40px),transparent);mask-image:linear-gradient(to right,black calc(100% - 40px),transparent);}.nav::after{content:'';flex:none;width:24px;}}
  .nav button.on{color:var(--accent);}
  .nav button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--accent);}
  .nav button:focus-visible{outline:0;box-shadow:var(--focus-ring);border-radius:4px;}
@@ -156,4 +159,5 @@
  .state.warn{color:var(--status-stopped-fg);}
  .error{color:var(--status-failed-fg);}
  .muted{color:var(--fg-muted);}
+ @media (max-width:640px){.body{padding:var(--space-5) var(--space-4) 64px;scrollbar-gutter:auto;}}
 </style>

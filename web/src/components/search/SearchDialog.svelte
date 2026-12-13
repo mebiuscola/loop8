@@ -3,6 +3,8 @@
  // Global search box (card 026): every course and week, grouped by source; a result opens its place.
  import {onMount,tick} from 'svelte';
  import Icon from '../Icon.svelte';
+ import {router} from '../../lib/router.svelte';
+ import {store} from '../../lib/store.svelte';
  import ErrorNote from '../ErrorNote.svelte';
  import {search,GROUP_LABEL,searchable} from '../../lib/search.svelte';
  import {clock} from '../../lib/notes';
@@ -12,7 +14,11 @@
  let only=$state<SearchGroupId|null>(null);
  onMount(()=>{dialog?.showModal();input?.focus();input?.select();return ()=>dialog?.close();});
 
- const groups=$derived((search.result?.groups||[]).map(g=>search.full[g.id]||g));
+ // Within a source, hits from the week you are in come first, then the rest of its course (review round 3).
+ const here=$derived(router.route.page==='course'?router.route.courseId:null);
+ const hereCourse=$derived(here?store.projects.find(p=>p.id===here)?.courseId??null:null);
+ const rank=(h:SearchHit)=>h.projectId===here?0:hereCourse&&h.courseId===hereCourse?1:2;
+ const groups=$derived((search.result?.groups||[]).map(g=>search.full[g.id]||g).map(g=>({...g,hits:g.hits.map((h,i)=>[h,i] as const).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(([h])=>h)})));
  const total=$derived(groups.reduce((n,g)=>n+g.total,0));
  const shown=$derived(groups.filter(g=>g.total&&(!only||g.id===only)));
  $effect(()=>{if(only&&!groups.some(g=>g.id===only&&g.total))only=null;});

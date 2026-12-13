@@ -71,7 +71,7 @@
     {#each g.items as n (n.id)}
      <li class={n.color}>
       <button type="button" class="open" onclick={()=>open(n)} title={hrefOf(n)?'打开笔记所在的位置':'编辑这条笔记'}>
-       <span class="where">{noteWhere(project,n.anchor)}{n.kind==='highlight'?' · 划线':''}</span>
+       <span class="where" title={noteWhere(project,n.anchor)}>{noteWhere(project,n.anchor)}{n.kind==='highlight'?' · 划线':''}</span>
        {#if 'quote' in n.anchor&&n.anchor.quote}<span class="quote">{short(n.anchor.quote)}</span>{/if}
        {#if n.text}<span class="text">{short(n.text,240)}</span>{/if}
       </button>
@@ -102,7 +102,7 @@
  li{position:relative;border:1px solid var(--note-card-line);border-left:3px solid var(--kind-mine);border-radius:var(--radius-control);background:var(--note-card-bg);}
  .open{display:flex;flex-direction:column;gap:2px;width:100%;padding:var(--space-2) var(--space-6) var(--space-2) var(--space-3);border:0;background:transparent;text-align:left;cursor:pointer;color:var(--fg);}
  .open:hover{background:var(--sand-50);}
- .where{display:block;padding-right:48px;font-size:var(--text-xs);color:var(--fg-muted);}
+ .where{display:block;padding-right:48px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--text-xs);color:var(--fg-muted);}
  .quote{font-size:var(--text-sm);font-family:var(--font-reading);font-weight:var(--weight-reading);padding:0 var(--space-1);border-radius:2px;width:fit-content;max-width:100%;}
  li.yellow .quote{background:var(--note-yellow);}
  li.green .quote{background:var(--note-green);}

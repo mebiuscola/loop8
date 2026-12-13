@@ -32,6 +32,9 @@
 
  // ---- this week's work ----
  let filter=$state<string>('all');
+ // On a phone-wide window the course filter is a dropdown, so no name (not even 全部) is cut short.
+ let narrow=$state(typeof matchMedia==='function'&&matchMedia('(max-width: 640px)').matches);
+ $effect(()=>{const q=matchMedia('(max-width: 640px)'),fit=()=>narrow=q.matches;q.addEventListener('change',fit);return ()=>q.removeEventListener('change',fit);});
  const filters=$derived(store.courses.filter(c=>weeks.some(w=>w.courseId===c.id)));
  // A course that is gone (or the only one left, when the buttons hide) no longer filters.
  const activeFilter=$derived(filters.length>1&&filters.some(c=>c.id===filter)?filter:'all');
@@ -104,7 +107,7 @@
      <span class="count" aria-label={todoCount+' 件'}>{todoCount}</span>
      {#if filters.length>1}
       <div class="end">
-       {#if filters.length>3}
+       {#if filters.length>3||narrow}
         <select class="filter" aria-label="按课程筛选" value={activeFilter} onchange={e=>filter=e.currentTarget.value}>
          <option value="all">全部课程</option>
          {#each filters as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
@@ -277,7 +280,7 @@
  .week-chip{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:24px;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--bg-raised);color:var(--fg);font-size:var(--text-xs);text-decoration:none;transition:border-color var(--ease),background var(--ease);}
  /* Course names can be long: each filter button is cut with an ellipsis (the full name on hover), and the row scrolls on a phone. */
  .course-filter{flex-wrap:nowrap;max-width:100%;overflow-x:auto;}
- .course-filter>button{max-width:14ch;overflow:hidden;text-overflow:ellipsis;display:inline-block;line-height:26px;}
+ .course-filter>button{flex:none;max-width:32ch;overflow:hidden;text-overflow:ellipsis;display:inline-block;line-height:26px;}
  .week-chip{display:inline-flex;align-items:center;gap:6px;max-width:260px;}
  .week-chip .chip-course{min-width:0;max-width:16ch;overflow:hidden;text-overflow:ellipsis;color:var(--fg-muted);}
  .week-chip b{flex:none;font-weight:var(--weight-medium);}

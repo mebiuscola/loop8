@@ -729,7 +729,7 @@
  .add-btn{margin:0 var(--space-3) var(--space-3);align-self:flex-start;}
  .row{display:flex;gap:var(--space-2);justify-content:flex-end;align-items:center;flex-wrap:wrap;}
  .row.left{justify-content:flex-start;margin-top:var(--space-2);}
- textarea{width:100%;resize:vertical;font-size:var(--text-sm);}
+ textarea{width:100%;resize:none;field-sizing:content;min-height:4.5em;max-height:40vh;font-size:var(--text-sm);}
  .answer-head{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center;margin-bottom:var(--space-4);padding-bottom:var(--space-4);border-bottom:1px solid var(--line);}
  .qline{flex:1 1 100%;min-width:0;display:flex;flex-direction:column;gap:var(--space-2);}
  .qline h2{font-size:var(--text-xl);font-weight:var(--weight-heavy);line-height:1.4;white-space:pre-wrap;}
