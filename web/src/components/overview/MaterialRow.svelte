@@ -119,7 +119,7 @@
  <span class="kind-tile {file.role}" aria-hidden="true"><Icon name={roleIcon[file.role]||'doc'} size={16}/></span>
  <div class="name">
   <span class="row-title" title={file.name}>{file.name}</span>
-  {#if file.parseStatus==='failed'&&!file.parsed}<small class="row-sub fail" title={file.error||''}>解析失败：{parseFailure(file.error).reason}</small>
+  {#if file.parseStatus==='failed'&&!file.parsed}<small class="row-sub fail" title={file.error||''}>{parseFailure(file.error).reason}</small>
   {:else}<small class="row-sub">{roleLabel[file.role]}{file.size?' · '+sizeText(file.size):''}</small>{/if}
  </div>
  <div class="status">

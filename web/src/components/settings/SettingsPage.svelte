@@ -26,7 +26,12 @@
  $effect(()=>{try{localStorage.setItem(KEY,section);}catch{/* private mode */}});
 
  const model=new SettingsModel();
- onMount(()=>{model.load();});
+ onMount(()=>{
+  model.load();
+  // Arriving from "去设置填写" (a reference that failed for lack of a MinerU token): open the card that fixes it.
+  let focus='';try{focus=sessionStorage.getItem('settings-focus')||'';sessionStorage.removeItem('settings-focus');}catch{/* private mode */}
+  if(focus==='mineru'){section='services';setTimeout(()=>document.getElementById('settings-mineru')?.scrollIntoView({block:'start',behavior:'smooth'}),300);}
+ });
 
  const dirtyOf=(s:Section)=>s==='remote'||s==='asr'?false:s==='services'?model.servicesDirty:s==='assign'?model.assignDirty:s==='preview'?model.previewDirty:model.advancedDirty;
  const dirty=$derived(!!model.saved&&dirtyOf(section));
@@ -90,7 +95,7 @@
       <AccountCard kind="claude" {model}/>
       <AccountCard kind="chatgpt" {model}/>
       <ApiCard {model}/>
-      <section class="card">
+      <section class="card" id="settings-mineru">
        <header><h2>MinerU</h2><p>扫描版参考文献的云端识别。自带文字的 PDF 直接读取文字，不上传、不占额度；课件不会上传到 MinerU。</p></header>
        <FieldList fields={mineruFields} draft={model.mineru}/>
        {#if model.saved.hasMineruToken}<label class="check"><input type="checkbox" bind:checked={model.mineru.clearMineruToken}/>保存时清除已存 Token</label>{/if}

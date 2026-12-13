@@ -42,7 +42,7 @@ export function referenceStatus(project:Project,file:SourceFile,reader?:Referenc
   const progress=task.progress||reader?.summary;
   return {kind:'running',text:(task.phase==='glossary'?'术语整理中':task.phase==='publishing'?'发布译文中':'翻译中')+(progress?' '+progress.completed+'/'+progress.total:'')};
  }
- if(!file.parsed)return file.parseStatus==='running'?{kind:'running',text:'正在解析 PDF'}:file.parseStatus==='failed'?{kind:'failed',text:'解析失败'}:{kind:'idle',text:'未解析'};
+ if(!file.parsed)return file.parseStatus==='running'?{kind:'running',text:'正在解析 PDF'}:file.parseStatus==='failed'?{kind:'failed',text:'解析失败'}:{kind:'idle',text:'待解析'};
  if(!reader)return {kind:'idle',text:'读取中…'};
  const {total,completed,blocked}=reader.summary;
  if(reader.needsReparse){

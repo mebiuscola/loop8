@@ -220,7 +220,7 @@
     <span class="tile course static" class:current={grouped.loose.some(p=>p.id===activeId)} title="未归类" aria-hidden="true">未</span>
     {#each grouped.loose as p (p.id)}
      {@const state=store.courseState(p)}
-     <a class="tile week" class:active={p.id===activeId} href={courseHref(p.id)} title={'未归类 · '+p.name+' · '+dotText[state]} aria-label={'未归类 · '+p.name+(state!=='ready'?'，'+dotText[state]:'')}>{#if p.week}W{p.week}{:else}<Icon name="calendar" size={14}/>{/if}{#if state!=='ready'}<span class="dot {state}"></span>{/if}</a>
+     <a class="tile week" class:active={p.id===activeId} href={courseHref(p.id)} title={'未归类 · '+p.name+' · '+dotText[state]} aria-label={'未归类 · '+p.name+(state!=='ready'?'，'+dotText[state]:'')}>{#if p.week}W{p.week}{:else}<span class="nowk"><Icon name="calendar" size={14}/></span>{/if}{#if state!=='ready'}<span class="dot {state}"></span>{/if}</a>
     {/each}
    {/if}
   </div>
@@ -382,6 +382,7 @@
  .tile.course.active{box-shadow:0 0 0 2px var(--accent);}
  .tile.week{width:40px;height:28px;padding:0;font-size:var(--text-xs);}
  .tile.course.static{cursor:default;}
+ .nowk{display:grid;place-items:center;width:24px;height:24px;border-radius:var(--radius-sm);background:var(--paper-200);}
  .tile.course.static:hover{background:var(--paper-200);color:var(--fg);}
  .tile.course.static.current{background:var(--accent-soft);color:var(--accent-strong);}
  .tile .dot{position:absolute;top:3px;right:2px;width:6px;height:6px;}

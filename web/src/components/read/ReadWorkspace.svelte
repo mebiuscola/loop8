@@ -344,7 +344,7 @@
    {#if file.parseStatus==='failed'}
     {@const why=parseFailure(file.error)}
     <!-- Failed: the reason in plain words and what fixes it; the toolbar's 重新解析 is the one main button. -->
-    <div class="empty-card"><h2>这份参考文献解析失败</h2><p>{why.reason}</p>{#if why.settings}<div class="actions"><a class="btn" href="#/settings">去设置填写</a></div>{/if}</div>
+    <div class="empty-card"><h2>这份参考文献解析失败</h2><p>{why.reason}</p>{#if why.settings}<div class="actions"><a class="btn" href="#/settings" onclick={()=>{try{sessionStorage.setItem('settings-focus','mineru');}catch{/* private mode */}}}>去设置填写</a></div>{/if}</div>
    {:else}
     <div class="empty-card"><h2>{file.parseStatus==='running'?'这份参考文献正在解析':'这份参考文献还没有解析'}</h2><p>{file.parseStatus==='running'?'解析完成后，这里会逐页对照原文和译文。':'点上方“解析 PDF”，完成后这里会逐页对照原文和译文。'}</p></div>
    {/if}
