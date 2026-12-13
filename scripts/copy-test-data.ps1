@@ -1,5 +1,5 @@
 <#
- Copies the user's course materials into a test-data folder that Codex may use (user's consent 2026-11-30).
+ Copies the user's course materials into a test-data folder used to check PRs in D:\classroom-test (user's consent 2026-11-30).
 
  Usage (from the project root):
    powershell -ExecutionPolicy Bypass -File scripts/copy-test-data.ps1 [-Target D:\classroom-testdata]
@@ -19,8 +19,8 @@ $root=Split-Path -Parent $PSScriptRoot
 $source=Join-Path $root 'data\classes'
 $Target=[IO.Path]::GetFullPath($Target)
 if(-not (Test-Path $source)){throw "No course data found at $source"}
-# The copy must be outside every project folder (this one and Codex's) and never be data\ itself.
-foreach($folder in @($root,'D:\classroom-codex')){
+# The copy must be outside every project folder (this one and the PR test worktree) and never be data\ itself.
+foreach($folder in @($root,'D:\classroom-test','D:\classroom-codex')){
  $f=[IO.Path]::GetFullPath($folder).TrimEnd('\')
  if($Target.TrimEnd('\') -ieq $f -or $Target.StartsWith($f+'\',[StringComparison]::OrdinalIgnoreCase) -or $f.StartsWith($Target.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){
   throw "The test data must be outside the project folders: $Target"
