@@ -160,6 +160,19 @@
   target?.focus({preventScroll:true});
   target?.scrollIntoView({block:'start'});
  }
+ // 从书桌进入时定位到对应操作，不自动打开系统文件选择器。
+ const action=$derived(router.route.page==='course'&&router.route.workspace==='overview'?router.route.rest:'');
+ $effect(()=>{
+  if(!action)return;
+  const frame=requestAnimationFrame(()=>{
+   if(action==='add-class'&&!locked){adder=true;jump('inClass');}
+   if(action==='materials'||action==='add-files'){
+    jump('pre');
+    if(action==='add-files')materialsBox?.querySelector<HTMLButtonElement>('.drop')?.focus({preventScroll:true});
+   }
+  });
+  return ()=>cancelAnimationFrame(frame);
+ });
  const weekEmpty=$derived(!project.sessions.length&&!project.files.some(f=>f.role==='ppt'||f.role==='reading'));
  const weekIncluded=$derived(weeklyAnalysis(project).available?(project.weekly?.selectedSessionIds?.length??0):null);
 </script>
@@ -413,7 +426,7 @@
 
 <style>
  .hidden{display:none;}
- .overview{margin:auto;max-width:var(--y-limit);padding:clamp(16px,3vw,38px) var(--y-gutter) 72px;container:week/inline-size;overflow-wrap:anywhere;}
+ .overview{margin:auto;max-width:calc(var(--y-limit) + 2 * var(--y-gutter));padding:clamp(16px,3vw,38px) var(--y-gutter) 72px;container:week/inline-size;overflow-wrap:anywhere;}
  header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-2) var(--space-4);padding-bottom:var(--space-5);border-bottom:1px solid var(--line);}
  .crumb,.crumb nav,.crumb nav a,.end,.heading,.section-line,.row-end,.adder{display:flex;align-items:center;gap:var(--space-2);}
  .crumb,.title p,.heading>span,.note,.foot-hint,.older-note,.section-line>span,.drop small,.parts small{color:var(--fg-muted);font-size:var(--text-xs);}
@@ -425,8 +438,8 @@
  .crumb nav a:hover,.parts button:hover{background:var(--accent-soft);}
  .slash{color:var(--fg-subtle);}
  h1{font:var(--weight-medium) clamp(28px,4cqw,40px)/1.32 var(--font-serif);letter-spacing:-.02em;}
- h2{font-size:var(--text-xl);}
- h3{font-size:var(--text-lg);}
+ h2{font:600 19px/1.5 var(--font-ui);}
+ h3{font:600 16px/1.5 var(--font-ui);}
  .title p,.note{margin:var(--space-1) 0 0;}
  .end,.row-end{justify-content:flex-end;}
  .menu{position:relative;}

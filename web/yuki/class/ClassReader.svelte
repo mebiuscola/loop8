@@ -210,7 +210,7 @@
  .speech{color:var(--kind-speech);}
  .translation{color:var(--kind-translation);}
  h2{font-size:var(--text-lg);margin:var(--space-5) 0 var(--space-1);padding-top:var(--space-4);border-top:1px solid var(--line);}
- .para{position:relative;display:grid;grid-template-columns:82px minmax(0,1fr);gap:var(--space-4);padding:var(--space-5) var(--space-3);margin-inline:calc(-1 * var(--space-3));border-bottom:1px solid var(--line);scroll-margin-top:var(--space-4);}
+ .para{position:relative;display:grid;grid-template-columns:82px minmax(0,1fr);gap:var(--space-4);padding:var(--space-5) 0;border-bottom:1px solid var(--line);scroll-margin-top:var(--space-4);}
  .para.playing,.para.flash{background:var(--accent-soft);box-shadow:inset 2px 0 var(--accent);}
  .meta{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);padding-block:4px;color:var(--accent);font-size:var(--text-xs);}
  .time{border:0;background:transparent;padding:0;font-family:var(--font-mono);font-size:var(--text-xs);color:var(--fg-muted);}

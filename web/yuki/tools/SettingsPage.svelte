@@ -10,6 +10,13 @@
   if(!body)return;
   const update=()=>{
    body.scrollTop=0;
+   const nav=root.querySelector<HTMLElement>('.settings .nav');
+   const selected=nav?.querySelector<HTMLElement>('[aria-current=page]');
+   if(nav&&selected){
+    const a=nav.getBoundingClientRect(),b=selected.getBoundingClientRect();
+    if(b.left<a.left||b.right>a.right)nav.scrollLeft+=b.left-a.left-(a.width-b.width)/2;
+   }
+   root.querySelector<HTMLElement>('.y-contents')?.scrollTo(0,0);
    destinations=Array.from(body.querySelectorAll<HTMLElement>('.cards > .card > header h2, :scope > h3'));
   };
   update();

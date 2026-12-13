@@ -9,7 +9,7 @@ import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import pdfLib from '../vendor/pdf-lib.cjs';
 import {browserExecutable,launchRenderer} from '../lib/browser-render.mjs';
-import {waitFor,waitText,click,reload} from './helpers/app.mjs';
+import {waitFor,waitText,click,reload,fill} from './helpers/app.mjs';
 
 test('Yuki reading room keeps page, notes and type size while switching views',async t=>{
  try{await browserExecutable();}catch{return t.skip('Requires Edge / Chrome');}
@@ -60,6 +60,13 @@ test('Yuki reading room keeps page, notes and type size while switching views',a
   await reload(ui);
   await waitFor(ui,size+'>'+start);
   await waitFor(ui,"document.querySelector('main [aria-label=页码]').value==='2'");
+  await click(ui,'我的笔记','.topbar button');
+  await fill(ui,'检索本周笔记','不存在的笔记');
+  await waitText(ui,'没有匹配的笔记','.ask-slot');
+  await fill(ui,'检索本周笔记','对照');
+  await click(ui,/对照第一页/,'.ask-slot .open');
+  await waitFor(ui,"!!document.querySelector('main .para.cited')");
+  await click(ui,'我的笔记','.topbar button');
   await ui.screenshot(390,790);
   await waitFor(ui,"[...document.querySelectorAll('main [aria-label=阅读室],main .scroller')].every(e=>e.scrollWidth<=e.clientWidth+1)");
  }finally{

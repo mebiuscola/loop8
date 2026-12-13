@@ -138,6 +138,7 @@
 
 <svelte:window onkeydown={escape}/>
 <div class="reader" class:focus style:--reading-size={size+'px'}>
+ <div class="ribbon">
  {#if !focus}
   <div class="shelf">
   <div class="library">{@render library()}</div>
@@ -147,13 +148,7 @@
   {/if}
   </div>
  {/if}
- {#if failure}<p class="message" role="alert">{failure}</p>{/if}
- {#if citations.focus?.message}<p class="message" role="status">{citations.focus.message}</p>{/if}
- {#if error}
-  <div class="message" role="alert">{error} <button class="btn" onclick={()=>load(true)}>重试</button></div>
- {:else if !book&&!deck}
-  <p class="message">正在读取…</p>
- {:else}
+ {#if !error&&(book||deck)}
   <div class="controls">
    <div class="pages">
     <button aria-label="上一页" disabled={current<=1} onclick={()=>turn(current-1)}><Icon name="chevron-left"/></button>
@@ -180,17 +175,26 @@
     </div>
    {/if}
    <div class="reading-tools">
-    <button aria-label="减小字号" disabled={size<=15} onclick={()=>resize(-1)}>A−</button>
+    <button title="减小字号" aria-label="减小字号" disabled={size<=15} onclick={()=>resize(-1)}>A−</button>
     <output aria-label="正文字号">{size}</output>
-    <button aria-label="增大字号" disabled={size>=24} onclick={()=>resize(1)}>A+</button>
-    <button class="concentrate" aria-pressed={focus} onclick={concentrate}>
+    <button title="增大字号" aria-label="增大字号" disabled={size>=24} onclick={()=>resize(1)}>A+</button>
+    <button class="concentrate" aria-label={focus?'退出专注':'专注阅读'} title={focus?'退出专注（Esc）':'专注阅读'} aria-pressed={focus} onclick={concentrate}>
      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4"/></svg>
-     {focus?'退出专注':'专注阅读'}
+     <span>{focus?'退出专注':'专注阅读'}</span>
     </button>
    </div>
   </div>
+ {/if}
+ </div>
+ {#if failure}<p class="message" role="alert">{failure}</p>{/if}
+ {#if citations.focus?.message}<p class="message" role="status">{citations.focus.message}</p>{/if}
+ {#if error}
+  <div class="message" role="alert">{error} <button class="btn" onclick={()=>load(true)}>重试</button></div>
+ {:else if !book&&!deck}
+  <p class="message">正在读取…</p>
+ {:else}
   <div class="track"><div style:width={total?Math.min(100,current/total*100)+'%':'0'}></div></div>
-  <div class="paper" class:hideTranslation class:hideNotes class:single={visible.length===1} class:triple={visible.length===3}>
+  <div class="paper" class:margins={!!book&&!hideNotes&&notes.forSource(file.id).some(n=>n.text)} class:hideTranslation class:hideNotes class:single={visible.length===1} class:triple={visible.length===3}>
    {#if book}
     <!-- Each PDF drawing cache belongs to its canvases. Reopen on changing the page layout. -->
     {#key columns.original?columns.translation?'split':'pdf':'text'}
@@ -220,14 +224,22 @@
   --gutter:clamp(14px,3.4cqi,56px);
   display:flex;flex-direction:column;height:100%;min-height:440px;background:var(--bg-app);
  }
- @container(min-width:780px){
-  .shelf{display:flex;align-items:center;flex-wrap:wrap;padding:10px var(--gutter);gap:6px 20px}
-  .shelf .library{flex:1 1 470px;padding:0}
-  .shelf :global(.processing){padding:0;max-width:100%}
+ .library,.controls,.pages,.reading-tools,.choices,.shelf,.ribbon{display:flex;align-items:center;gap:6px}
+ .ribbon{flex-wrap:wrap;gap:0 22px;padding:0 var(--gutter);background:var(--bg-app)}
+ .shelf{flex:1 1 300px;gap:4px 12px;padding:8px 0;flex-wrap:wrap;min-width:0}
+ .library{min-width:0;flex:1 1 140px;gap:4px 10px;flex-wrap:wrap}
+ .shelf :global(.processing){padding:0;max-width:100%;gap:6px}
+ .controls{padding:8px 0;gap:6px 18px;flex-wrap:wrap;color:var(--fg-muted);font-size:var(--text-sm)}
+ .choices{gap:2px;background:var(--paper-200);padding:3px;border-radius:9px}
+ .choices button[aria-pressed=true]{background:var(--bg-raised);box-shadow:var(--shadow-seg)}
+ .focus .ribbon{background:var(--bg-surface);padding:0}
+ .focus .controls{width:100%}
+ .focus .choices{background:transparent}
+ @container(max-width:1020px){
+  .ribbon{display:block}
+  .shelf{padding:5px 0}
+  .controls{padding:4px 0 8px}
  }
- .library,.controls,.pages,.reading-tools,.choices{display:flex;gap:6px;align-items:center}
- .library{flex-wrap:wrap;gap:6px 22px;padding:14px var(--gutter) 8px}
- .controls{padding:8px var(--gutter);gap:8px 20px;flex-wrap:wrap;border-top:1px solid var(--line);background:var(--bg-surface);color:var(--fg-muted);font-size:var(--text-sm)}
  .controls button{
   min-height:32px;min-width:30px;border:0;border-radius:6px;background:none;color:inherit;
   display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:4px 6px;font-size:var(--text-sm)
@@ -256,14 +268,14 @@
  .paper :global(.row){gap:26px;align-items:stretch}
  .paper :global(.pagehead){font-size:var(--text-xs);letter-spacing:.04em;margin-bottom:16px}
  .paper :global(.pagehead::before){content:'';height:1px;width:24px;background:var(--accent-line)}
- .paper :global(.para){padding:0 0 26px;margin:0 0 26px;border-left:none;border-bottom:1px solid var(--line)}
+ .paper :global(.para){padding:0 0 16px;margin:0 0 20px;border-left:none;border-bottom:1px solid var(--line)}
  .paper :global(.para:last-child){border-bottom:none;margin-bottom:0;padding-bottom:0}
  .paper :global(.para.cited){box-shadow:-3px 0 var(--accent);padding-left:14px}
  .paper :global(.para .en),.paper :global(.para .zh),.paper :global(p.notes){
   font-family:var(--font-reading);font-size:var(--reading-size);line-height:1.8;color:var(--fg);font-weight:inherit
  }
  .paper :global(.para .en){font-size:calc(var(--reading-size) * 1.12);line-height:1.62;text-wrap:pretty}
- .paper :global(.para .zh){margin-top:12px;padding:8px 14px;border-left:2px solid var(--accent-line);color:var(--accent-strong);background:var(--paper-50)}
+ .paper :global(.para .zh){margin-top:12px;padding:1px 0 1px 15px;border-left:2px solid var(--lavender-200);font-size:calc(.95 * var(--reading-size));line-height:1.85;color:var(--ink-700)}
  .paper :global(.para .earlier){color:var(--fg-muted)}
  .paper :global(.add-note){position:static;opacity:1;margin-top:10px;height:26px;border:0;border-radius:4px;color:var(--fg-muted);background:none;padding:0 4px}
  .paper :global(.add-note:hover){background:var(--accent-soft);color:var(--accent)}
@@ -271,7 +283,7 @@
  .paper :global(p.notes){padding:0;border:none;font-size:calc(.93 * var(--reading-size));color:var(--accent-strong)}
  .paper :global(.pdfpage){box-shadow:var(--shadow-panel)}
  .paper :global(.pdfpage canvas){height:auto!important}
- .paper.single :global(.scroller > *){max-width:880px;margin-inline:auto}
+ .paper.single :global(.scroller > *){max-width:760px;margin-inline:auto}
  .paper.single :global(.colhead){display:none}
  .paper.hideTranslation :global(.para .zh),.paper.hideNotes :global(.para .note-card){display:none}
  .paper.single :global(.notes-col::before),.paper.triple :global(.notes-col::before){
@@ -280,20 +292,28 @@
  @container(min-width:881px){
   .paper.triple :global(.notes-col::before){display:none}
  }
- @container(min-width:780px){
-  .paper.single:not(.hideNotes) :global(.para:has(.note-card)){
-   display:grid;grid-template-columns:minmax(0,1fr) 30%;column-gap:30px;align-items:start;grid-auto-flow:dense
+ @container(min-width:900px){
+  .paper.single.margins :global(.scroller > *){max-width:1040px}
+  .paper.single.margins :global(.para){
+   display:grid;grid-template-columns:minmax(0,1fr) min(26%,260px);column-gap:36px;align-items:start;grid-auto-flow:dense
   }
-  .paper.single :global(.para > *){grid-column:1;min-width:0}
-  .paper.single :global(.para > .note-card){
-   grid-column:2;margin:0 0 10px;border:none;border-left:1px solid var(--line);border-radius:0;
-   padding:8px 0 12px 18px;background:transparent
+  .paper.single.margins :global(.para > *){grid-column:1;min-width:0}
+  .paper.single.margins :global(.para > .note-card){
+   grid-column:2;margin:0 0 8px;border:0;border-left:2px solid var(--accent-line);border-radius:0;
+   padding:4px 0 6px 15px;background:transparent
   }
-  .paper.single :global(.add-note){justify-self:start}
+  .paper.single.margins :global(.add-note){justify-self:start}
+ }
+ .paper :global(.note-card){overflow-wrap:anywhere}
+ .paper :global(.note-card .text){line-height:1.75}
+ .paper :global(.pagehead){margin-block:8px 22px}
+ @media(hover:hover) and (pointer:fine){
+  .paper :global(.para:not(:hover):not(:focus-within) .add-note){opacity:0}
+  .paper :global(.para .add-note){margin-block:2px -12px}
  }
  .focus{position:fixed;inset:0;z-index:9;min-height:0;overflow:auto}
  .focus .controls{justify-content:space-between;padding-inline:max(var(--gutter),calc((100% - 800px)/2))}
- .focus .paper :global(.scroller > *){max-width:800px}
+ .focus .paper:not(.margins) :global(.scroller > *){max-width:760px}
  @container (max-width:880px){
   .triple :global(.row){grid-template-columns:1fr 1fr!important}
   .triple :global(.notes-col){grid-column:1/-1}
@@ -309,12 +329,32 @@
   .choices button{padding-inline:10px}
  }
  @container(max-width:580px){
-  .library{padding:8px var(--gutter) 0;gap:4px 10px}
+  .library{gap:4px 10px}
   .controls{justify-content:space-between;padding-block:5px}
   .pages span{display:none}
   .reading-tools{margin:0}
-  .choices{order:3}
+  .controls,.pages,.choices{gap:1px}
+  .controls{row-gap:5px}
+  .choices button{padding-inline:8px}
+  .pages input{width:38px}
+  .concentrate span{display:none}
+  .controls button{min-width:27px}
+  .reading-tools{gap:0}
+  .reading-tools output{width:18px}
+  .reading-tools button{padding-inline:3px}
+  .focus .controls{gap:6px}
+  .focus .choices{order:3}
+  .shelf{gap:4px}
+  .shelf :global(.processing){gap:2px}
   .reading-tools .concentrate{padding:4px;margin-left:2px}
   .paper :global(.term){grid-template-columns:1fr;gap:3px}
+ }
+ @container(max-width:370px){
+  .reading-tools output{display:none}
+  .controls button{font-size:13px;min-width:24px;padding-inline:2px}
+  .pages input{width:30px;margin:0 3px 0 0}
+  .choices button{padding-inline:4px}
+  .pages,.reading-tools{font-size:12px}
+  .reading-tools .concentrate{padding:0;margin-left:0}
  }
 </style>

@@ -4,7 +4,7 @@
  import Player from './class/Player.svelte';
  import Desk from './Desk.svelte';
  import AskPanel from '../src/components/AskPanel.svelte';
- import NotesPanel from '../src/components/notes/NotesPanel.svelte';
+ import NotesPanel from './tools/NotesPanel.svelte';
  import NoteEditor from '../src/components/notes/NoteEditor.svelte';
  import SelectionToolbar from '../src/components/notes/SelectionToolbar.svelte';
  import {notes} from '../src/lib/notes.svelte';
@@ -13,7 +13,7 @@
  import DeepDiveWorkspace from './study/DeepDiveWorkspace.svelte';
  import OverviewWorkspace from './week/OverviewWorkspace.svelte';
  import PrepWorkspace from './study/PrepWorkspace.svelte';
- import SettingsPage from './tools/SettingsPage.svelte';
+ const loadSettings=()=>import('./tools/SettingsPage.svelte');
  import ConceptsPage from './tools/ConceptsPage.svelte';
  import ConceptEntry from './tools/ConceptEntry.svelte';
  import ConceptDialogs from '../src/components/concepts/ConceptDialogs.svelte';
@@ -60,7 +60,13 @@
   <div class="body">
   <main bind:this={content} class="content" class:flush={route.page==='settings'||route.page==='course'&&(route.workspace==='read'||route.workspace==='class'||route.workspace==='deepdive'||route.workspace==='prep')}>
    {#if route.page==='settings'}
-    <SettingsPage/>
+    {#await loadSettings()}
+     <p class="loading" role="status">正在打开设置…</p>
+    {:then module}
+     <module.default/>
+    {:catch}
+     <p class="message" role="alert">未能加载设置，请刷新页面后重试。</p>
+    {/await}
    {:else if route.page==='concepts'}
     {#if route.entryId}{#key route.entryId}<ConceptEntry entryId={route.entryId}/>{/key}{:else}<ConceptsPage/>{/if}
    {:else if route.page==='course'}
@@ -91,7 +97,7 @@
   <div class="ask-slot" onkeydown={panelKey}><AskPanel project={store.current} onclose={()=>askOpen=false}/></div>
  {:else if showNotes&&store.current}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="ask-slot" onkeydown={panelKey}><NotesPanel project={store.current} onclose={()=>notesOpen=false}/></div>
+  <div class="ask-slot" onkeydown={panelKey}>{#key store.current.id}<NotesPanel project={store.current} onclose={()=>notesOpen=false}/>{/key}</div>
  {/if}
  </div>
  <Player/>

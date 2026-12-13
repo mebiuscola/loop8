@@ -61,6 +61,14 @@ test('Yuki 书桌能新建课程和周，切换工作区和辅助面板，窄屏
  await click(ui,'提问','.topbar button');
  await click(ui,'书桌','nav a');
  await waitText(ui,'叙述学','main');
+ await waitFor(ui,"!!document.querySelector('[aria-label=我的课程] a')");
+ await click(ui,'课程','nav button');
+ await fill(ui,'查找课程或周','虚构的课程');
+ await waitText(ui,'没有匹配的课程或周','dialog');
+ await fill(ui,'查找课程或周','时间的形式');
+ await waitFor(ui,"document.querySelectorAll('dialog a.week').length===1");
+ assert.equal(await ui.evaluate("Array.from(document.querySelectorAll('dialog button')).some(b=>b.textContent.includes('删除'))"),false);
+ await click(ui,'关闭','dialog button');
  await click(ui,'搜索','.topbar button');
  await waitFor(ui,"!!document.querySelector('dialog[open] input')");
  await ui.evaluate("document.querySelector('dialog[open]').dispatchEvent(new Event('cancel',{cancelable:true}));true");
@@ -68,4 +76,33 @@ test('Yuki 书桌能新建课程和周，切换工作区和辅助面板，窄屏
   await ui.screenshot(width,820);
   await waitFor(ui,"document.documentElement.scrollWidth<=innerWidth&&document.querySelector('main').scrollWidth<=document.querySelector('main').clientWidth+1",{label:'书桌宽度 '+width});
  }
+});
+
+test('Yuki 近七天能按天查课、切周、回到当天并进入所选的课堂',async t=>{
+ try{await browserExecutable();}catch{return t.skip('Requires Edge / Chrome');}
+ const base=await server(t),ui=await launchRenderer(base,{});
+ t.after(()=>ui.close());
+ async function post(url,body){
+  const response=await fetch(base+'/api/'+url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  assert.equal(response.ok,true);
+  return response.json();
+ }
+ const {id:courseId}=await post('courses',{name:'诗歌'});
+ const {id}=await post('projects',{courseId,week:1,name:'韵律'});
+ const date=new Date();
+ date.setDate(date.getDate()+8);
+ const local=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+ const {session}=await post('projects/'+id+'/sessions',{type:'Lecture',title:'格律与声音',date:local});
+ await ui.screenshot(1280,800);
+ await ui.evaluate("setTimeout(()=>location.href='/yuki/',0);true");
+ const schedule='section[aria-label=课程日程]';
+ await waitText(ui,'没有排课',schedule);
+ await click(ui,/下一节课/,schedule+' button');
+ await waitText(ui,'格律与声音',schedule);
+ await click(ui,'今天',schedule+' button');
+ await waitText(ui,'没有排课',schedule);
+ await ui.evaluate("document.querySelector('[aria-label=后七天]').click();true");
+ await waitText(ui,'格律与声音',schedule);
+ await click(ui,/格律与声音/,schedule+' a');
+ await waitFor(ui,`location.hash.endsWith('/class/${session.id}')`);
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import Cover from './Cover.svelte';
  import Icon from '../src/components/Icon.svelte';
  import Modal from '../src/components/Modal.svelte';
  import {store} from '../src/lib/store.svelte';
@@ -8,11 +9,22 @@
  import {MAX_WEEK,autoGroupPlan,groupWeeks,weekLabel} from '../src/lib/courses';
 
  let {open=$bindable(false),creatingCourse=$bindable(false)}:{open?:boolean;creatingCourse?:boolean}=$props();
- let query=$state('');
+ let query=$state(''),manage=$state<string|null>(null);
  const matches=(text:string)=>text.toLowerCase().includes(query.trim().toLowerCase());
- function close(){open=false;query='';courseError='';}
+ function close(){manage=null;open=false;query='';courseError='';}
  const fail=(e:unknown)=>e instanceof ApiError?e.message:String(e);
  const grouped=$derived(groupWeeks(store.courses,store.projects));
+ const activeId=$derived(router.route.page==='course'?router.route.courseId:null);
+ const visible=$derived(grouped.groups.map(g=>({...g,weeks:g.weeks.filter(w=>matches(g.name)||matches(weekLabel(w)))}))
+  .filter(g=>matches(g.name)||g.weeks.length));
+ const loose=$derived(grouped.loose.filter(w=>matches(weekLabel(w))));
+ function enter(e:KeyboardEvent){
+  if(e.key!=='Enter'||e.isComposing||!query.trim())return;
+  const first=visible[0];
+  const w=first?.weeks[0]??loose[0];
+  if(first&&matches(first.name)){close();router.go(coursePageHref(first.id));}
+  else if(w){close();router.go(courseHref(w.id));}
+ }
 
  let courseName=$state(''),courseError=$state(''),busy=$state(false);
  async function createCourse(event?:SubmitEvent){
@@ -74,34 +86,54 @@
 </script>
 
 {#if open&&!creatingCourse&&!addingTo&&!dialog}
- <Modal title="课程目录" wide onclose={close}>
+ <Modal title="课程目录" wide onclose={close} closeLabel="关闭">
   <div class="search">
-   <input aria-label="查找课程或周" placeholder="查找课程或周" type="search" bind:value={query}/>
+   <label>
+    <Icon name="search" size={17}/>
+    <!-- svelte-ignore a11y_autofocus -->
+    <input aria-label="查找课程或周" placeholder="查找课程或周" type="search" autofocus bind:value={query} onkeydown={enter} oninput={()=>manage=null}/>
+   </label>
    <button class="btn btn-primary" onclick={()=>creatingCourse=true}><Icon name="plus" size={15}/>新建课程</button>
   </div>
   {#if courseError}<p class="dialog-error" role="alert">{courseError}</p>{/if}
-  {#each grouped.groups.filter(g=>matches(g.name)||g.weeks.some(w=>matches(weekLabel(w)))) as g (g.id)}
+  {#each visible as g (g.id)}
    <section>
-    <div class="row">
-     <a href={coursePageHref(g.id)} onclick={close}>{g.name}</a>
-     <button class="btn btn-sm btn-quiet" onclick={()=>openAddWeek(g.id)}>添加一周</button>
-     <button class="btn btn-sm btn-quiet" onclick={()=>{renameInput=g.name;dialogError='';dialog={kind:'rename',course:g.course};}}>重命名</button>
-     <button class="btn btn-sm btn-quiet" onclick={()=>openDelete(g.course)}>删除…</button>
+    <Cover id={g.id}/>
+    <div>
+     <div class="row">
+      <a href={coursePageHref(g.id)} onclick={close}>{g.name}<Icon name="chevron-right" size={14}/></a>
+      <button class="btn btn-sm btn-quiet" onclick={()=>openAddWeek(g.id)}>添加一周</button>
+      <button class="btn btn-sm btn-quiet" aria-expanded={manage===g.id} aria-label={'管理'+g.name} onclick={()=>manage=manage===g.id?null:g.id}><Icon name="more" size={17}/></button>
+     </div>
+     {#if manage===g.id}
+      <div class="options">
+       <button class="btn btn-sm" onclick={()=>{manage=null;renameInput=g.name;dialogError='';dialog={kind:'rename',course:g.course};}}>重命名</button>
+       <button class="btn btn-sm danger" onclick={()=>{manage=null;openDelete(g.course);}}>删除课程…</button>
+      </div>
+     {/if}
+     <div class="weeks">
+      {#each g.weeks as w (w.id)}
+       <a class="week" href={courseHref(w.id)} aria-current={w.id===activeId?'page':undefined} onclick={close}>{weekLabel(w)}</a>
+      {:else}<small>尚未添加周</small>{/each}
+     </div>
     </div>
-    {#each g.weeks.filter(w=>matches(g.name)||matches(weekLabel(w))) as w (w.id)}
-     <a class="week" href={courseHref(w.id)} onclick={close}>{weekLabel(w)}</a>
-    {/each}
    </section>
-  {:else}
-   {#if !grouped.loose.length}<p>{query?'没有匹配的课程或周。':'还没有课程。'}</p>{/if}
   {/each}
-  {#if grouped.loose.length}
+  {#if loose.length}
    <section>
-    <div class="row">未归类<button class="btn btn-sm" onclick={()=>{dialogError='';dialog={kind:'auto'};}}>按名称自动归类</button></div>
-    {#each grouped.loose.filter(w=>matches(weekLabel(w))) as w (w.id)}
-     <a class="week" href={courseHref(w.id)} onclick={close}>{weekLabel(w)}</a>
-    {/each}
+    <Cover id=""/>
+    <div>
+     <div class="row">未归类<button class="btn btn-sm" onclick={()=>{dialogError='';dialog={kind:'auto'};}}>按名称自动归类</button></div>
+     <div class="weeks">
+      {#each loose as w (w.id)}
+       <a class="week" href={courseHref(w.id)} onclick={close}>{weekLabel(w)}</a>
+      {/each}
+     </div>
+    </div>
    </section>
+  {/if}
+  {#if !visible.length&&!loose.length}
+   <p role="status">{query?'没有匹配的课程或周。':'还没有课程。'}</p>
   {/if}
  </Modal>
 {/if}
@@ -173,15 +205,29 @@
 {/if}
 
 <style>
- .search,.row{display:flex;align-items:center;gap:6px}
- .search{margin-bottom:18px;gap:12px}
- .search input{min-width:0;flex:1}
- section{padding:12px 0;border-top:1px solid var(--line)}
- .row{flex-wrap:wrap}
- .row a{font-size:16px;font-weight:var(--weight-bold);color:var(--fg);margin-right:auto}
+ .search,.row,.weeks,.options,.row a{display:flex;align-items:center;gap:6px}
+ .search{position:sticky;top:0;background:var(--bg-raised);z-index:1;gap:10px;padding:4px 3px 16px}
+ .search label{position:relative;min-width:0;flex:1}
+ .search label :global(svg){position:absolute;top:10px;left:10px;color:var(--fg-muted)}
+ .search input{width:100%;min-width:0;padding-left:34px}
+ section{padding:18px 2px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;border-top:1px solid var(--line);--cover:42px}
+ .row a{font-size:16px;font-weight:600;color:var(--fg);margin-right:auto;min-width:0}
+ .row a :global(svg){color:var(--fg-muted);flex:none}
+ .row .btn{padding-inline:6px}
+ .options{justify-content:flex-end;padding:6px}
+ .weeks{flex-wrap:wrap;margin-top:7px}
  a{text-decoration:none;overflow-wrap:anywhere}
- .week{display:inline-block;padding:6px 10px;margin:6px 6px 0 0;background:var(--bg-app);border-radius:6px;color:var(--ink-700)}
- a:hover{color:var(--accent);background:var(--accent-soft)}
+ .week{font-size:13px;padding:5px 9px;background:var(--bg-app);border:1px solid var(--line);border-radius:6px;color:var(--ink-700)}
+ .week[aria-current],.week:hover{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+ .row a:hover{color:var(--accent)}
+ small{color:var(--fg-muted)}
+ @media(max-width:560px){
+  section{grid-template-columns:minmax(0,1fr)}
+  section :global(.cover){display:none}
+  .row a{font-size:14px}
+  .search button{padding-inline:7px}
+  .search{gap:6px}
+ }
  .week-form{display:flex;flex-direction:column;gap:var(--space-3);}
  .field{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);font-weight:var(--weight-bold);}
  .plan{margin:var(--space-2) 0;padding-left:var(--space-4);display:flex;flex-direction:column;gap:2px;}

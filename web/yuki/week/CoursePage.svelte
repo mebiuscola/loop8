@@ -1,4 +1,5 @@
 <script lang="ts">
+ import Cover from '../Cover.svelte';
  import Icon from '../../src/components/Icon.svelte';
  import {store} from '../../src/lib/store.svelte';
  import {courseHref} from '../../src/lib/router.svelte';
@@ -35,6 +36,7 @@
 {:else}
  <div class="course" role="region" aria-label={'课程 '+course.name}>
   <header>
+   <div class="volume"><Cover id={course.id}/></div>
    <div class="title">
     <a href="#/">书桌</a><span class="separator">/</span>课程目录
     <h1>{course.name}</h1>
@@ -78,8 +80,9 @@
 {/if}
 
 <style>
- .course,.message{max-width:var(--y-limit);margin:auto;padding:clamp(16px,3vw,38px) var(--y-gutter);container:course/inline-size;overflow-wrap:anywhere;}
+ .course,.message{max-width:calc(var(--y-limit) + 2 * var(--y-gutter));margin:auto;padding:clamp(16px,3vw,38px) var(--y-gutter);container:course/inline-size;overflow-wrap:anywhere;}
  header,.filters,.add{display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap;}
+ .volume{--cover:74px;display:flex;margin-right:8px}
  header{justify-content:space-between;margin-bottom:var(--space-6);}
  .title,.filters,.entry small,li,.empty,.message{font-size:var(--text-xs);color:var(--fg-muted);}
  .title{flex:1 1 260px;min-width:0;}
@@ -115,6 +118,8 @@
   ul{grid-row:2;grid-column:2/-1;}
  }
  @container course (max-width:480px){
+  .volume{--cover:45px;margin-right:0}
+  .title{flex-basis:160px}
   ul{grid-column:1/-1;}
   h2{font-size:var(--text-lg);}
  }

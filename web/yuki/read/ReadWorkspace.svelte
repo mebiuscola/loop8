@@ -4,6 +4,7 @@
  import {citations} from '../../src/lib/citations.svelte';
  import {readerCache,type ReaderKind} from '../../src/lib/reader-cache.svelte';
  import {router,courseHref} from '../../src/lib/router.svelte';
+ import Icon from '../../src/components/Icon.svelte';
  import Material from './Material.svelte';
 
  let {project,rest}:{project:Project;rest:string}=$props();
@@ -49,14 +50,30 @@
 </script>
 
 {#snippet library()}
- <nav aria-label="材料类型">
-  <a href={link('ppt',decks[0]?.id)} aria-current={kind==='ppt'?'page':undefined}>课件 <small>{decks.length}</small></a>
-  <a href={link('ref',readings[0]?.id)} aria-current={kind==='ref'?'page':undefined}>参考文献 <small>{readings.length}</small></a>
- </nav>
  {#if file}
-  <select aria-label="选择材料" title={file.name} value={file.id} onchange={e=>router.go(link(kind,e.currentTarget.value))}>
-   {#each list as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-  </select>
+  <div class="picker">
+   <Icon name="book" size={17}/>
+   <select aria-label="选择材料" title={file.name} value={file.id} onchange={e=>{
+    const id=e.currentTarget.value;
+    router.go(link(decks.some(d=>d.id===id)?'ppt':'ref',id));
+   }}>
+    {#if decks.length}
+     <optgroup label={'课件 · '+decks.length}>
+      {#each decks as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+     </optgroup>
+    {/if}
+    {#if readings.length}
+     <optgroup label={'参考文献 · '+readings.length}>
+      {#each readings as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+     </optgroup>
+    {/if}
+   </select>
+  </div>
+ {:else}
+  <nav aria-label="材料类型">
+   <a href={link('ppt',decks[0]?.id)} aria-current={kind==='ppt'?'page':undefined}>课件 <small>{decks.length}</small></a>
+   <a href={link('ref',readings[0]?.id)} aria-current={kind==='ref'?'page':undefined}>参考文献 <small>{readings.length}</small></a>
+  </nav>
  {/if}
  {#if citations.back}<a class="back" href={citations.back.hash}>← 回到 {citations.back.label}</a>{/if}
 {/snippet}
@@ -86,9 +103,12 @@
  nav a{padding:7px 0;border-bottom:2px solid transparent}
  nav a[aria-current],nav a:hover,.back{color:var(--accent);border-color:currentColor;font-weight:600}
  small{font-size:var(--text-xs);font-variant-numeric:tabular-nums}
- select{flex:1 1 200px;max-width:540px;min-width:0;border-color:transparent;background-color:transparent;font-size:var(--text-lg);font-family:var(--font-reading);font-weight:600;text-overflow:ellipsis}
+ .picker{display:flex;align-items:center;gap:2px;min-width:0;max-width:100%;color:var(--accent)}
+ .picker :global(svg){flex:none}
+ select{color:var(--fg);width:auto;max-width:min(400px,25cqw);padding-left:7px;min-width:0;border-color:transparent;background-color:transparent;font-size:15px;font-weight:600;text-overflow:ellipsis}
  select:hover{border-color:var(--line)}
  .empty{text-align:center;padding:clamp(24px,9vh,100px) 18px}
  h2{margin:20px 0;font-family:var(--font-reading)}
- @container(max-width:580px){select{flex-basis:100%;order:5;padding-left:0}}
+ @container(max-width:1020px){select{max-width:60cqw}}
+ @container(max-width:580px){select{max-width:100%;font-size:14px}.picker{flex:1}}
 </style>
