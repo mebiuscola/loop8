@@ -1,5 +1,6 @@
 <script lang="ts">
  import {onMount} from 'svelte';
+ import UsageSection from './UsageSection.svelte';
  import AcpTraces from './AcpTraces.svelte';
  import FieldList,{type Field} from './FieldList.svelte';
  import AccountCard from './AccountCard.svelte';
@@ -12,10 +13,11 @@
  import {JobRun} from '../../lib/jobs.svelte';
  import {SettingsModel} from '../../lib/settings.svelte';
 
- type Section='services'|'assign'|'preview'|'asr'|'remote'|'advanced';
+ type Section='services'|'usage'|'assign'|'preview'|'asr'|'remote'|'advanced';
  const sections:[Section,string,string][]=[
   ['services','服务与账号','登录 AI 账号、添加 API 连接，以及参考文献解析用的 MinerU。'],
   ['assign','模型分配','选一个默认模型，需要时为某项功能单独指定。'],
+  ['usage','用量统计','查看本机发出的模型请求，记录翻译前后的每周剩余额度。'],
   ['preview','原页预览','课件原页图片的生成方式。'],
   ['asr','语音识别','把课堂录音在本机识别成字幕。'],
   ['remote','手机和平板','通过 Tailscale 在手机和平板上打开本应用。'],
@@ -33,7 +35,7 @@
   if(focus==='mineru'){section='services';setTimeout(()=>document.getElementById('settings-mineru')?.scrollIntoView({block:'start',behavior:'smooth'}),300);}
  });
 
- const dirtyOf=(s:Section)=>s==='remote'||s==='asr'?false:s==='services'?model.servicesDirty:s==='assign'?model.assignDirty:s==='preview'?model.previewDirty:model.advancedDirty;
+ const dirtyOf=(s:Section)=>s==='remote'||s==='asr'||s==='usage'?false:s==='services'?model.servicesDirty:s==='assign'?model.assignDirty:s==='preview'?model.previewDirty:model.advancedDirty;
  const dirty=$derived(!!model.saved&&dirtyOf(section));
  const otherDirty=$derived(model.saved?sections.filter(([id])=>id!==section&&dirtyOf(id)).map(([,label])=>label):[]);
 
@@ -106,6 +108,8 @@
        <JobView job={mineruTest.state}/>
       </section>
      </div>
+    {:else if section==='usage'}
+     <UsageSection/>
     {:else if section==='assign'}
      <AssignSection {model}/>
     {:else if section==='preview'}
@@ -121,7 +125,7 @@
    {/if}
   </div>
 
-  {#if model.saved&&section!=='remote'&&section!=='asr'}
+  {#if model.saved&&section!=='remote'&&section!=='asr'&&section!=='usage'}
    <footer class="savebar">
     <span class="state" class:warn={dirty} role="status">
      {#if model.error}<span class="error">{model.error}</span>
@@ -129,7 +133,7 @@
      {:else if otherDirty.length}{otherDirty.join('、')}有未保存的修改
      {:else}{model.message||'所有修改已保存'}{/if}
     </span>
-    <button class="btn btn-primary" onclick={()=>{if(section!=='remote'&&section!=='asr')model.save(section);}} disabled={!dirty||model.saving}>{model.saving?'正在保存…':'保存'}</button>
+    <button class="btn btn-primary" onclick={()=>{if(section!=='remote'&&section!=='asr'&&section!=='usage')model.save(section);}} disabled={!dirty||model.saving}>{model.saving?'正在保存…':'保存'}</button>
    </footer>
   {/if}
  </div>

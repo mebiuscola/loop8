@@ -144,7 +144,23 @@ const post=<T>(path:string,body:unknown)=>request<T>(path,{method:'POST',headers
 const project=(id:string)=>'/api/projects/'+encodeURIComponent(id);
 const concept=(id:string)=>'/api/concepts/'+encodeURIComponent(id);
 
+export type UsagePeriod='today'|'week'|'measurement';
+export interface UsageCounts{
+ requests:number;failed:number;retries:number;known:number;
+ input:number|null;output:number|null;cached:number|null;reasoning:number|null;total:number|null;
+}
+interface Reading{at:number;remaining:number}
+interface Meter{start:Reading;end:Reading|null;points:number|null}
+export interface UsageReport{
+ period:UsagePeriod;summary:UsageCounts;meter:Meter|null;weekly:Reading|null;warning:boolean;
+ groups:(UsageCounts&{label:string;provider:string;model:string;effort:string})[];
+ days:(UsageCounts&{day:string})[];
+ translations:(UsageCounts&{first:number;last:number;referenceTranslation?:number;referenceCheck?:number;referenceTerms?:number})[];
+}
+
 export const api={
+ usage:(period:UsagePeriod)=>request<UsageReport>('/api/usage?period='+period),
+ usageReading:(action:'start'|'end',remaining:number)=>post<Meter>('/api/usage/reading',{action,remaining}),
  /** Server push of course changes (GET /api/events). */
  eventsUrl:()=>'/api/events',
  /** Full Antigravity request logs (docs/API.md). */
