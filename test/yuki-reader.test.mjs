@@ -45,8 +45,28 @@ test('Yuki reading room keeps page, notes and type size while switching views',a
   await waitText(ui,'对照第一页。','main');
   const size="parseFloat(getComputedStyle(document.querySelector('main [lang=en][data-note-anchor]')).fontSize)";
   const start=await ui.evaluate(size);
+  await click(ui,'Aa','main button');
+  await waitFor(ui,"document.querySelector('main [aria-label=增大字号]').getClientRects().length>0");
   await ui.evaluate("document.querySelector('main [aria-label=增大字号]').click();true");
+  await ui.evaluate("document.querySelector('main [aria-label=关闭阅读偏好]').click();true");
   await waitFor(ui,size+'>'+start);
+  const press=label=>waitFor(ui,`(()=>{const b=document.querySelector('main button[aria-label="'+${JSON.stringify(label)}+'"]');if(!b||b.disabled)return false;b.click();return true})()`,{label});
+  await press('阅读偏好');
+  await click(ui,'米纸');
+  await click(ui,'舒展');
+  await click(ui,'无衬线');
+  await click(ui,'并排');
+  await press('关闭阅读偏好');
+  const paper="getComputedStyle(document.querySelector('main .paper')).backgroundColor";
+  const warm=await ui.evaluate(paper);
+  assert.notEqual(warm,'rgb(255, 255, 255)');
+  await press('在材料内查找');
+  await fill(ui,'查找材料文字','library');
+  await waitFor(ui,"document.querySelector('main [aria-label=匹配位置]').textContent.trim()==='1 / 2'");
+  await press('下一个匹配');
+  await waitFor(ui,"document.querySelector('main [aria-label=匹配位置]').textContent.trim()==='2 / 2' && CSS.highlights.has('yuki-found')");
+  await press('关闭材料查找');
+  await waitFor(ui,"!CSS.highlights.has('yuki-found')");
   await click(ui,'原页');
   await waitFor(ui,"!!document.querySelector('main canvas[aria-label]')");
   await click(ui,'译文');
@@ -60,6 +80,12 @@ test('Yuki reading room keeps page, notes and type size while switching views',a
   await reload(ui);
   await waitFor(ui,size+'>'+start);
   await waitFor(ui,"document.querySelector('main [aria-label=页码]').value==='2'");
+  assert.equal(await ui.evaluate(paper),warm);
+  await press('阅读偏好');
+  for(const option of ['舒展','无衬线','米纸','并排']){
+   assert.ok(await ui.evaluate(`[...document.querySelectorAll('main button[aria-pressed=true]')].some(b=>b.textContent.trim()==='${option}')`));
+  }
+  await press('关闭阅读偏好');
   await click(ui,'我的笔记','.topbar button');
   await fill(ui,'检索本周笔记','不存在的笔记');
   await waitText(ui,'没有匹配的笔记','.ask-slot');

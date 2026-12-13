@@ -86,7 +86,7 @@
     breakpoint layout so the answer can also occupy the full writing surface. */
  .study :global(.fit .prep) { grid-template-columns:var(--left) minmax(0,1fr) var(--right); grid-template-rows:minmax(0,1fr) }
  .study :global(.prep .list) { grid-area:1/1; max-height:none; border-bottom:none; border-right:1px solid var(--line); background:var(--paper-50) }
- .study :global(.prep .answer) { grid-area:1/2; padding:clamp(22px,4cqi,58px) clamp(18px,5cqi,80px) 100px }
+ .study :global(.prep .answer) { background:var(--reading-paper); grid-area:1/2; padding:clamp(22px,4cqi,58px) clamp(18px,5cqi,80px) 100px }
  .study :global(.prep .answer > *) { max-width:740px; margin-inline:auto }
  .study :global(.prep .talk) {
   grid-area:1/3; max-height:none; border:0; border-left:1px solid var(--line);
@@ -138,9 +138,9 @@
  .study :global(.paras .suggest),.study :global(.para .fields) { grid-column:1/-1; margin:0 }
  .study :global(.paras .suggest) { background:var(--accent-soft); border:0; padding:var(--space-4) }
  .study :global(.paras .en),.study :global(.paras .zh),.study :global(.answer .bb) {
-  font:var(--weight-regular) clamp(17px,1.45cqi,20px)/1.8 var(--font-reading);
+  font:var(--weight-regular) var(--reading-size)/var(--reading-leading) var(--reading-face);
  }
- .study :global(.paras .zh) { color:var(--kind-translation); font-size:var(--text-md); line-height:1.95 }
+ .study :global(.paras .zh) { color:var(--kind-translation); font-size:var(--reading-size); line-height:var(--reading-leading) }
  .study :global(.answer .start),.study :global(.answer .empty) { text-align:left; line-height:1.8 }
  .study :global(.answer .start .row) { justify-content:flex-start }
  .study :global(.talk .chat li) { padding:var(--space-2) 0; border:none; background:none; align-self:stretch; max-width:100%; line-height:1.8 }

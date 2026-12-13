@@ -1,4 +1,6 @@
 <script lang="ts">
+ import {reading,saveReading,papers,spacing,faces} from './read/preferences.svelte';
+ $effect(saveReading);
  import Header from './Header.svelte';
  import Catalogue from './Catalogue.svelte';
  import Player from './class/Player.svelte';
@@ -58,7 +60,9 @@
    <p class="banner" role="alert">{store.connectionError}</p>
   {/if}
   <div class="body">
-  <main bind:this={content} class="content" class:flush={route.page==='settings'||route.page==='course'&&(route.workspace==='read'||route.workspace==='class'||route.workspace==='deepdive'||route.workspace==='prep')}>
+  <main bind:this={content}
+   style:--reading-size={reading.size+'px'} style:--reading-leading={spacing[reading.leading]}
+   style:--reading-paper={papers[reading.paper]} style:--reading-face={faces[reading.face]} class="content" class:flush={route.page==='settings'||route.page==='course'&&(route.workspace==='read'||route.workspace==='class'||route.workspace==='deepdive'||route.workspace==='prep')}>
    {#if route.page==='settings'}
     {#await loadSettings()}
      <p class="loading" role="status">正在打开设置…</p>

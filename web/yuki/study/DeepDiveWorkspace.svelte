@@ -232,7 +232,7 @@
 
 <style>
  .fit,.review { height:100%; min-height:0; overflow-wrap:anywhere }
- .fit { container-type:inline-size; background:var(--bg-surface) }
+ .fit { container-type:inline-size; background:var(--reading-paper) }
  .review { display:grid; grid-template-columns:clamp(220px,22cqi,300px) minmax(0,1fr); grid-template-rows:minmax(0,1fr) }
  aside,section { overflow:auto; min-width:0 }
  aside { background:var(--paper-50); padding:var(--space-5) var(--space-4); border-right:1px solid var(--line) }
@@ -271,7 +271,7 @@
  .actions { justify-content:space-between; padding:var(--space-2) 0 }
  .missing { padding:var(--space-4) 0 }
  article { padding-top:var(--space-3) }
- article :global(.rich.doc) { font-size:clamp(17px,1.4cqi,19px); line-height:1.95 }
+ article :global(.rich.doc) { font-family:var(--reading-face); font-size:var(--reading-size); line-height:var(--reading-leading) }
  article :global(.rich.doc :is(h2,h3,h4)) { font-family:var(--font-reading); font-weight:var(--weight-bold) }
  article :global(.rich.doc h2) { font-size:var(--text-2xl); border:none }
  article :global(.rich.doc blockquote) { margin-block:var(--space-5); padding:var(--space-3) var(--space-4); border-color:var(--accent-line); background:var(--accent-soft); color:var(--accent-strong) }

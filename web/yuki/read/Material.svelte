@@ -1,5 +1,8 @@
 <script lang="ts">
- import {untrack,type Snippet} from 'svelte';
+ import Preferences from './Preferences.svelte';
+ import Find from './Find.svelte';
+ import {reading} from './preferences.svelte';
+ import {tick,untrack,type Snippet} from 'svelte';
  import {api,type Project,type SourceFile,type CoursewareReader,type ReferenceReader,type RedoPart} from '../../src/lib/api';
  import {router} from '../../src/lib/router.svelte';
  import {store} from '../../src/lib/store.svelte';
@@ -72,7 +75,9 @@
  function save(key:string,value:string){
   try{localStorage.setItem(preference+key,value);}catch{/* Browser storage is optional. */}
  }
- let size=$state(Math.min(24,Math.max(15,Number(read('size'))||18)));
+ let paper=$state<HTMLElement>(),findButton=$state<HTMLButtonElement>();
+ let searching=$state(false);
+ function closeFind(){searching=false;findButton?.focus();}
  let focus=$state(false),hideTranslation=$state(false),hideNotes=$state(false);
  $effect(()=>{if(error)focus=false;});
  const hasTranslation=$derived(book?.paragraphs.some(p=>p.chinese||p.earlierChinese)||deck?.pages.some(p=>p.paragraphs.some(t=>t.chinese)));
@@ -87,9 +92,45 @@
  const enabled=$derived(chosen.filter(v=>available.includes(v)));
  const visible=$derived<Column[]>(focus||!enabled.length?['translation']:enabled);
  const columns=$derived({original:visible.includes('original'),translation:visible.includes('translation'),notes:visible.includes('notes')});
+ // 在 DOM 更新前记录可见段落，按重新排版后的实际位置校正滚动。
+ // 使用段落的键，不复制正文。原页模式没有可对齐的文字，仍以页码定位。
+ $effect.pre(()=>{
+  void reading.size;void reading.face;void reading.leading;void reading.layout;
+  void visible;void hideTranslation;void hideNotes;void focus;
+  const viewport=paper?.querySelector<HTMLElement>('.scroller');
+  if(!viewport||!viewport.scrollTop||!book||!columns.translation)return;
+  const top=viewport.getBoundingClientRect().top;
+  const header=viewport.querySelector<HTMLElement>('.colhead')?.offsetHeight||0;
+  const edge=top+header+20;
+  const paragraphs=viewport.querySelectorAll<HTMLElement>('.para[data-key]');
+  let lo=0,hi=paragraphs.length;
+  while(lo<hi){
+   const mid=(lo+hi)>>>1;
+   if(paragraphs[mid].getBoundingClientRect().bottom<edge)lo=mid+1;
+   else hi=mid;
+  }
+  const para=paragraphs[lo],key=para?.dataset.key;
+  if(!key||para.getBoundingClientRect().top>top+viewport.clientHeight)return;
+  // 短末页可能露出上一页段尾，不把露出的段尾当成正在读的内容。
+  const owner=para.closest<HTMLElement>('[data-page]');
+  if(owner&&Number(owner.dataset.page)<untrack(()=>current))return;
+  const offset=para.getBoundingClientRect().top-top-header;
+  let alive=true;
+  tick().then(()=>{
+   if(!alive)return;
+   const next=paper?.querySelector<HTMLElement>('.scroller');
+   const anchor=next?.querySelector<HTMLElement>('.para[data-key="'+CSS.escape(key)+'"]');
+   if(next&&anchor){
+    const header=next.querySelector<HTMLElement>('.colhead')?.offsetHeight||0;
+    next.scrollTop+=anchor.getBoundingClientRect().top-next.getBoundingClientRect().top-header-offset;
+   }
+  });
+  return ()=>{alive=false;};
+ });
  function toggle(col:Column){
   const next=visible.includes(col)?visible.filter(v=>v!==col):[...visible,col];
   if(!next.length)return;
+  if(next.length===1&&next[0]==='original')searching=false;
   chosen=next;
   save(kind,next.join(','));
   jump={page:current,seq:++serial};
@@ -98,7 +139,7 @@
   focus=!focus;hideTranslation=false;hideNotes=false;
   jump={page:current,seq:++serial};
  }
- function resize(delta:number){size+=delta;save('size',String(size));}
+
  const citation=$derived(citations.focus?.sourceId===file.id?citations.focus:null);
  const cite=$derived(citation?.key?{...citation,key:citation.key}:null);
  $effect(()=>{
@@ -132,12 +173,14 @@
   if(!lock&&!isActive(pdf))return run(()=>api.parsePdf(project.id,file.id,restore?'restore-page':'page-ocr',index));
  }
  function escape(e:KeyboardEvent){
-  if(focus&&e.key==='Escape'&&!dialog&&!document.querySelector('[role=dialog],dialog[open],[role=menu]'))concentrate();
+  if(e.defaultPrevented||e.isComposing||document.querySelector(':popover-open,dialog[open],[role=dialog],[role=menu]'))return;
+  if(e.key==='Escape'&&searching&&!dialog){closeFind();return;}
+  if(focus&&e.key==='Escape'&&!dialog)concentrate();
  }
 </script>
 
 <svelte:window onkeydown={escape}/>
-<div class="reader" class:focus style:--reading-size={size+'px'}>
+<div class="reader" class:focus>
  <div class="ribbon">
  {#if !focus}
   <div class="shelf">
@@ -175,9 +218,10 @@
     </div>
    {/if}
    <div class="reading-tools">
-    <button title="减小字号" aria-label="减小字号" disabled={size<=15} onclick={()=>resize(-1)}>A−</button>
-    <output aria-label="正文字号">{size}</output>
-    <button title="增大字号" aria-label="增大字号" disabled={size>=24} onclick={()=>resize(1)}>A+</button>
+    {#if columns.translation||columns.notes}
+     <button bind:this={findButton} aria-label="在材料内查找" aria-pressed={searching} title="在材料内查找" onclick={()=>searching=!searching}><Icon name="search" size={16}/></button>
+    {/if}
+    <Preferences reference={!!book}/>
     <button class="concentrate" aria-label={focus?'退出专注':'专注阅读'} title={focus?'退出专注（Esc）':'专注阅读'} aria-pressed={focus} onclick={concentrate}>
      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4"/></svg>
      <span>{focus?'退出专注':'专注阅读'}</span>
@@ -193,8 +237,9 @@
  {:else if !book&&!deck}
   <p class="message">正在读取…</p>
  {:else}
+  {#if searching&&paper}<Find {paper} close={closeFind} onpage={record}/>{/if}
   <div class="track"><div style:width={total?Math.min(100,current/total*100)+'%':'0'}></div></div>
-  <div class="paper" class:margins={!!book&&!hideNotes&&notes.forSource(file.id).some(n=>n.text)} class:hideTranslation class:hideNotes class:single={visible.length===1} class:triple={visible.length===3}>
+  <div class="paper" bind:this={paper} class:parallel={book&&columns.translation&&!columns.original&&!hideTranslation&&reading.layout==='并排'&&hasTranslation} class:margins={!!book&&!hideNotes&&notes.forSource(file.id).some(n=>n.text)} class:hideTranslation class:hideNotes class:single={visible.length===1} class:triple={visible.length===3}>
    {#if book}
     <!-- Each PDF drawing cache belongs to its canvases. Reopen on changing the page layout. -->
     {#key columns.original?columns.translation?'split':'pdf':'text'}
@@ -232,7 +277,7 @@
  .controls{padding:8px 0;gap:6px 18px;flex-wrap:wrap;color:var(--fg-muted);font-size:var(--text-sm)}
  .choices{gap:2px;background:var(--paper-200);padding:3px;border-radius:9px}
  .choices button[aria-pressed=true]{background:var(--bg-raised);box-shadow:var(--shadow-seg)}
- .focus .ribbon{background:var(--bg-surface);padding:0}
+ .focus .ribbon{background:var(--reading-paper);padding:0}
  .focus .controls{width:100%}
  .focus .choices{background:transparent}
  @container(max-width:1020px){
@@ -253,18 +298,17 @@
  input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
  .pages span{margin-left:6px;font-size:var(--text-xs)}
  .reading-tools{margin-left:auto}
- .reading-tools output{font-size:var(--text-xs);width:24px;text-align:center}
- .reading-tools .concentrate{margin-left:10px;color:var(--accent);padding-inline:10px}
+ .reading-tools .concentrate{margin-left:4px;color:var(--accent);padding-inline:10px}
  .track{background:var(--line);height:2px;flex:none}
  .track div{height:100%;background:var(--accent);transition:width .2s}
  .message{color:var(--accent-strong);margin:0;padding:10px var(--gutter);background:var(--accent-soft);font-size:var(--text-sm)}
  .message[role=alert]{color:var(--status-failed-fg);background:var(--status-failed-bg)}
- .paper{position:relative;min-height:240px;flex:1;overflow-wrap:anywhere;background:var(--bg-surface)}
+ .paper{position:relative;min-height:240px;flex:1;overflow-wrap:anywhere;background:var(--reading-paper)}
  .paper :global(.scroller){padding:0 var(--gutter) 18vh;container-type:inline-size}
- .paper :global(.colhead){background:var(--bg-surface);padding:10px 0;gap:26px}
+ .paper :global(.colhead){background:var(--reading-paper);padding:10px 0;gap:26px}
  .paper :global(.kind){font-weight:600;letter-spacing:.08em}
  .paper :global(section){padding:20px 0 28px}
- .paper :global(section[data-page]:last-child){min-height:calc(100% - 46px)}
+ .paper :global(section[data-page]:last-child){min-height:100%}
  .paper :global(.row){gap:26px;align-items:stretch}
  .paper :global(.pagehead){font-size:var(--text-xs);letter-spacing:.04em;margin-bottom:16px}
  .paper :global(.pagehead::before){content:'';height:1px;width:24px;background:var(--accent-line)}
@@ -272,10 +316,10 @@
  .paper :global(.para:last-child){border-bottom:none;margin-bottom:0;padding-bottom:0}
  .paper :global(.para.cited){box-shadow:-3px 0 var(--accent);padding-left:14px}
  .paper :global(.para .en),.paper :global(.para .zh),.paper :global(p.notes){
-  font-family:var(--font-reading);font-size:var(--reading-size);line-height:1.8;color:var(--fg);font-weight:inherit
+  font-family:var(--reading-face);font-size:var(--reading-size);line-height:var(--reading-leading);color:var(--fg);font-weight:inherit
  }
- .paper :global(.para .en){font-size:calc(var(--reading-size) * 1.12);line-height:1.62;text-wrap:pretty}
- .paper :global(.para .zh){margin-top:12px;padding:1px 0 1px 15px;border-left:2px solid var(--lavender-200);font-size:calc(.95 * var(--reading-size));line-height:1.85;color:var(--ink-700)}
+ .paper :global(.para .en){font-size:calc(var(--reading-size) * 1.12);line-height:calc(var(--reading-leading) - .18);text-wrap:pretty}
+ .paper :global(.para .zh){margin-top:12px;padding:1px 0 1px 15px;border-left:2px solid var(--lavender-200);font-size:calc(.95 * var(--reading-size));line-height:var(--reading-leading);color:var(--ink-700)}
  .paper :global(.para .earlier){color:var(--fg-muted)}
  .paper :global(.add-note){position:static;opacity:1;margin-top:10px;height:26px;border:0;border-radius:4px;color:var(--fg-muted);background:none;padding:0 4px}
  .paper :global(.add-note:hover){background:var(--accent-soft);color:var(--accent)}
@@ -340,7 +384,6 @@
   .concentrate span{display:none}
   .controls button{min-width:27px}
   .reading-tools{gap:0}
-  .reading-tools output{width:18px}
   .reading-tools button{padding-inline:3px}
   .focus .controls{gap:6px}
   .focus .choices{order:3}
@@ -350,11 +393,32 @@
   .paper :global(.term){grid-template-columns:1fr;gap:3px}
  }
  @container(max-width:370px){
-  .reading-tools output{display:none}
   .controls button{font-size:13px;min-width:24px;padding-inline:2px}
   .pages input{width:30px;margin:0 3px 0 0}
   .choices button{padding-inline:4px}
   .pages,.reading-tools{font-size:12px}
   .reading-tools .concentrate{padding:0;margin-left:0}
+ }
+ /* 两种语言按段落成对排列，笔记只在空间充足时独占一栏。 */
+ @container(min-width:880px){
+  .paper.parallel.single :global(.scroller > *){max-width:1160px}
+  .paper.parallel.single :global(.para){
+   display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:8px 32px;align-items:start;grid-auto-flow:row
+  }
+  .paper.parallel.single :global(.para > *){grid-column:1/-1;min-width:0;justify-self:start}
+  .paper.parallel.single :global(.para .en){grid-area:1/1;margin:0}
+  .paper.parallel.single :global(.para :is(.zh,.blocked,.missing):nth-child(2)){grid-area:1/2;margin:0;padding:1px 0 0;border:none;font-size:var(--reading-size)}
+  .paper.parallel.single :global(.para > .note-card){grid-column:1/-1;margin:4px 0;padding:4px 12px;background:transparent;border:0;border-left:2px solid var(--accent-line);border-radius:0}
+  .paper.parallel.single :global(.para .add-note){margin-top:0}
+ }
+ @container(min-width:1220px){
+  .paper.parallel.single.margins :global(.scroller > *){max-width:1320px}
+  .paper.parallel.single.margins :global(.para){grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,.54fr);grid-auto-flow:dense}
+  .paper.parallel.single.margins :global(.para > .note-card){grid-column:3;margin:0;width:100%}
+  .paper.parallel.single.margins :global(.para > .add-note){grid-column:1}
+ }
+ @container(max-width:420px){
+  .reading-tools :global(.type){min-width:29px;font-size:16px}
+  .reading-tools{gap:0}
  }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
  const version=__APP_VERSION__;
+ import Preferences from './read/Preferences.svelte';
  import logo from "./loop.svg";
  import Icon from '../src/components/Icon.svelte';
  import TaskPanel from '../src/components/TaskPanel.svelte';
@@ -88,6 +89,7 @@
   {#if route.page==='course'}
    <div class="assist">
     {#if askAvailable}
+     {#if route.workspace!=='read'&&route.workspace!=='overview'}<Preferences/>{/if}
      <button class="tool" aria-pressed={notesOpen&&!askOpen} onclick={()=>{notesOpen=!notesOpen;askOpen=false;}} aria-label="我的笔记" title="我的笔记"><Icon name="note" size={16}/><span>我的笔记</span></button>
      <button class="tool ask" aria-pressed={askOpen} onclick={()=>{askOpen=!askOpen;notesOpen=false;}} aria-label="提问" title="提问"><Icon name="ask" size={16}/><span>提问</span></button>
     {/if}
