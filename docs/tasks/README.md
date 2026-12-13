@@ -1,6 +1,6 @@
-# 任务卡（Claude 规划审查；Claude 或 Codex 实现）
+# 任务卡（云端 Claude 或 Codex 实现，`D:\classroom-test` 验收）
 
-> 工作流见 `AGENTS.md`"开发路径"一节。路径 B（Claude 直接实现）是默认，路径 A（Codex 实现）在用户点名或同意时使用。每个任务一张卡：`docs/tasks/NNN-简短名称.md`（编号递增）。
+> 工作流见 `AGENTS.md`"开发路径"一节（2026-12-12 起：云端开发、开 PR，在 `D:\classroom-test` 验收，合并后才拉到 `D:\classroom-local`）。每个任务一张卡：`docs/tasks/NNN-简短名称.md`（编号递增）。
 > 卡片由 Claude 写好并提交后才开始；实现者（Claude 或 Codex）在卡片末尾写"实现记录"，Claude 写"审查意见"。
 
 ## 卡片模板
@@ -9,10 +9,11 @@
 # NNN · 任务名称
 
 - 状态：待实现 / 实现中 / 审查中 / 已验收 / 已放弃
-- 实现路径：B（Claude 直接实现，本机 / 云端）或 A（Codex 实现）
-- 分支：fix/… 或 feature/…（路径 A 在 Codex 的工作文件夹里从 main 新建；云端用平台指定的 claude/…）
-- PR：（云端才有）
-- 用户批准：YYYY-MM-DD（用户在对话中同意做这件事；路径 A 的各轮 Codex 运行不再单独询问）
+- 实现者：云端 Claude / 云端 Codex
+- 分支：fix/… 或 feature/…（云端 Claude 用平台指定的 claude/…），从最新 main 新建
+- PR：
+- 本机验收（D:\classroom-test）：待验收 / 已验收 YYYY-MM-DD
+- 用户批准：YYYY-MM-DD（用户在对话中同意做这件事）
 
 ## 目标（用户能感到的变化）
 
@@ -46,9 +47,9 @@
 - 结论：通过 / 退回
 ```
 
-## 给 Codex 的固定开头（路径 A）
+## 给 Codex 的固定开头（旧路径 A，2026-12-12 起停用，留作记录）
 
-Claude 每次运行 Codex（`scripts/codex-run.ps1`）时，提示词都以下面这段开头，再写本次要做的事：
+以前 Claude 在用户电脑上运行 Codex（`scripts/codex-run.ps1`）时，提示词以下面这段开头：
 
 ```text
 你是这个项目的实现者，Claude 负责规划、审查和验收。先读 AGENTS.md（特别是"开发路径"一节的路径 A），再读本次的任务卡。
