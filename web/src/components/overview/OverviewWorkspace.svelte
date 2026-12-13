@@ -14,11 +14,11 @@
  import {router,courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
  import {readerCache,readerSignature} from '../../lib/reader-cache.svelte';
- import {scriptStatus} from '../../lib/classroom';
+ import {scriptStatus,sessionTitle,sessionTypeLabel} from '../../lib/classroom';
  import {sessionDiveStatus,weekDiveStatus,weeklyAnalysis} from '../../lib/deepdive';
  import {isActive,lockText} from '../../lib/task-controls';
  import {taskEntries} from '../../lib/status';
- import {MAX_WEEK} from '../../lib/courses';
+ import {MAX_WEEK,weekTopic} from '../../lib/courses';
  import Menu from '../Menu.svelte';
  import {weekStages,weekClassDay,prepKind,hasCourseText,dayText,daysUntil,countdown,stageNames,sessionName,type StageName,type NextStep} from '../../lib/week-stages';
 
@@ -84,7 +84,7 @@
  let classMenu=$state<string|null>(null),weekMenu=$state(false);
  async function openDeleteClass(s:Session){
   classMenu=null;dialogError='';
-  try{const plan=await api.sessionDeletePlan(project.id,s.id);dialog={kind:'delete-class',session:s,text:`${plan.title}：${plan.subtitles} 份字幕、${plan.recordings} 份录音、${plan.versions?1:0} 组当前输出（讲稿、本节 Deep Dive）。`+(plan.notes?`这节课上的 ${plan.notes} 条我的笔记会保留在"我的笔记"里。`:'')};}
+  try{const plan=await api.sessionDeletePlan(project.id,s.id);dialog={kind:'delete-class',session:s,text:`${plan.title}：${plan.subtitles} 份字幕、${plan.recordings} 份录音、${plan.versions?1:0} 组当前输出（讲稿、本节 Deep Dive）。`+(plan.notes?`这节课上的 ${plan.notes} 条我的笔记会保留在“我的笔记”里。`:'')};}
   catch(e){classError=fail(e);}
  }
  async function openDeleteWeek(){
@@ -139,11 +139,9 @@
  const classDay=$derived(weekClassDay(project));
  const days=$derived(classDay?daysUntil(classDay):null);
  // A class named after its type ("Seminar") is named once; the type is a small label.
- const typeLabel:Record<string,string>={Lecture:'讲座',Seminar:'研讨',Other:'其他'};
- const plainTitle=(s:Session)=>!s.title||s.title.trim().toLowerCase()===s.type.toLowerCase();
  const scriptOf=(s:Session)=>scriptStatus(project,s);
  const diveOf=(s:Session)=>sessionDiveStatus(project,s);
- // Steps done on this page: the "去做" button acts here instead of linking to the page itself.
+ // Steps done on this page: the “去做” button acts here instead of linking to the page itself.
  let materialsBox=$state<HTMLElement>(),classesBox=$state<HTMLElement>();
  function doNext(event:MouseEvent,next:NextStep){
   if(!next.action)return;
@@ -170,10 +168,10 @@
     {#if course||project.week}<span>{course?.name||'未归类'}{project.week?' · 第 '+project.week+' 周':''}</span>{/if}
     {#if classDay}<span class="dotsep" aria-hidden="true">·</span><span>{dayText(classDay)} {days!==null&&days<0?'上过课':'上课'}</span>{#if days!==null&&days>=0}<span class="chip chip-now">{countdown(days)}</span>{/if}{/if}
    </p>
-   <h1>{project.name}</h1>
+   <h1>{weekTopic(project,course?.name)||'第 '+project.week+' 周'}</h1>
   </div>
   <div class="end">
-   <button class="btn add-files" onclick={()=>picker?.click()} disabled={locked}><Icon name="plus" size={16}/>添加文件</button>
+   {#if stages.next?.action!=='add-files'}<button class="btn add-files" onclick={()=>picker?.click()} disabled={locked}><Icon name="plus" size={16}/>添加文件</button>{/if}
    <div class="menu">
     <button class="btn icon" onclick={()=>weekMenu=!weekMenu} aria-haspopup="menu" aria-expanded={weekMenu} title="更多" aria-label="本周更多操作">⋯</button>
     {#if weekMenu}
@@ -198,12 +196,12 @@
     <span class="label">下一步</span>
     {#if stages.next}<strong>{stages.next.text}</strong>{:else}<strong>这一周都完成了</strong><span class="note">下一周从课前重新开始。</span>{/if}
    </div>
-   {#if stages.next}<a class="btn btn-primary btn-lg" href={stages.next.href} onclick={e=>doNext(e,stages.next!)}>去做</a>{/if}
+   {#if stages.next}<a class="btn btn-primary btn-lg" href={stages.next.href} onclick={e=>doNext(e,stages.next!)}>{stages.next.action==='add-files'?'添加文件':stages.next.action==='add-class'?'添加一节课':'去做'}</a>{/if}
   </section>
   <section class="card ring" aria-label="本周循环">
    <ol>
     {#each parts as p (p)}
-     <li class={stages[p].kind}><span class="bar" aria-hidden="true"></span><span class="part">{stageNames[p]}{#if now===p}<span class="chip chip-now">现在</span>{/if}</span><small>{stages[p].text}</small></li>
+     <li class={stages[p].kind} class:now={now===p}><span class="bar" aria-hidden="true"></span><span class="part">{stageNames[p]}{#if now===p}<span class="visually-hidden">（现在）</span>{/if}</span><small title={stages[p].text}>{stages[p].text}</small></li>
     {/each}
    </ol>
   </section>
@@ -212,7 +210,7 @@
  <section class="card block" aria-label="课前" bind:this={materialsBox}>
   <div class="card-head"><h2>课前</h2><span class="desc">材料和课前问题</span></div>
   <div class="list-row">
-   <span class="kind-tile" aria-hidden="true">问</span>
+   <span class="kind-tile" aria-hidden="true"><Icon name="question" size={16}/></span>
    <div class="name"><span class="row-title">课前问题</span>
     <small class="row-sub">{#if project.prep?.total}{project.prep.total} 道题 · {project.prep.final}/{project.prep.total} 已定稿{project.prep.bbChanged?' · 课程说明已变化':''}{:else if hasCourseText(project)}还没找题{:else}先填写课程说明，再从里面找题{/if}</small></div>
    <div class="status"><StatusBadge kind={prepState} text={prepState==='done'?'已定稿':prepState==='running'?'进行中':'未开始'}/></div>
@@ -220,7 +218,7 @@
    <div class="menu-col"></div>
   </div>
   <div class="list-row">
-   <span class="kind-tile" aria-hidden="true">BB</span>
+   <span class="kind-tile" aria-hidden="true"><Icon name="text" size={16}/></span>
    <div class="name"><span class="row-title">课程说明（Blackboard 文字）</span><small class="row-sub">{project.bbText?.trim()?project.bbText.trim().slice(0,80)+(project.bbText.trim().length>80?'…':''):'可选：粘贴本周 Blackboard 上的课程说明'}</small>{#if bbLock}<small class="row-sub">{bbLock}</small>{/if}</div>
    <div class="status"><StatusBadge kind={project.bbText?.trim()?'done':'idle'} text={project.bbText?.trim()?'已保存':'未填写'}/></div>
    <div class="action"><button class="btn" onclick={openBb} aria-expanded={bbOpen} disabled={!bbOpen&&(locked||!!bbLock)}>{bbOpen?'收起':project.bbText?.trim()?'编辑':'填写'}</button></div>
@@ -237,7 +235,7 @@
   {:else}
    <div class="empty-state">
     <strong>还没有课件或参考文献</strong>
-    <span>点右上角"添加文件"，或把文件拖到这个页面。课件：PPTX / PPT / PDF；参考文献：PDF；课程说明：PDF / MD / TXT。</span>
+    <span>可以直接把文件拖到这个页面。课件：PPTX / PPT / PDF；参考文献：PDF；课程说明：PDF / MD / TXT。</span>
    </div>
   {/each}
  </section>
@@ -249,12 +247,9 @@
    {@const pending=project.deletionPending?.sessionId===s.id}
    {@const deleteLock=classDeleteLock(s)}
    <div class="list-row">
-    <span class="kind-tile {s.type==='Seminar'?'seminar':'lecture'}" title={s.type} aria-hidden="true">{typeLabel[s.type]||'课'}</span>
-    <div class="name"><span class="row-title">{plainTitle(s)?s.type:s.title}</span><small class="row-sub">{s.date?dayText(s.date):'未填日期'}</small></div>
-    <ul class="status chips" aria-label="本节进度">
-     <li class:on={!!s.srtId}>{s.srtId?'有字幕':'无字幕'}</li>
-     <li class:on={!!s.audio}>{s.audio?'有录音':'无录音'}</li>
-    </ul>
+    <span class="kind-tile {s.type==='Seminar'?'seminar':'lecture'}" aria-hidden="true"><Icon name="mic" size={16}/></span>
+    <div class="name"><span class="row-title">{sessionTitle(s)}</span><small class="row-sub">{s.date?dayText(s.date):'未填日期'}</small></div>
+    <div class="status" aria-label="本节进度"><StatusBadge kind={s.srtId?'done':'idle'} text={s.srtId&&s.audio?'已齐全 · 有字幕和录音':s.srtId?'有字幕':s.audio?'缺字幕 · 有录音':'缺字幕'} compact/></div>
     <div class="action">
      {#if pending}<button class="btn" onclick={()=>openDeleteClass(s)} disabled={!!deleteLock}>继续删除</button>
      {:else}<a class="btn" href={courseHref(project.id,'class',encodeURIComponent(s.id))}>打开</a>{/if}
@@ -275,19 +270,19 @@
     </div>
    </div>
   {:else}
-   {#if !adder}<div class="empty-state"><strong>还没有课堂</strong><span>点"添加一节课"，再上传字幕或录音。</span></div>{/if}
+   {#if !adder}<div class="empty-state"><strong>还没有课堂</strong><span>添加一节课后，再上传它的字幕或录音。</span></div>{/if}
   {/each}
   {#if adder}
    <form class="adder" onsubmit={addClass}>
-    <select bind:value={newType} aria-label="类型"><option value="Lecture">Lecture</option><option value="Seminar">Seminar</option><option value="Other">Other</option></select>
-    <input type="text" bind:value={newTitle} maxlength="120" placeholder={newType+' '+(project.sessions.length+1)} aria-label="名称（可留空）"/>
+    <select bind:value={newType} aria-label="类型"><option value="Lecture">讲座</option><option value="Seminar">研讨</option><option value="Other">其他</option></select>
+    <input type="text" bind:value={newTitle} maxlength="120" placeholder={'例如：第 '+(project.sessions.length+1)+' 次'+(sessionTypeLabel[newType]||'')} aria-label="名称（可留空）"/>
     <input type="date" bind:value={newDate} aria-label="日期（可选）"/>
     <button class="btn" type="submit" disabled={classBusy}>添加</button>
     <button class="btn btn-quiet" type="button" onclick={()=>adder=false}>取消</button>
    </form>
   {/if}
   {#if classError}<p class="note pad"><ErrorNote text={classError}/></p>{/if}
-  <p class="foot-hint">字幕和录音可以在"添加文件"里指定给某节课，也可以打开这节课后上传。</p>
+  <p class="foot-hint">字幕和录音可以在“添加文件”里指定给某节课，也可以打开这节课后上传。</p>
  </section>
 
  <section class="card block" aria-label="课后">
@@ -296,22 +291,22 @@
    {@const script=scriptOf(s)}
    {@const dive=diveOf(s)}
    <div class="list-row">
-    <span class="kind-tile {s.type==='Seminar'?'seminar':'lecture'}" title={s.type} aria-hidden="true">{typeLabel[s.type]||'课'}</span>
-    <div class="name"><span class="row-title">{plainTitle(s)?s.type:s.title}</span><small class="row-sub">本节 Deep Dive：{dive.text}</small></div>
-    <div class="status"><StatusBadge kind={script.kind} text={script.kind==='done'?'讲稿已就绪':script.kind==='idle'&&!s.srtId?'等待字幕':script.kind==='idle'?'未生成讲稿':script.text}/></div>
-    <div class="action">{#if s.generation}<a class="btn" href={courseHref(project.id,'deepdive',encodeURIComponent(s.id))}>本节 Deep Dive</a>{/if}</div>
+    <span class="kind-tile {s.type==='Seminar'?'seminar':'lecture'}" aria-hidden="true"><Icon name="mic" size={16}/></span>
+    <div class="name"><span class="row-title">{sessionTitle(s)}</span><small class="row-sub">本节 Deep Dive：{dive.text}</small></div>
+    <div class="status"><StatusBadge kind={script.kind} text={script.kind==='done'?'讲稿已就绪':script.kind==='idle'&&!s.srtId?'等待字幕':script.kind==='idle'?'未生成讲稿':script.text} compact/></div>
+    <div class="action">{#if s.generation}<a class="btn" href={courseHref(project.id,'deepdive',encodeURIComponent(s.id))}>Deep Dive</a>{/if}</div>
     <div class="menu-col"></div>
    </div>
   {/each}
   <div class="list-row">
-   <span class="kind-tile" aria-hidden="true">周</span>
+   <span class="kind-tile" aria-hidden="true"><Icon name="calendar" size={16}/></span>
    <!-- The whole-week Deep Dive needs something to analyse: courseware, references or a class. -->
    {#if weekEmpty}
     <div class="name"><span class="row-title">整周 Deep Dive</span><small class="row-sub">先添加课件、参考文献或课堂</small></div>
     <div class="status"></div><div class="action"></div>
    {:else}
     <div class="name"><span class="row-title">整周 Deep Dive</span><small class="row-sub">{weekIncluded===null?'可选择纳入哪些课堂':weekIncluded?'含 '+weekIncluded+' 节课':'仅本周材料'}</small></div>
-    <div class="status"><StatusBadge kind={week.kind} text={week.text}/></div>
+    <div class="status"><StatusBadge kind={week.kind} text={week.text} compact/></div>
     <div class="action"><a class="btn" href={courseHref(project.id,'deepdive','week')}>打开</a></div>
    {/if}
    <div class="menu-col"></div>
@@ -325,7 +320,7 @@
     <p class="older-note">改过思考强度或输出长度后，已有结果照常使用，不会自动重做。想用新设置时，可以只重做下面这些项。</p>
     {#each older.items as item (olderKey(item))}
      <div class="list-row">
-      <span class="kind-tile" aria-hidden="true">旧</span>
+      <span class="kind-tile" aria-hidden="true"><Icon name="history" size={16}/></span>
       <div class="name"><span class="row-title">{item.label}</span><small class="row-sub">{item.count} 项用旧设置生成</small></div>
       <div class="status"></div>
       <div class="action"><button class="btn" disabled={locked||!!olderBusy||isActive(project.tasks?.[olderKey(item)])} onclick={()=>redoOlder(item)}>{olderBusy===olderKey(item)?'正在开始…':'只重做这些'}</button></div>
@@ -351,7 +346,7 @@
    {#if dialog.kind==='rename-week'}
     <label class="field">所属课程<select bind:value={placeCourse}><option value="">未归类</option>{#each store.courses as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select></label>
     <label class="field">第几周<select bind:value={placeWeek}><option value={0}>不写周次</option>{#each Array.from({length:MAX_WEEK},(_,i)=>i+1) as n}<option value={n} disabled={!!placeCourse&&takenWeeks.has(n)}>第 {n} 周{placeCourse&&takenWeeks.has(n)?'（这门课已有）':''}</option>{/each}</select></label>
-    {#if !store.courses.length}<p class="hint">还没有课程。可以在左栏底部"新建课程"。</p>{/if}
+    {#if !store.courses.length}<p class="hint">还没有课程。可以在左栏底部“新建课程”。</p>{/if}
    {/if}
   {:else}
    <p>将永久删除：</p><p><b>{dialog.text}</b></p><p>此操作不能撤销。</p>
@@ -370,8 +365,8 @@
 
 <style>
  .hidden{display:none;}
- .overview{position:relative;max-width:1120px;margin:0 auto;padding:var(--space-6) var(--space-6) 64px;container:week/inline-size;}
- .page-head h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .overview{position:relative;max-width:var(--page-wide);margin:0 auto;padding:var(--space-6) var(--space-6) 64px;container:week/inline-size;}
+ .page-head h1{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;text-wrap:balance;}
  .title-block{display:flex;flex-direction:column;min-width:0;}
  .eyebrow{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);}
  .dotsep{color:var(--fg-subtle);}
@@ -381,15 +376,21 @@
  .next-step{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-5);background:linear-gradient(135deg,var(--accent-soft),var(--bg-raised) 70%);border-color:var(--accent-line);}
  .ns-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-1);}
  .next-step .label{font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--accent);}
- .next-step strong{font-size:var(--text-xl);font-weight:var(--weight-heavy);line-height:1.4;}
+ .next-step strong{font-family:var(--font-display);font-optical-sizing:auto;font-size:var(--text-lg);font-weight:var(--weight-heavy);line-height:1.4;}
  .ring{padding:var(--space-5);display:flex;align-items:center;}
  .ring ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3);width:100%;}
  .ring li{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:var(--text-sm);}
- .ring .bar{height:6px;border-radius:3px;background:var(--paper-200);}
- .ring li.done .bar{background:var(--accent);}
- .ring li.running .bar{background:var(--accent-line);}
- .ring li.failed .bar{background:var(--status-failed-fg);}
- .ring li .part{display:flex;align-items:center;gap:var(--space-2);height:24px;font-weight:var(--weight-heavy);white-space:nowrap;}
+ /* Filled by how far the part has come: empty, half (under way), full; a failure shows full in red. */
+ .ring .bar{position:relative;height:4px;border-radius:2px;background:var(--progress-idle);overflow:hidden;}
+ .ring .bar::after{content:'';position:absolute;inset:0 auto 0 0;width:0;border-radius:2px;background:var(--progress-done);}
+ .ring li.done .bar::after{width:100%;}
+ .ring li.running .bar::after{width:50%;}
+ .ring li.failed .bar::after{width:100%;background:var(--progress-failed);}
+ .ring li .part{display:flex;align-items:center;gap:var(--space-2);height:24px;font-weight:var(--weight-medium);white-space:nowrap;}
+ /* The stage you are in: its name in the accent and a thicker bar, no extra chip. */
+ .ring li.now .part{color:var(--accent);font-weight:var(--weight-heavy);}
+ .ring li.now .bar{height:6px;margin-top:-1px;margin-bottom:-1px;}
+ .ring li small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .ring li small{font-size:var(--text-xs);color:var(--fg-muted);}
  .ring li.failed small{color:var(--status-failed-fg);}
 
@@ -398,9 +399,6 @@
  .bb-edit{padding:var(--space-3) var(--space-5) var(--space-4);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:var(--space-2);background:var(--paper-50);}
  textarea{width:100%;resize:vertical;font-size:var(--text-sm);}
  .row-end{display:flex;justify-content:flex-end;align-items:center;gap:var(--space-2);}
- .chips{display:flex;flex-wrap:nowrap;gap:var(--space-1);margin:0;padding:0;list-style:none;}
- .chips li{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:var(--radius-pill);background:var(--status-idle-bg);color:var(--status-idle-fg);font-size:var(--text-xs);font-weight:var(--weight-bold);white-space:nowrap;}
- .chips li.on{background:var(--status-done-bg);color:var(--status-done-fg);}
  .adder{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);padding:var(--space-3) var(--space-5);border-top:1px solid var(--line);background:var(--paper-50);}
  .adder input[type=text]{flex:1;min-width:160px;}
  .foot-hint{margin:0;padding:var(--space-3) var(--space-5);border-top:1px solid var(--line);color:var(--fg-muted);font-size:var(--text-xs);font-weight:var(--weight-regular);}
@@ -412,11 +410,16 @@
  .older-note{margin:0;padding:var(--space-3) var(--space-5);color:var(--fg-muted);font-size:var(--text-xs);border-bottom:1px solid var(--line);}
  .overview.dragging .block{outline:2px dashed var(--accent);outline-offset:2px;}
  .drop-hint{position:fixed;left:50%;bottom:var(--space-6);transform:translateX(-50%);padding:var(--space-2) var(--space-4);border-radius:var(--radius-pill);background:var(--accent-strong);color:var(--white);font-size:var(--text-sm);pointer-events:none;}
- @container week (max-width:860px){.top{grid-template-columns:1fr;}}
+ @container week (max-width:1060px){.top{grid-template-columns:1fr;}}
  /* A narrow week page: the status word moves under the name; action and ⋯ stay on the first line. */
  @container week (max-width:680px){
   .block :global(.list-row){grid-template-columns:32px minmax(0,1fr) auto 32px;padding-left:var(--space-4);}
   .block :global(.list-row>.status){grid-column:2/-1;grid-row:2;}
+ }
+ /* A phone: the three stages stack, each one line of bar, name and fact. */
+ @container week (max-width:520px){
+  .ring ol{grid-template-columns:1fr;gap:var(--space-2);}
+  .ring li{display:grid;grid-template-columns:56px 48px minmax(0,1fr);align-items:center;gap:var(--space-2);}
  }
  @media (max-width:760px){
   .overview{padding:var(--space-4) var(--space-3);}

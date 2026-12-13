@@ -2,12 +2,13 @@
  import Icon from './Icon.svelte';
  import TaskPanel from './TaskPanel.svelte';
  import SearchLauncher from './search/SearchLauncher.svelte';
+ import {concepts} from '../lib/concepts.svelte';
  import {store} from '../lib/store.svelte';
  import {router,workspaces,coursePageHref} from '../lib/router.svelte';
  import {isActive} from '../lib/task-controls';
  import {weekLabel} from '../lib/courses';
 
- let {askOpen=$bindable(false),notesOpen=$bindable(false),askAvailable=false}:{askOpen?:boolean;notesOpen?:boolean;askAvailable?:boolean}=$props();
+ let {askOpen=$bindable(false),notesOpen=$bindable(false),askAvailable=false,onmenu}:{askOpen?:boolean;notesOpen?:boolean;askAvailable?:boolean;onmenu?:()=>void}=$props();
  let tasksOpen=$state(false);
  let wrap:HTMLElement;
 
@@ -15,7 +16,7 @@
  const week=$derived(route.page==='course'?(store.current?.id===route.courseId?store.current:store.projects.find(p=>p.id===route.courseId))??null:null);
  const courseId=$derived(route.page==='courseIndex'?route.courseId:week?.courseId||'');
  const courseName=$derived(courseId?store.courses.find(c=>c.id===courseId)?.name||'':'');
- const title=$derived(week?weekLabel(week):route.page==='settings'?'设置':route.page==='concepts'?'概念索引':route.page==='home'?'首页':'');
+ const title=$derived(week?weekLabel(week,courseName):route.page==='settings'?'设置':route.page==='concepts'?'概念索引':route.page==='home'?'首页':'');
  // What each workspace holds, shown beside its name; an empty workspace is dimmed but still opens.
  const counts=$derived.by(()=>{
   const p=store.current&&route.page==='course'&&store.current.id===route.courseId?store.current:null;
@@ -36,10 +37,16 @@
 <svelte:window onclick={outside} onkeydown={key}/>
 
 <header class="topbar">
+ {#if onmenu}<button class="btn btn-quiet icon menu-btn" onclick={onmenu} title="课程列表" aria-label="打开课程列表"><Icon name="panel" size={18}/></button>{/if}
  {#if week}
   <nav class="crumbs" aria-label="位置">
    {#if courseName}<a class="course" href={coursePageHref(courseId)} title={'打开课程「'+courseName+'」'}>{courseName}</a><span class="sep" aria-hidden="true">/</span>{/if}
    <span class="title" title={title}>{title}</span>
+  </nav>
+ {:else if route.page==='concepts'&&route.entryId}
+  <nav class="crumbs" aria-label="位置">
+   <a class="course" href="#/concepts">概念索引</a><span class="sep" aria-hidden="true">/</span>
+   <span class="title" title={concepts.list.find(e=>e.id===route.entryId)?.name||'条目'}>{concepts.list.find(e=>e.id===route.entryId)?.name||'条目'}</span>
   </nav>
  {:else if route.page==='courseIndex'}
   <nav class="crumbs" aria-label="位置">
@@ -83,11 +90,15 @@
 
 <style>
  .topbar{container:topbar/inline-size;display:flex;align-items:center;gap:var(--space-4);height:var(--topbar-height);padding:0 var(--space-4) 0 var(--space-5);background:var(--bg-app);border-bottom:1px solid var(--line);}
- .crumbs{flex:0 1 auto;min-width:4em;display:flex;align-items:center;gap:var(--space-2);overflow:hidden;white-space:nowrap;}
- .crumbs .course{color:var(--fg-muted);font-size:var(--text-sm);font-weight:var(--weight-medium);overflow:hidden;text-overflow:ellipsis;max-width:16ch;text-decoration:none;}
+ /* The breadcrumb is one line in one face (the serif, like the sidebar): the course quiet, the week in weight. */
+ .crumbs{flex:0 1 auto;min-width:4em;display:flex;align-items:center;gap:var(--space-2);overflow:hidden;white-space:nowrap;font-family:var(--font-serif);font-optical-sizing:auto;font-size:var(--text-md);}
+ .crumbs .course{flex:0 0 auto;color:var(--fg-muted);font-weight:var(--weight-regular);overflow:hidden;text-overflow:ellipsis;max-width:160px;text-decoration:none;}
+ /* The week name gives way first; the course name keeps up to 160px. */
+ .crumbs .title{flex:0 1 auto;min-width:3em;}
+ .crumbs{gap:6px;}
  .crumbs a.course:hover{color:var(--fg);}
  .sep{color:var(--fg-subtle);font-weight:var(--weight-regular);}
- .title{flex:0 1 auto;min-width:4em;font-size:var(--text-md);font-weight:var(--weight-heavy);color:var(--fg);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .title{flex:0 1 auto;min-width:4em;font-family:var(--font-serif);font-optical-sizing:auto;font-size:var(--text-md);font-weight:var(--weight-heavy);color:var(--fg);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .tabs{flex:none;flex-wrap:nowrap;}
  .tabs a{text-decoration:none;white-space:nowrap;}
  .n{min-width:18px;height:18px;padding:0 5px;background:var(--paper-250);}
@@ -97,14 +108,11 @@
  .tool.on,.tool.on:hover{background:var(--accent-soft);color:var(--accent-strong);}
  /* The top bar's own width decides what fits (a side panel narrows it as much as the window does). */
  .count{display:none;}
- @container topbar (max-width:1000px){.long{display:none;}.count{display:inline;}}
- @container topbar (max-width:820px){
-  .ask-label{display:none;}
-  .crumbs .course,.crumbs .sep{display:none;}
-  /* Five workspaces plus side buttons: the pills scroll sideways rather than push the page wider. */
-  .tabs{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;}
- }
- @container topbar (max-width:680px){.title,.crumbs{display:none;}}
+ @container topbar (max-width:1000px){.long,.ask-label{display:none;}.count{display:inline;}}
+ @container topbar (max-width:900px){.crumbs .course,.crumbs .sep{display:none;}}
+ /* The pills are never cut off: the week name goes first, then a picker replaces the pills. */
+ @container topbar (max-width:880px){.title,.crumbs{display:none;}}
+ @container topbar (max-width:680px){.tabs{display:none;}.picker{display:block;min-width:0;flex:0 1 auto;font-size:var(--text-sm);}}
  .actions{margin-left:auto;flex:none;display:flex;align-items:center;gap:var(--space-2);}
  .tasks{position:relative;}
  .busy{color:var(--status-running-fg);}

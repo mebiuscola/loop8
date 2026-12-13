@@ -27,11 +27,26 @@ export function guessPlacement(name:string):{course:string;week:number}|null{
  return null;
 }
 
-/** Text for a week in the course list: "W4 · Topic", or just the name when it already says the week. */
-export function weekLabel(p:Placed){
+/** Text for a week in the course list: "W4 · Topic", or just "W4" when the name only repeats the week
+ *  (and, given the course name, the course: "DebateW4" in course Debate is just "W4"). */
+export function weekLabel(p:Placed,courseName?:string){
  if(!p.week)return p.name;
- const plain=new RegExp('^(week|wk|w)\\s*0*'+p.week+'$','i');
- return plain.test(p.name.trim())?'W'+p.week:'W'+p.week+' · '+p.name;
+ const topic=weekTopic(p,courseName);
+ return topic?'W'+p.week+' · '+topic:'第 '+p.week+' 周';
+}
+
+/** The week's own topic, without the course name or the week number it may repeat; '' when nothing is left. */
+export function weekTopic(p:Placed,courseName?:string){
+ let t=p.name.trim();
+ if(!p.week)return t;
+ const esc=(x:string)=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ const plain=new RegExp('^(week|wk|w|第)\\s*0*'+p.week+'\\s*周?$','i');
+ if(plain.test(t))return '';
+ if(courseName?.trim()){
+  const rest=t.replace(new RegExp(esc(courseName.trim()),'ig'),'').replace(/^[\s_\-·.:|,，、]+|[\s_\-·.:|,，、]+$/g,'');
+  if(!rest||plain.test(rest))return '';
+ }
+ return t;
 }
 
 const byWeek=(a:Placed,b:Placed)=>(a.week??999)-(b.week??999)||String(a.created||'').localeCompare(String(b.created||''))||a.name.localeCompare(b.name);

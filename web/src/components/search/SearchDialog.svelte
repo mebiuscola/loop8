@@ -1,7 +1,10 @@
 <script lang="ts">
+ import {sessionTitle,speakerName} from '../../lib/session-title';
  // Global search box (card 026): every course and week, grouped by source; a result opens its place.
  import {onMount,tick} from 'svelte';
  import Icon from '../Icon.svelte';
+ import {router} from '../../lib/router.svelte';
+ import {store} from '../../lib/store.svelte';
  import ErrorNote from '../ErrorNote.svelte';
  import {search,GROUP_LABEL,searchable} from '../../lib/search.svelte';
  import {clock} from '../../lib/notes';
@@ -11,7 +14,11 @@
  let only=$state<SearchGroupId|null>(null);
  onMount(()=>{dialog?.showModal();input?.focus();input?.select();return ()=>dialog?.close();});
 
- const groups=$derived((search.result?.groups||[]).map(g=>search.full[g.id]||g));
+ // Within a source, hits from the week you are in come first, then the rest of its course (review round 3).
+ const here=$derived(router.route.page==='course'?router.route.courseId:null);
+ const hereCourse=$derived(here?store.projects.find(p=>p.id===here)?.courseId??null:null);
+ const rank=(h:SearchHit)=>h.projectId===here?0:hereCourse&&h.courseId===hereCourse?1:2;
+ const groups=$derived((search.result?.groups||[]).map(g=>search.full[g.id]||g).map(g=>({...g,hits:g.hits.map((h,i)=>[h,i] as const).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(([h])=>h)})));
  const total=$derived(groups.reduce((n,g)=>n+g.total,0));
  const shown=$derived(groups.filter(g=>g.total&&(!only||g.id===only)));
  $effect(()=>{if(only&&!groups.some(g=>g.id===only&&g.total))only=null;});
@@ -29,12 +36,15 @@
  const weekLabel=(hit:SearchHit)=>[hit.course,hit.week?'第 '+hit.week+' 周':'',hit.weekName].filter(Boolean).join(' · ');
  function place(hit:SearchHit){
   if('key' in hit)return [hit.source,hit.pageIndex===null?'页码未提供':'PDF 第 '+(hit.pageIndex+1)+' 页',hit.printedPage?'印刷页 '+hit.printedPage:''].filter(Boolean).join(' · ');
-  if('sessionId' in hit)return [hit.sessionType+' · '+hit.session,clock(hit.atMs),hit.speaker==='Unclear speaker'?'Unclear':hit.speaker||''].filter(Boolean).join(' · ');
+  if('sessionId' in hit)return [sessionTitle({type:hit.sessionType,title:hit.session}),clock(hit.atMs),hit.speaker?speakerName[hit.speaker]||hit.speaker:''].filter(Boolean).join(' · ');
   return hit.where+(hit.gone?'（原处已删除）':'');
  }
  function parts(s:{text:string;marks:[number,number][]}){
   const out:{text:string;mark:boolean}[]=[];let at=0;
-  for(const [a,b] of s.marks){if(a>at)out.push({text:s.text.slice(at,a),mark:false});out.push({text:s.text.slice(a,b),mark:true});at=b;}
+  // Neighbouring hits separated only by spaces ("world literature") are one highlight, not two.
+  const marks:[number,number][]=[];
+  for(const [a,b] of [...s.marks].sort((x,y)=>x[0]-y[0])){const last=marks.at(-1);if(last&&!s.text.slice(last[1],a).trim())last[1]=Math.max(last[1],b);else marks.push([a,b]);}
+  for(const [a,b] of marks){if(a>at)out.push({text:s.text.slice(at,a),mark:false});out.push({text:s.text.slice(a,b),mark:true});at=b;}
   if(at<s.text.length)out.push({text:s.text.slice(at),mark:false});
   return out;
  }
@@ -94,7 +104,7 @@
      <ul>
       {#each g.hits as hit,i (hitKey(hit,i))}
        <li><button type="button" class="hit" onclick={()=>search.go(hit)}>
-        <span class="meta"><span class="week">{weekLabel(hit)}</span><span class="place">{place(hit)}</span><span class="field {fieldKind(hit)}">{fieldLabel(hit)}</span></span>
+        <span class="meta" title={weekLabel(hit)+" · "+place(hit)}><span class="field {fieldKind(hit)}">{fieldLabel(hit)}</span><span class="week">{weekLabel(hit)}</span><span class="place">{place(hit)}</span></span>
         <span class="text" lang={hit.field==='translation'||hit.field==='note'?'zh-CN':undefined}>{#each parts(hit.snippet) as part,j (j)}{#if part.mark}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
        </button></li>
       {/each}
@@ -114,7 +124,7 @@
  dialog.search::backdrop{background:var(--backdrop);}
  .box{display:flex;flex-direction:column;min-height:0;width:100%;}
  .bar{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3) var(--space-3) var(--space-3) var(--space-4);border-bottom:1px solid var(--line);color:var(--fg-muted);}
- .bar input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:var(--text-md);color:var(--fg);padding:var(--space-1) 0;}
+ .bar input,.bar input:focus,.bar input:focus-visible{flex:1;min-width:0;border:0;outline:0;box-shadow:none;background:transparent;font:inherit;font-size:var(--text-md);color:var(--fg);padding:var(--space-1) 0;}
  .bar input::-webkit-search-cancel-button{display:none;}
  .state{font-size:var(--text-xs);color:var(--fg-subtle);white-space:nowrap;}
  .close{padding:0 var(--space-2);}
@@ -126,21 +136,25 @@
  .hint{margin:var(--space-3) var(--space-3);color:var(--fg-muted);font-size:var(--text-sm);}
  section+section{margin-top:var(--space-2);}
  h3{margin:var(--space-2) var(--space-2) var(--space-1);font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);letter-spacing:.02em;}
- h3 span{font-weight:normal;color:var(--fg-subtle);margin-left:var(--space-1);}
+ h3 span{font-weight:var(--weight-regular);color:var(--fg-subtle);margin-left:var(--space-1);}
  ul{list-style:none;margin:0;padding:0;}
  .hit{display:flex;flex-direction:column;gap:var(--space-1);width:100%;text-align:left;border:0;background:transparent;color:inherit;font:inherit;padding:var(--space-2) var(--space-2);border-radius:var(--radius-sm);cursor:pointer;}
  .hit:hover,.hit:focus-visible{background:var(--accent-soft);outline:0;}
  .hit:focus-visible{box-shadow:inset 0 0 0 2px var(--focus);}
- .meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2);font-size:var(--text-xs);color:var(--fg-subtle);}
+ .meta{display:flex;flex-wrap:nowrap;align-items:baseline;gap:var(--space-2);min-width:0;font-size:var(--text-xs);color:var(--fg-subtle);}
+ /* One line for every source: the place gives way first, then the week (review round 4). */
+ .meta>.field{flex:none;}
+ .meta>.week{flex:0 1 auto;min-width:4em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .meta>.place{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .week{color:var(--fg-muted);font-weight:var(--weight-medium);}
- .field{margin-left:auto;padding:0 var(--space-1);border-left:2px solid currentColor;}
+ .field{flex:none;padding:0 var(--space-1);border-left:2px solid currentColor;font-weight:var(--weight-medium);}
  .field.original{color:var(--kind-original);}
  .field.translation{color:var(--kind-translation);}
  .field.speech{color:var(--kind-speech);}
  .field.mine{color:var(--kind-mine);}
- .text{font-family:var(--font-reading);font-size:var(--text-sm);line-height:1.55;color:var(--fg);overflow-wrap:anywhere;}
+ .text{font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-sm);line-height:1.55;color:var(--fg);overflow-wrap:anywhere;}
  mark{background:var(--note-yellow);color:inherit;border-radius:var(--radius-sm);}
  .more{margin:var(--space-1) var(--space-2);font-size:var(--text-xs);}
  footer{padding:var(--space-2) var(--space-4);border-top:1px solid var(--line);font-size:var(--text-xs);color:var(--fg-subtle);}
- @media (max-width:600px){dialog.search{margin-top:var(--space-3);max-height:calc(100vh - 24px);}.field{margin-left:0;}footer{display:none;}}
+ @media (max-width:600px){dialog.search{margin-top:var(--space-3);max-height:calc(100vh - 24px);}footer{display:none;}}
 </style>

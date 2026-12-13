@@ -56,7 +56,7 @@ test('week page: three parts in order, one next step, the loop marks now, states
   const all=await text(ui,'[role="region"][aria-label="本周"]');
   assert(!/–/.test(all),'no dash used as a state');
   assert(!/Seminar · Seminar/.test(all),'type and title are not repeated');
-  assert.match(await text(ui,'section[aria-label="课中"]'),/无字幕/);
+  assert.match(await text(ui,'section[aria-label="课中"]'),/缺字幕/);
 
   // Another week: subtitles in, no script → the next step is the script, and 课后 is now.
   await go(ui,'#/w/Week_Fallacies_00000003/overview');

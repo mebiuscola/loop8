@@ -3,6 +3,7 @@
  // subtitle / recording belongs to. Same-name files with different content are kept
  // under a numbered name by the server; nothing is overwritten.
  import {untrack} from 'svelte';
+ import {sessionTitle} from '../../lib/classroom';
  import Modal from '../Modal.svelte';
  import ErrorNote from '../ErrorNote.svelte';
  import {api,ApiError,type Project,type Role} from '../../lib/api';
@@ -56,10 +57,10 @@
     {:else if needsClass(item.kind)}
      {#if project.sessions.length}
       <label class="pick">{item.kind==='srt'?'字幕':'录音'}属于
-       <select bind:value={item.sessionId} disabled={busy||item.status==='done'}>{#each project.sessions as s (s.id)}<option value={s.id}>{s.type} · {s.title}</option>{/each}</select>
+       <select bind:value={item.sessionId} disabled={busy||item.status==='done'}>{#each project.sessions as s (s.id)}<option value={s.id}>{sessionTitle(s)}</option>{/each}</select>
       </label>
      {:else}
-      <span class="error">请先在"课堂"中添加一节课</span>
+      <span class="error">请先在“课堂”中添加一节课</span>
      {/if}
     {:else}
      <label class="pick">用途

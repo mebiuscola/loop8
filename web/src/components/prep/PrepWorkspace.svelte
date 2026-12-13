@@ -4,10 +4,12 @@
  // (docs/tasks/010-prep-groups.md). The model only ever suggests changes to an answer;
  // the student accepts them one by one or edits the answer directly. The list itself is the
  // student's to edit (docs/tasks/026-prep-edit.md): 编辑 turns it into boxes and move buttons.
+ import {flipMenu} from '../../lib/menu-flip';
  import {onDestroy} from 'svelte';
  import PrepListEditor from './PrepListEditor.svelte';
  import Modal from '../Modal.svelte';
  import ErrorNote from '../ErrorNote.svelte';
+ import Icon from '../Icon.svelte';
  import {api,ApiError,type Project,type PrepView,type PrepQuestion,type PrepChange,type PrepDiscussMode,type PrepJobStart,type JobKind,type PrepSource,type PrepParagraph,type PrepGroup,type PrepReading} from '../../lib/api';
  import {router,courseHref} from '../../lib/router.svelte';
  import {type AnswerRow,moveQuestionInOrder,statusLabel,sourceLabel,versionLabel,changeLabel,questionFlags,wordCount,wordDiff,answerRows,changeOutdated,quoteParts,jobKind,formatTime} from '../../lib/prep';
@@ -43,6 +45,9 @@
   return out;
  });
  let editing=$state(false);
+ // Phone width (design review round 2, P0-C): the three columns become levels. The list first; a chosen
+ // question (its id in the address) shows the answer with a way back; the discussion is a bottom sheet.
+ let talkOpen=$state(false);
  const groupOf=(q:PrepQuestion)=>q.groupId?groups.find(g=>g.id===q.groupId)??null:null;
  const readingName=(r:PrepReading)=>r.sourceId?view?.readings.find(x=>x.sourceId===r.sourceId)?.name??null:null;
  const readHref=(sourceId:string)=>courseHref(project.id,'read','ref/'+encodeURIComponent(sourceId)+'/p/1');
@@ -51,7 +56,7 @@
  function select(q:PrepQuestion){if(edit)void saveEdit();router.go(courseHref(project.id,'prep',q.id));}
  // Per-question panels close when another question opens.
  let shownId='';
- $effect(()=>{const id=selected?.id??'';if(id!==shownId){shownId=id;showQuote=false;renaming=false;menuOpen=false;moveOpen=false;rewording=null;}});
+ $effect(()=>{const id=selected?.id??'';if(id!==shownId){shownId=id;showQuote=false;talkOpen=false;renaming=false;menuOpen=false;moveOpen=false;rewording=null;}});
 
  // ---- requests that are running -------------------------------------------------------------
  // Requests started here are followed until they end so a failure can be shown; any request
@@ -146,6 +151,7 @@
   const next=neighbour(q,by);if(!next)return;
   try{await api.prepOrder(project.id,next);await load();}catch(e){actionError=fail(e);}
  }
+ const talkShown=$derived(!!selected&&(selected.answer.paragraphs.length>0||selected.chat.length>0||!!selected.running));
  let deleting=$state<{questionId:string;text:string;paragraphs:number;versions:number;chat:number}|null>(null),deleteBusy=$state(false);
  async function planDelete(q=selected){if(!q)return;try{deleting=await api.prepDeletePlan(project.id,q.id);}catch(e){actionError=fail(e);}}
  async function confirmDelete(){
@@ -188,7 +194,13 @@
   const target=editFor(q);target.paragraphs.push({key:newKey(),english:'',chinese:''});
   const n=target.paragraphs.length;setTimeout(()=>document.querySelector<HTMLTextAreaElement>(`[aria-label="第 ${n} 段英文"]`)?.focus());
  }
- function removeParagraph(q:PrepQuestion,index:number){editFor(q).paragraphs.splice(index,1);void saveEdit();}
+ // Removing a paragraph takes two clicks: the first turns × into “删去？”, the second removes it (a slip of the mouse loses nothing).
+ let confirmPara=$state('');
+ function removeParagraph(q:PrepQuestion,index:number){
+  const key=q.id+':'+index;
+  if(confirmPara!==key){confirmPara=key;setTimeout(()=>{if(confirmPara===key)confirmPara='';},4000);return;}
+  confirmPara='';editFor(q).paragraphs.splice(index,1);void saveEdit();
+ }
  function writeYourself(q:PrepQuestion){
   if(edit&&edit.questionId!==q.id)void saveEdit();
   edit={questionId:q.id,rev:q.answer.rev,paragraphs:[{key:newKey(),english:'',chinese:''}]};
@@ -300,7 +312,7 @@
 <svelte:window onbeforeunload={beforeUnload}/>
 
 <div class="fit">
-<div class="prep">
+<div class="prep" class:no-talk={!talkShown} class:phone-answer={!!rest&&!!selected} class:talk-open={talkOpen&&talkShown}>
  <!-- Questions -->
  <aside class="list" aria-label="题目清单">
   <div class="list-head">
@@ -309,7 +321,7 @@
    {#if view?.finding}
     <span class="running" role="status">正在找题…</span><button class="btn btn-quiet" onclick={()=>stop(null)} disabled={!view.finding.jobId}>停止</button>
    {:else}
-    <button class="btn" class:btn-primary={!!view&&!questions.length} onclick={find} disabled={!view||!hasBb}>{view?.found?'重新找题':'从课程说明找题'}</button>
+    <button class="btn" class:btn-primary={!!view&&!questions.length} class:btn-quiet={questions.length>0} class:btn-text={questions.length>0} onclick={find} disabled={!view||!hasBb}>{#if questions.length}<Icon name="spark" size={14}/>{/if}{view?.found?'重新找题':'从课程说明找题'}</button>
    {/if}
   </div>
   {#if jobErrors.find}<p class="note"><ErrorNote text={jobErrors.find}/></p>{:else if findNote&&!view?.finding}<p class="note" role="status">{findNote}</p>{/if}
@@ -334,7 +346,7 @@
        <div class="menu">
         <button class="btn btn-quiet small" onclick={()=>groupMenu=groupMenu===g.id?null:g.id} aria-haspopup="menu" aria-expanded={groupMenu===g.id} aria-label="题组更多操作">⋯</button>
         {#if groupMenu===g.id}
-         <div class="menu-list" role="menu">
+         <div class="menu-list" role="menu" use:flipMenu>
           <button role="menuitem" onclick={()=>{groupMenu=null;premiseEdit={groupId:g.id,text:g.premise};}}>改写前提</button>
           <button role="menuitem" onclick={()=>{groupMenu=null;editReadings(g);}}>指定文献</button>
           <button role="menuitem" class="danger" onclick={()=>{groupMenu=null;planGroupDelete(g);}}>删除题组…</button>
@@ -395,12 +407,16 @@
 
  <!-- Answer -->
  <section class="answer" aria-label="答案">
+  <div class="phone-bar">
+   <a class="phone-back" href={courseHref(project.id,'prep')}><Icon name="chevron-left" size={16}/>全部题目</a>
+   {#if talkShown&&selected}<button class="btn btn-sm" type="button" aria-expanded={talkOpen} onclick={()=>talkOpen=!talkOpen}>和 AI 讨论</button>{/if}
+  </div>
   {#if !view}
    <p class="note">{loadError?'':'正在读取…'}</p>
   {:else if !selected}
    <div class="empty">
     <h2>还没有题目</h2>
-    <p>点左上角"从课程说明找题"，AI 会从本周课程说明里找出要完成的问题，每道题都能在原文里对上。也可以手动添加。</p>
+    <p>点左上角“从课程说明找题”，AI 会从本周课程说明里找出要完成的问题，每道题都能在原文里对上。也可以手动添加。</p>
    </div>
   {:else}
    {@const q=selected}
@@ -408,7 +424,7 @@
    {@const g=groupOf(q)}
    {#if g}
     <div class="premise-head" aria-label="这道题的前提">
-     <span class="tag">前提</span>
+     <span class="ph-label">题组前提</span>
      <p class="premise">{g.premise}</p>
      {#if g.notes.length}<ul class="notes">{#each g.notes as n,ni (ni)}<li>{n}</li>{/each}</ul>{/if}
      {#if g.readings.length}
@@ -446,7 +462,7 @@
      <div class="menu">
       <button class="btn icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="这道题更多操作">⋯</button>
       {#if menuOpen}
-       <div class="menu-list" role="menu">
+       <div class="menu-list" role="menu" use:flipMenu>
         <button role="menuitem" onclick={()=>{menuOpen=false;copy(q);}} disabled={!q.answer.paragraphs.length}>复制英文答案</button>
         <a role="menuitem" href={api.prepExportUrl(project.id)} download onclick={()=>menuOpen=false}>导出本周问答（Markdown）</a>
         <button role="menuitem" onclick={()=>{menuOpen=false;renaming=true;renameText=q.text;}} disabled={!!q.running}>改写题目</button>
@@ -497,7 +513,7 @@
          <textarea class="zh" aria-label="第 {n} 段中文" value={paras[row.index]?.chinese??''} rows="2" placeholder="中文对照" oninput={e=>change(q,row.index,'chinese',e.currentTarget.value)} onblur={()=>{if(edit)void saveEdit();}}></textarea>
          {#if row.stale}<small class="stale">只改了英文，中文可能未同步。</small>{/if}
         </div>
-        <button class="btn btn-quiet x" onclick={()=>removeParagraph(q,row.index)} title="删去这一段" aria-label="删去第 {n} 段">×</button>
+        <button class="btn btn-quiet x" class:confirm={confirmPara===q.id+':'+row.index} onclick={()=>removeParagraph(q,row.index)} onblur={()=>confirmPara=''} title="删去这一段" aria-label="删去第 {n} 段">{confirmPara===q.id+':'+row.index?'删去？':'×'}</button>
         {#if row.change}{@render suggestion(q,row.change,row.paragraph??null)}{/if}
        </li>
       {/if}
@@ -518,8 +534,10 @@
  </section>
 
  <!-- Discussion -->
+ <!-- Shown once the question has an answer or a discussion (C10): before that there is nothing to discuss. -->
+ {#if talkShown&&selected}
  <aside class="talk" aria-label="讨论">
-  <h2>和 AI 讨论</h2>
+  <div class="talk-head"><h2>和 AI 讨论</h2><button class="btn btn-quiet icon talk-close" type="button" aria-label="收起讨论" title="收起" onclick={()=>talkOpen=false}><Icon name="close" size={16}/></button></div>
   {#if selected}
    {@const q=selected}
    <ol class="chat">
@@ -544,6 +562,7 @@
    </form>
   {/if}
  </aside>
+ {/if}
 </div>
 </div>
 
@@ -627,7 +646,7 @@
 
 {#if groupDeleting}
  <Modal title="删除题组" onclose={()=>groupDeleting=null} busy={deleteBusy}>
-  <p>删除这个前提。{groupDeleting.questions?`它下面的 ${groupDeleting.questions} 道题${groupDeleting.answered?`（${groupDeleting.answered} 道有答案）`:''}会移到"其他问题"，答案、版本和讨论都不动。`:''}课程说明本身不会改动。</p>
+  <p>删除这个前提。{groupDeleting.questions?`它下面的 ${groupDeleting.questions} 道题${groupDeleting.answered?`（${groupDeleting.answered} 道有答案）`:''}会移到“其他问题”，答案、版本和讨论都不动。`:''}课程说明本身不会改动。</p>
   <p class="quoted">{groupDeleting.premise}</p>
   {#snippet actions()}<button class="btn btn-danger" onclick={deleteGroup} disabled={deleteBusy}>{deleteBusy?'正在删除…':'删除题组'}</button>{/snippet}
  </Modal>
@@ -645,31 +664,52 @@
  /* Columns follow the workspace width, not the window: a side panel (我的笔记, 提问) narrows the workspace. */
  .fit{height:100%;min-height:0;container-type:inline-size;}
  .prep{display:grid;grid-template-columns:280px minmax(0,1fr) 320px;height:100%;min-height:0;}
+ .prep.no-talk{grid-template-columns:280px minmax(0,1fr);}
  .list,.talk{display:flex;flex-direction:column;min-height:0;overflow:auto;background:var(--paper-50);}
  .list{border-right:1px solid var(--line);}
  .talk{border-left:1px solid var(--line);padding:var(--space-4);gap:var(--space-3);}
  .answer{overflow:auto;padding:var(--space-5) var(--space-6) 64px;min-width:0;}
- .answer>:global(*){max-width:820px;margin-left:auto;margin-right:auto;}
+ .answer>:global(*){max-width:680px;margin-left:auto;margin-right:auto;}
  @container (max-width:1100px){
   .prep{grid-template-columns:240px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;}
   .list{grid-row:1 / span 2;}
   .talk{border-left:0;border-top:1px solid var(--line);max-height:45vh;}
+  .prep.no-talk{grid-template-columns:240px minmax(0,1fr);}
  }
  @container (max-width:700px){
   .prep{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;}
   .list{grid-row:auto;max-height:30vh;border-right:0;border-bottom:1px solid var(--line);}
+  .prep.no-talk{grid-template-columns:minmax(0,1fr);}
  }
- h1{font-size:var(--text-lg);}
+ .phone-bar,.talk-close{display:none;}
+ .talk-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}
+ @container (max-width:600px){
+  .prep,.prep.no-talk{position:relative;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);}
+  .list{grid-row:auto;max-height:none;border:0;}
+  .prep:not(.phone-answer)>.answer,.prep.phone-answer>.list,.talk{display:none;}
+  .answer{padding:var(--space-3) var(--space-4) 64px;}
+  .phone-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin-bottom:var(--space-3);}
+  .phone-back{display:inline-flex;align-items:center;gap:4px;color:var(--accent-strong);font-size:var(--text-sm);font-weight:var(--weight-medium);}
+  .prep.talk-open>.talk{display:flex;position:absolute;left:0;right:0;bottom:0;z-index:6;max-height:78%;border:1px solid var(--line);border-radius:var(--radius-lg) var(--radius-lg) 0 0;background:var(--bg-raised);box-shadow:var(--shadow-panel);}
+  .talk-close{display:inline-flex;}
+  .paras>.para{grid-template-columns:minmax(0,1fr) 32px;padding:var(--space-3);}
+  .paras>.para>.source{grid-column:1;grid-row:1;justify-self:start;}
+  .paras>.para>.x{grid-column:2;grid-row:1;}
+  .paras>.para>.fields,.paras>.para>.suggest{grid-column:1 / -1;}
+ }
+ /* A title inside a 56px workspace toolbar is toolbar text: the interface face, like the controls beside it. */
+ h1{font-family:var(--font-ui);font-size:var(--text-md);font-weight:var(--weight-heavy);}
  h2{font-size:var(--text-lg);}
  .talk h2{font-size:var(--text-md);}
  h3{font-size:var(--text-sm);margin:0 0 var(--space-1);}
- .list-head{display:flex;align-items:center;gap:var(--space-2);min-height:56px;padding:var(--space-2) var(--space-3) var(--space-2) var(--space-4);border-bottom:1px solid var(--line);}
- .list-head h1{margin-right:auto;}
+ .list-head{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);min-height:56px;padding:var(--space-2) var(--space-3) var(--space-2) var(--space-4);border-bottom:1px solid var(--line);}
+ .list-head h1{margin-right:auto;white-space:nowrap;}
+ .list-head>.btn:last-child:not(.btn-text){flex:1 0 auto;}
  .list ol{list-style:none;margin:0;padding:var(--space-2);display:flex;flex-direction:column;gap:var(--space-1);}
  .item{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px var(--space-2);width:100%;text-align:left;padding:10px var(--space-3) 10px var(--space-2);border:1px solid transparent;border-radius:var(--radius-control);background:transparent;transition:background var(--ease);}
  .item:hover{background:var(--bg-hover);}
- .item.on{background:var(--bg-raised);border-color:var(--line);box-shadow:var(--shadow-card);}
- .item.on::before{content:"";position:absolute;left:-1px;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--accent);}
+ .item.on{background:var(--bg-raised);}
+ .item.on::before{content:"";position:absolute;left:4px;top:10px;bottom:10px;width:2px;border-radius:0 2px 2px 0;background:var(--accent);}
  .num{grid-row:span 2;color:var(--fg-subtle);font-size:var(--text-sm);font-weight:var(--weight-bold);text-align:right;}
  .qtext{font-size:var(--text-sm);font-weight:var(--weight-bold);line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
  .meta,.qmeta{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-2);align-items:center;font-size:var(--text-xs);color:var(--fg-muted);}
@@ -689,14 +729,15 @@
  .add-btn{margin:0 var(--space-3) var(--space-3);align-self:flex-start;}
  .row{display:flex;gap:var(--space-2);justify-content:flex-end;align-items:center;flex-wrap:wrap;}
  .row.left{justify-content:flex-start;margin-top:var(--space-2);}
- textarea{width:100%;resize:vertical;font-size:var(--text-sm);}
+ textarea{width:100%;resize:none;field-sizing:content;min-height:4.5em;max-height:40vh;font-size:var(--text-sm);}
  .answer-head{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center;margin-bottom:var(--space-4);padding-bottom:var(--space-4);border-bottom:1px solid var(--line);}
  .qline{flex:1 1 100%;min-width:0;display:flex;flex-direction:column;gap:var(--space-2);}
- .qline h2{font-size:var(--text-xl);font-weight:var(--weight-heavy);line-height:1.45;white-space:pre-wrap;}
+ .qline h2{font-size:var(--text-xl);font-weight:var(--weight-heavy);line-height:1.4;white-space:pre-wrap;}
  .rename{display:flex;flex-direction:column;gap:var(--space-2);}
  .tools{display:flex;align-items:center;gap:var(--space-2);margin-left:auto;}
  .words,.saved{font-size:var(--text-xs);color:var(--fg-muted);}
- .link{border:0;background:none;padding:0;color:var(--accent);font-size:var(--text-xs);text-decoration:underline;}
+ .link:hover:not(:disabled){text-decoration:underline;}
+ .link{border:0;background:none;padding:0;color:var(--accent);font-size:var(--text-xs);text-decoration:none;font-weight:var(--weight-medium);}
  .bb{margin:0 0 var(--space-3);padding:var(--space-3);border-left:3px solid var(--kind-original);background:var(--bg-surface);white-space:pre-wrap;font-size:var(--text-sm);color:var(--fg-muted);max-height:240px;overflow:auto;}
  mark{background:var(--status-stopped-bg);color:var(--fg);}
  .start,.empty{max-width:560px;margin:var(--space-5) auto;text-align:center;color:var(--fg-muted);}
@@ -709,16 +750,18 @@
  .source.ai_generated,.source.ai_revised{color:var(--kind-analysis);background:var(--accent-soft);}
  .source.manual{color:var(--fg);}
  .fields{display:flex;flex-direction:column;gap:var(--space-1);}
- .en{font-size:var(--text-md);line-height:1.7;}
+ .en{font-family:var(--font-reading);font-size:var(--text-reading);font-weight:var(--weight-reading);line-height:1.7;}
  /* Boxes grow with their text where the browser supports it. */
  .fields textarea{resize:none;field-sizing:content;min-height:2.4em;border-color:transparent;background:transparent;padding:4px 8px;margin-left:-8px;width:calc(100% + 8px);border-radius:var(--radius-sm);}
  .fields textarea:hover:not(:focus){background:var(--bg-hover);border-color:transparent;}
  .fields textarea:focus{background:var(--bg-raised);}
  del+ins,ins+del{margin-left:2px;}
- .zh{color:var(--kind-translation);}
- textarea.zh{font-size:var(--text-sm);}
+ .zh{font-family:var(--font-reading);font-size:var(--text-reading);font-weight:var(--weight-reading);line-height:1.7;color:var(--fg-secondary);}
+ textarea.zh{font-size:var(--text-md);line-height:1.6;}
+ .fields{gap:6px;}
  .stale{color:var(--status-stopped-fg);font-size:var(--text-xs);}
- .x{width:32px;padding:0;justify-content:center;color:var(--fg-subtle);}
+ .x{min-width:32px;padding:0 6px;justify-content:center;color:var(--fg-subtle);}
+ .x.confirm{color:var(--status-failed-fg);background:var(--status-failed-bg);}
  .suggest{border:1px dashed var(--kind-analysis);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3);background:var(--status-stale-bg);display:flex;flex-direction:column;gap:var(--space-1);}
  .paras>.suggest{margin:var(--space-3) var(--space-4) var(--space-3) 104px;}
  .suggest .label{font-size:var(--text-xs);color:var(--kind-analysis);font-weight:var(--weight-medium);}
@@ -728,7 +771,7 @@
  ins{text-decoration:none;background:var(--status-done-bg);color:var(--status-done-fg);}
  .evidence{margin-top:var(--space-5);padding-top:var(--space-3);border-top:1px solid var(--line);font-size:var(--text-sm);}
  .evidence ul{margin:0;padding-left:var(--space-4);}
- .evidence small{color:var(--fg-muted);font-weight:normal;}
+ .evidence small{color:var(--fg-muted);font-weight:var(--weight-regular);}
  .src{color:var(--kind-original);font-weight:var(--weight-medium);}
  .chat{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2);flex:1;overflow:auto;min-height:80px;}
  .chat li{font-size:var(--text-sm);}
@@ -736,8 +779,9 @@
  .chat .who{font-size:var(--text-xs);color:var(--fg-muted);}
  .chat .ai{padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);background:var(--accent-soft);}
  .chat .user{align-self:flex-end;max-width:90%;padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);background:var(--bg-raised);border:1px solid var(--line);}
- .chat .hint{color:var(--fg-muted);}
+ .chat .hint{padding:var(--space-3);border:1px dashed var(--line-strong);border-radius:var(--radius-control);color:var(--fg-muted);font-size:var(--text-sm);line-height:1.6;text-wrap:pretty;}
  .quick{display:flex;flex-wrap:wrap;gap:var(--space-1);}
+ .quick .btn{height:var(--control-sm);padding:0 12px;border-radius:var(--radius-pill);font-size:var(--text-xs);box-shadow:none;}
  .say{display:flex;flex-direction:column;gap:var(--space-2);align-items:flex-end;padding-top:var(--space-3);border-top:1px solid var(--line);}
  .menu{position:relative;}
  .danger{color:var(--status-failed-fg)!important;}
@@ -746,24 +790,25 @@
  .vhead .link{font-size:var(--text-sm);}
  .time{color:var(--fg-muted);font-size:var(--text-xs);margin-right:auto;}
  .current{font-size:var(--text-xs);color:var(--status-done-fg);}
- .vbody{padding:var(--space-2) var(--space-3);font-family:var(--font-reading);border-left:2px solid var(--line-strong);}
- .quoted{font-family:var(--font-reading);color:var(--fg-muted);}
+ .vbody{padding:var(--space-2) var(--space-3);font-family:var(--font-reading);font-weight:var(--weight-reading);border-left:2px solid var(--line-strong);}
+ .quoted{font-family:var(--font-reading);font-weight:var(--weight-reading);color:var(--fg-muted);}
  .group{border-bottom:1px solid var(--line);padding-bottom:var(--space-1);}
- .premise-card{margin:var(--space-3) var(--space-3) 0;padding:var(--space-3);border:1px solid var(--line);background:var(--bg-raised);border-radius:var(--radius-control);display:flex;flex-direction:column;gap:var(--space-1);}
+ .premise-card{margin:var(--space-3) var(--space-2) 0;padding:var(--space-2) var(--space-3);display:flex;flex-direction:column;gap:var(--space-1);}
  .premise-top{display:flex;align-items:center;gap:var(--space-2);}
  .premise-top .menu{margin-left:auto;}
  .small{min-height:0;padding:0 var(--space-2);}
  .tag{align-self:flex-start;width:max-content;display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:var(--radius-pill);background:var(--paper-200);font-size:var(--text-xs);color:var(--fg-muted);font-weight:var(--weight-bold);}
  .progress{font-size:var(--text-xs);color:var(--fg-muted);}
- .premise{margin:0;font-family:var(--font-reading);font-size:var(--text-sm);line-height:1.5;white-space:pre-wrap;}
- .premise-card .premise{display:-webkit-box;-webkit-line-clamp:4;line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;}
+ .premise{margin:0;font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-sm);line-height:1.5;white-space:pre-wrap;}
+ .premise-card .premise{color:var(--fg-muted);display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
  .readings{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-2);font-size:var(--text-xs);}
  .readings a{color:var(--kind-original);}
  .missing{color:var(--status-stopped-fg);}
  .loose{font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);margin:var(--space-4) var(--space-4) 0;}
  .premise-head{margin:0 0 var(--space-4);padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-control);background:var(--paper-50);display:flex;flex-direction:column;gap:var(--space-1);}
  .premise-head .premise{font-size:var(--text-md);}
- .notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs);color:var(--fg-muted);font-family:var(--font-reading);}
+ .ph-label{font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--fg-subtle);}
+ .notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs);color:var(--fg-muted);font-family:var(--font-reading);font-weight:var(--weight-reading);}
  .notes li::before{content:'说明 · ';color:var(--kind-original);font-family:var(--font-ui);}
  .premise-head .notes{font-size:var(--text-sm);}
  .qnum{color:var(--fg-muted);margin-right:.3em;}

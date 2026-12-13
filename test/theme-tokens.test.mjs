@@ -28,17 +28,21 @@ test('the theme is warm beige with cream cards and a soft lavender accent',()=>{
  assert.doesNotMatch(tokens,/teal/i,'the old deep-teal palette is gone');
 });
 
-test('one bundled serif family for the whole interface, sizes from 13px',()=>{
- for(const name of ['font-ui','font-display','font-reading'])assert.equal(token(name),'var(--font-serif)',`--${name} uses the one serif family`);
- assert.match(token('font-serif'),/^"Noto Serif SC Variable"/);
+// 2026-12-13 (user decision): controls in a bundled sans, titles and reading text in the bundled serif.
+test('controls in a bundled sans, titles and reading text in the bundled serif, sizes from 13px',()=>{
+ assert.equal(token('font-ui'),'var(--font-sans)','controls, lists and labels use the sans');
+ for(const name of ['font-display','font-reading'])assert.equal(token(name),'var(--font-serif)',`--${name} uses the serif`);
+ assert.match(token('font-serif'),/^"Source Serif 4 Variable","Noto Serif SC Variable"/);
+ assert.match(token('font-sans'),/^"Inter Variable","Noto Sans SC Variable"/);
  const main=readFileSync(join(root,'main.ts'),'utf8');
- assert.match(main,/import '@fontsource-variable\/noto-serif-sc'/,'the font is bundled with the app, not loaded from the network');
+ for(const pkg of ['source-serif-4','noto-serif-sc','noto-sans-sc','inter'])assert.match(main,new RegExp(`import '@fontsource-variable/${pkg}'`),`${pkg} is bundled with the app, not loaded from the network`);
  for(const m of tokens.matchAll(/--text-[a-z0-9]+:(\d+)px/g))assert.ok(Number(m[1])>=13,`font size ${m[0]} is at least 13px`);
+ assert.ok(Number(token('text-reading').replace('px',''))>=16,'reading text is at least 16px');
 });
 
 test('base styles give the shared components: buttons, pill segmented control, chips, cards',()=>{
  for(const cls of ['.btn','.btn-primary','.btn-quiet','.seg','.chip','.card'])assert.ok(base.includes(cls+'{')||base.includes(cls+' ')||base.includes(cls+':'),`${cls} is styled in base.css`);
- assert.match(base,/h1,h2[^{]*\{[^}]*font-family:var\(--font-display\)/,'headings use the display face');
+ assert.match(base,/h1,h2\{[^}]*font-family:var\(--font-display\)/,'page and card titles use the display face');
 });
 
 test('components use only variables, never raw colour values',()=>{

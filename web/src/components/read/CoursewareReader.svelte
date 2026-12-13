@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {flipMenu} from '../../lib/menu-flip';
  import {onMount} from 'svelte';
  import OriginalPage,{type PreviewMode} from './OriginalPage.svelte';
  import type {CoursewareReader,ReaderPage,RedoPart} from '../../lib/api';
@@ -16,7 +17,7 @@
   /** Redoes one page (whole, translation or explanation); absent while redo is not possible. */
   onredo?:(pageIndex:number,part:RedoPart)=>void;redoLocked?:boolean;ontrial?:(pageIndex:number)=>void;
   /** While this courseware is being generated: pages in progress (0-based index → current step). */
-  generating?:Record<string,{phase?:string}>|null;projectId:string;reader:CoursewareReader;columns:{original:boolean;translation:boolean;notes:boolean};jump:{page:number;seq:number};onpage:(n:number)=>void;
+  generating?:Record<string,{phase?:string}>|null;projectId:string;reader:CoursewareReader;columns:{original:boolean;translation:boolean;notes:boolean};jump:{page:number;seq:number};onpage:(n:number,sourceId:string)=>void;
   /** Marks a parse hint of a page as checked against the original (or undoes it). */
   oncheck?:(page:number,hint:string,checked:boolean)=>Promise<void>;checkLocked?:boolean;
   mode?:PreviewMode;pdf?:Promise<PdfDoc>|null;pptx?:Promise<ArrayBuffer>|null;reload?:number;
@@ -46,7 +47,9 @@
  const anchorText=(pageIndex:number,paragraph:number,side:NoteSide)=>JSON.stringify(anchor(pageIndex,paragraph,side));
 
  let scroller:HTMLElement;
- const shown=$derived([columns.original&&'original',columns.translation&&'translation',columns.notes&&'notes'].filter(Boolean) as string[]);
+ // Before the deck is read there is nothing to show beside the original: it gets the page alone, centred.
+ const cols=$derived(parsed?columns:{original:true,translation:false,notes:false});
+ const shown=$derived([cols.original&&'original',cols.translation&&'translation',cols.notes&&'notes'].filter(Boolean) as string[]);
  const template=$derived(shown.map(c=>c==='original'?'minmax(280px,1.15fr)':c==='translation'?'minmax(260px,1fr)':'minmax(220px,.85fr)').join(' ')||'1fr');
 
 
@@ -55,24 +58,33 @@
  // the chosen page stays shown (the last pages may not reach the top); any scrolling by the
  // reader, however soon after the jump, updates it.
  let jumpTop=-1;
+ // The page at the top of the view, kept there when the window or the panels beside the reader change its width.
+ let current=1,alive=true;
+ function scrollToPage(page:number){
+  const target=scroller?.querySelector<HTMLElement>(`section[data-page="${page}"]`);
+  if(!target)return false;
+  const header=scroller.querySelector<HTMLElement>('.colhead')?.offsetHeight||0;
+  scroller.scrollTo({top:page===1?0:target.offsetTop-header});
+  jumpTop=scroller.scrollTop;current=page;
+  return true;
+ }
  onMount(()=>{
+  let width=scroller.clientWidth;
+  const resize=new ResizeObserver(()=>{if(!alive||!scroller.isConnected||!scroller.clientWidth)return;if(scroller.clientWidth!==width){width=scroller.clientWidth;scrollToPage(current);}});
+  resize.observe(scroller);
   const visible=new Map<number,number>();
   const observer=new IntersectionObserver(entries=>{
    for(const e of entries){const n=Number((e.target as HTMLElement).dataset.page);if(e.isIntersecting)visible.set(n,e.boundingClientRect.top);else visible.delete(n);}
    if(!visible.size||Math.abs(scroller.scrollTop-jumpTop)<2)return;
-   onpage(Math.min(...visible.keys()));
+   current=Math.min(...visible.keys());if(alive)onpage(current,reader.sourceId);
   },{root:scroller,rootMargin:'-40px 0px -60% 0px'});
   scroller.querySelectorAll('section[data-page]').forEach(s=>observer.observe(s));
-  return ()=>observer.disconnect();
+  return ()=>{alive=false;observer.disconnect();resize.disconnect();};
  });
 
  $effect(()=>{
   const {page}=jump;
-  const target=scroller?.querySelector<HTMLElement>(`section[data-page="${page}"]`);
-  if(!target)return;
-  const header=scroller.querySelector<HTMLElement>('.colhead')?.offsetHeight||0;
-  scroller.scrollTo({top:page===1?0:target.offsetTop-header});
-  jumpTop=scroller.scrollTop;
+  scrollToPage(page);
  });
 
  // Hints are doubts from parsing; they do not mean the page is unfinished. Checked ones fold away.
@@ -107,17 +119,17 @@
 
 <svelte:window onclick={outside} onkeydown={e=>{if(e.key==='Escape')menuPage=-1;}}/>
 
-<div class="scroller" bind:this={scroller}>
- <div class="colhead" style:grid-template-columns={template}>
-  {#if columns.original}<span class="kind original">原页</span>{/if}
-  {#if columns.translation}<span class="kind translation">双语译文</span>{/if}
-  {#if columns.notes}<span class="kind notes">细读 · AI 分析</span>{/if}
- </div>
+<div class="scroller" class:single={!parsed} bind:this={scroller}>
+ {#if parsed}<div class="colhead" style:grid-template-columns={template}>
+  {#if cols.original}<span class="source-label">原页</span>{/if}
+  {#if cols.translation}<span class="source-label translation">双语译文</span>{/if}
+  {#if cols.notes}<span class="source-label ai">细读 · AI 分析</span>{/if}
+ </div>{/if}
 
  {#if !rows.length}
-  <p class="empty">这份课件还没有可读的页面。请先在"本周"页为它生成导读。</p>
+  <p class="empty">这份课件还没有可读的页面。请先在“本周”页为它生成导读。</p>
  {:else if !parsed}
-  <p class="empty">还没有生成导读，下面只显示原页。可点右上角按钮生成。</p>
+  <div class="empty-note"><span><strong>还没有课件导读。</strong>现在只显示原页；生成后每页旁边会出现译文和细读。</span></div>
  {/if}
 
  {#each rows as p (p.pageIndex)}
@@ -128,7 +140,7 @@
     <span class="pagemenu">
      <button class="pagebtn" type="button" aria-haspopup="menu" aria-expanded={menuPage===p.pageIndex} aria-label={'第 '+n+' 页操作'} onclick={()=>menuPage=menuPage===p.pageIndex?-1:p.pageIndex}>⋯</button>
      {#if menuPage===p.pageIndex}
-      <span class="menu-list" role="menu">
+      <span class="menu-list" role="menu" use:flipMenu>
        {#if ontrial}<button role="menuitem" onclick={()=>{menuPage=-1;ontrial(p.pageIndex);}}>试解析本页…</button>{/if}
        <span class="menu-sep" role="separator"></span>
        {#each redoItems as [part,label] (part)}
@@ -139,13 +151,13 @@
      {/if}
     </span></header>
    <div class="row" style:grid-template-columns={template}>
-    {#if columns.original}
+    {#if cols.original}
      <div class="col">
       <!-- The original page stays in view while its translation scrolls (UI issue 28); placeholder while loading (issue 27). -->
       <div class="sticky"><OriginalPage {projectId} {reader} pageIndex={p.pageIndex} mode={mode==='browser'?'cached':mode} {pdf} {pptx} {reload}/></div>
      </div>
     {/if}
-    {#if columns.translation}
+    {#if cols.translation}
      {@const mine=pageNotes.get(p.pageIndex)}
      <div class="col translation-col">
       {#if mine?.lost.length}<LostNotes items={mine.lost}/>{/if}
@@ -159,55 +171,55 @@
         <AddNote anchor={anchor(p.pageIndex,i)}/>
        </div>
       {:else}
-       <p class="missing">{p.unparsed?'尚未生成导读':'本页没有可翻译的文字。'}</p>
+       <p class="missing">{p.unparsed?'尚未生成译文':'本页没有可翻译的文字'}</p>
       {/each}
      </div>
     {/if}
-    {#if columns.notes}
+    {#if cols.notes}
      <div class="col notes-col">
       {#if p.closeReading}
        <p class="notes">{#each boldParts(p.closeReading) as part, i (i)}{#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}</p>
       {:else}
-       <p class="missing">尚未生成细读。</p>
+       <p class="missing">尚未生成细读</p>
       {/if}
       <!-- Parse hints belong with the page's analysis; below the page only when this column is hidden. -->
       {@render hintList(p,n)}
      </div>
     {/if}
    </div>
-   {#if !columns.notes}{@render hintList(p,n)}{/if}
+   {#if !cols.notes}{@render hintList(p,n)}{/if}
   </section>
  {/each}
 </div>
 
 <style>
  .scroller{position:absolute;inset:0;overflow:auto;container-type:inline-size;padding:0 var(--space-4) var(--space-6);}
- .colhead{position:sticky;top:0;z-index:2;display:grid;gap:var(--space-4);padding:var(--space-2) 0;background:var(--bg-app);border-bottom:1px solid var(--line);}
- .kind{font-size:var(--text-xs);font-weight:var(--weight-medium);}
- .kind.original{color:var(--kind-original);}
- .kind.translation{color:var(--kind-translation);}
- .kind.notes{color:var(--kind-analysis);}
+ .scroller.single>*{max-width:880px;margin-left:auto;margin-right:auto;}
+ .colhead{position:sticky;top:0;z-index:2;display:grid;gap:var(--space-4);padding:var(--space-3) 0 var(--space-2);background:var(--bg-app);border-bottom:1px solid var(--line);}
+ .empty-note{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin:var(--space-4) 0;padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);font-size:var(--text-sm);color:var(--fg-muted);}
+ .empty-note strong{color:var(--fg);margin-right:var(--space-1);}
  section{padding:var(--space-3) 0 var(--space-4);border-bottom:1px solid var(--line);}
  .pagehead{display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-muted);}
  .row{display:grid;gap:var(--space-4);align-items:start;}
  .col{min-width:0;}
  .sticky{position:sticky;top:44px;}
- .gen{padding:0 var(--space-2);border-radius:var(--radius-sm);background:var(--status-running-bg);color:var(--status-running-fg);font-size:var(--text-xs);font-weight:normal;}
+ .gen{padding:0 var(--space-2);border-radius:var(--radius-sm);background:var(--status-running-bg);color:var(--status-running-fg);font-size:var(--text-xs);font-weight:var(--weight-regular);}
  .gen.wait{background:var(--sand-100);color:var(--fg-muted);}
  /* Page tools sit at the right end of the page header. */
  .pagemenu{position:relative;margin-left:auto;}
- .menu-list{position:absolute;right:0;top:calc(100% + var(--space-1));z-index:5;min-width:220px;padding:var(--space-1);display:flex;flex-direction:column;background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);font-weight:normal;}
+ .menu-list{position:absolute;right:0;top:calc(100% + var(--space-1));z-index:5;min-width:220px;padding:var(--space-1);display:flex;flex-direction:column;background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);font-weight:var(--weight-regular);}
  .menu-list button{padding:var(--space-2) var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;text-align:left;font-size:var(--text-sm);color:var(--fg);}
  .menu-list button:hover:not(:disabled){background:var(--sand-100);}
  .menu-list button:disabled{color:var(--fg-subtle);}
+ .menu-list:global(.up){top:auto;bottom:calc(100% + var(--space-1));}
  .menu-sep{height:1px;margin:var(--space-1) 0;background:var(--line);}
  .menu-note{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
- .pagebtn{padding:0 var(--space-2);height:24px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg-raised);font-size:var(--text-xs);color:var(--fg-muted);}
- .pagebtn:hover{color:var(--fg);border-color:var(--line-strong);}
+ .pagebtn{display:grid;place-items:center;width:32px;height:28px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;font-size:var(--text-lg);line-height:1;color:var(--fg-muted);}
+ .pagebtn:hover{color:var(--fg);background:var(--bg-pressed);}
  .para{position:relative;padding:0 0 var(--space-3) var(--space-3);border-left:2px solid var(--kind-translation);margin-bottom:var(--space-3);}
- .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-size:var(--text-md);color:var(--ink-700);}
- .zh{margin:0;font-size:var(--text-md);}
- .notes{margin:0;padding-left:var(--space-3);border-left:2px solid var(--kind-analysis);white-space:pre-wrap;font-size:var(--text-sm);line-height:1.7;}
+ .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.7;color:var(--fg);}
+ .zh{margin:0;font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.7;color:var(--fg-secondary);}
+ .notes{margin:0;padding-left:var(--space-3);border-left:2px solid var(--kind-analysis);white-space:pre-wrap;font-family:var(--font-reading);font-size:var(--text-reading);font-weight:var(--weight-reading);line-height:1.7;}
  .missing{margin:0;font-size:var(--text-sm);color:var(--fg-subtle);}
  .empty{padding:var(--space-5) 0;color:var(--fg-muted);}
  .hints{margin-top:var(--space-2);font-size:var(--text-xs);color:var(--status-stopped-fg);}

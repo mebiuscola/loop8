@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {sessionTitle} from '../lib/classroom';
  import Icon from './Icon.svelte';
  import RichText from './RichText.svelte';
  import ErrorNote from './ErrorNote.svelte';
@@ -12,7 +13,7 @@
  const scopes=$derived([
   {id:'week',label:'本周'},
   {id:'preparation',label:'本周教学材料'},
-  ...project.sessions.map(s=>({id:s.id,label:s.type+' · '+s.title})),
+  ...project.sessions.map(s=>({id:s.id,label:sessionTitle(s)})),
  ]);
  let scope=$state('week');
  // The reader offers "this page"; it is used until the user removes it, and comes back for another material.
@@ -126,26 +127,27 @@
 
 <style>
  .ask{display:flex;flex-direction:column;height:100%;background:var(--bg-surface);border-left:1px solid var(--line);min-width:0;}
- header{display:flex;align-items:center;justify-content:space-between;padding:0 var(--space-2) 0 var(--space-4);height:44px;border-bottom:1px solid var(--line);}
- h2{font-size:var(--text-md);}
+ header{display:flex;align-items:center;justify-content:space-between;padding:0 var(--space-3) 0 var(--space-5);height:var(--topbar-height);border-bottom:1px solid var(--line);}
+ h2{font-size:var(--text-lg);}
  .icon{width:32px;padding:0;justify-content:center;}
- .history{flex:1;overflow-y:auto;padding:var(--space-3) var(--space-4);display:flex;flex-direction:column;gap:var(--space-3);}
- .msg{padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--bg-raised);border:1px solid var(--line);opacity:.72;}
+ .history{flex:1;overflow-y:auto;padding:var(--space-4) var(--space-5);display:flex;flex-direction:column;gap:var(--space-3);}
+ .msg{padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);background:var(--bg-raised);border:1px solid var(--line);opacity:.72;}
  .msg.current{opacity:1;}
  .msg.assistant{border-left:3px solid var(--kind-analysis);}
  .msg.user{border-left:3px solid var(--line-strong);}
  .meta{font-size:var(--text-xs);color:var(--fg-muted);margin-bottom:var(--space-1);}
  .scope{color:var(--accent);}
  .text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--text-sm);}
- .empty{color:var(--fg-muted);font-size:var(--text-sm);}
- form{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3) var(--space-4);border-top:1px solid var(--line);}
- .scope-row{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-xs);color:var(--fg-muted);}
+ .empty{margin:var(--space-2) 0;color:var(--fg-muted);font-size:var(--text-sm);line-height:1.7;}
+ form{display:flex;flex-direction:column;gap:var(--space-3);padding:var(--space-4) var(--space-5);background:var(--bg-raised);border-top:1px solid var(--line);}
+ .scope-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:var(--space-2);font-size:var(--text-xs);color:var(--fg-muted);white-space:nowrap;}
+ .scope-row>.focus-chip{justify-self:start;}
  .focus-chip{display:inline-flex;align-items:center;gap:var(--space-1);min-width:0;max-width:100%;height:26px;padding:0 var(--space-1) 0 var(--space-2);border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);font-size:var(--text-xs);}
  .focus-chip-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .focus-chip-x{display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:inherit;}
  .focus-chip-x:hover{background:var(--white);}
- select{flex:1;height:var(--control-sm);font-size:var(--text-sm);}
- textarea{resize:vertical;min-height:64px;}
+ select{min-width:0;width:100%;height:var(--control-sm);font-size:var(--text-sm);text-overflow:ellipsis;}
+ textarea{resize:none;min-height:88px;padding:var(--space-2) var(--space-3);line-height:1.6;}
  .error-line{margin:0;font-size:var(--text-xs);}
  .notes-row{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);color:var(--fg-muted);}
  .send-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}

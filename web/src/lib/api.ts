@@ -15,7 +15,7 @@ export interface TaskRun{
 }
 export interface Task extends TaskRun{stage?:string;error?:string;queued?:string;request?:{sourceId?:string;sessionIds?:string[];model?:string;useNotes?:boolean};staleUsed?:number;
  /** Recognition only: where it is in the recording, and what it made. */
- recognized?:{doneMs:number;totalMs:number};result?:{fileId:string;cues:number;durationMs:number;model:string;adopted:boolean;speakers?:SpeakerSummary};resources?:{reads:string[];writes:string[]};waitingSince?:string;previous?:TaskRun;warnings?:unknown[];/** Run acknowledged with "知道了" (server rule taskRun). */dismissed?:string;}
+ recognized?:{doneMs:number;totalMs:number};result?:{fileId:string;cues:number;durationMs:number;model:string;adopted:boolean;speakers?:SpeakerSummary};resources?:{reads:string[];writes:string[]};waitingSince?:string;previous?:TaskRun;warnings?:unknown[];/** Run acknowledged with “知道了” (server rule taskRun). */dismissed?:string;}
 /** Per-file AI parsing progress (lib/ai-material.mjs). Fields are optional: older projects lack some. */
 export interface AiParse{status?:string;stage?:string;error?:string;model?:string;started?:number;finished?:number;prepared?:number;completed?:number;total?:number;drafted?:number;
  /** incomplete: pages that could not be recognised; hints: pages with unchecked hints; notes: file-wide notes (docs/API.md). */

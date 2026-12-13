@@ -115,7 +115,7 @@
     {#each matches as e (e.id)}
      <li><button type="button" disabled={busy} onclick={()=>file(e)}>{e.name}</button><span class="meta">{typeLabel(e.type)} · {e.weeks} 周</span></li>
     {:else}
-     {#if concepts.loaded}<li class="hint">{concepts.list.length?'没有符合的条目。':'还没有条目。可以先用"加入概念索引"建一个。'}</li>{/if}
+     {#if concepts.loaded}<li class="hint">{concepts.list.length?'没有符合的条目。':'还没有条目。可以先用“加入概念索引”建一个。'}</li>{/if}
     {/each}
    </ul>
    {#if error}<ErrorNote text={error}/>{/if}
@@ -132,7 +132,7 @@
  .kind{font-size:var(--text-xs);color:var(--fg-muted);}
  .cross{margin-left:var(--space-2);padding:0 var(--space-1);border-radius:var(--radius-sm);background:var(--concept-soft);color:var(--concept-strong);}
  .name{font-size:var(--text-lg);font-weight:var(--weight-bold);}
- .zh{margin-left:var(--space-2);font-size:var(--text-sm);font-weight:normal;color:var(--fg-muted);}
+ .zh{margin-left:var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-regular);color:var(--fg-muted);}
  .count{color:var(--fg-muted);}
  .row{display:flex;gap:var(--space-2);margin-top:var(--space-2);}
  .row a{text-decoration:none;}
@@ -140,7 +140,7 @@
  label{display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs);color:var(--fg-muted);}
  input,select{font-size:var(--text-sm);}
  .hint{margin:0;font-size:var(--text-xs);color:var(--fg-muted);}
- .quote{margin:0 0 var(--space-2);padding:var(--space-2) var(--space-3);border-left:3px solid var(--kind-original);background:var(--bg-surface);font-family:var(--font-reading);}
+ .quote{margin:0 0 var(--space-2);padding:var(--space-2) var(--space-3);border-left:3px solid var(--kind-original);background:var(--bg-surface);font-family:var(--font-reading);font-weight:var(--weight-reading);}
  .search{margin-bottom:var(--space-2);}
  .pick{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:2px;}
  .pick li{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}
