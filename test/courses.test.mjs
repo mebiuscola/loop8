@@ -34,6 +34,12 @@ test('week labels, grouping order and the auto-group plan',()=>{
  assert.equal(weekLabel({id:'a',name:'Week 4',week:4}),'W4');
  assert.equal(weekLabel({id:'a',name:'Ethics',week:4}),'W4 · Ethics');
  assert.equal(weekLabel({id:'a',name:'DebateW4'}),'DebateW4');
+ // The course name and week number repeated in the name are not shown twice (2026-12-13).
+ assert.equal(weekLabel({id:'a',name:'DebateW4',week:4},'Debate'),'W4');
+ assert.equal(weekLabel({id:'a',name:'Visual W10',week:10},'Visual'),'W10');
+ assert.equal(weekLabel({id:'a',name:'第4周',week:4}),'W4');
+ assert.equal(weekLabel({id:'a',name:'Debate Rhetoric',week:4},'Debate'),'W4 · Debate Rhetoric');
+ assert.equal(weekLabel({id:'a',name:'第3讲',week:3}),'W3 · 第3讲');
  const courses=[{id:'c2',name:'Encounters'},{id:'c1',name:'Debate'}];
  const weeks=[{id:'w8',name:'W8',courseId:'c1',week:8},{id:'w4',name:'W4',courseId:'c1',week:4},{id:'x',name:'Loose',courseId:'gone'},{id:'y',name:'EncW7'}];
  const {groups,loose}=groupWeeks(courses,weeks);

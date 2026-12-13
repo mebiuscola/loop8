@@ -9,7 +9,7 @@
  import {router,courseHref,coursePageHref} from '../lib/router.svelte';
  import {courseActions} from '../lib/course-actions.svelte';
  import {api,ApiError,type Course} from '../lib/api';
- import {MAX_WEEK,autoGroupPlan,groupWeeks,weekLabel} from '../lib/courses';
+ import {MAX_WEEK,autoGroupPlan,groupWeeks,weekLabel,weekTopic} from '../lib/courses';
 
  let {collapsed=$bindable(false)}:{collapsed?:boolean}=$props();
 
@@ -136,9 +136,10 @@
        {#each g.weeks as p (p.id)}
         {@const state=store.courseState(p)}
         <li>
-         <a class="row week" href={courseHref(p.id)} class:active={p.id===activeId} aria-current={p.id===activeId?'page':undefined} title={g.name+' · '+weekLabel(p)}>
-          <span class="ico"><span class="dot {state}" title={dotText[state]}><span class="visually-hidden">{dotText[state]}</span></span></span>
-          {@render weekText(p)}
+         <a class="row week" href={courseHref(p.id)} class:active={p.id===activeId} aria-current={p.id===activeId?'page':undefined} title={g.name+' · '+weekLabel(p,g.name)}>
+          <span class="ico"></span>
+          <span class="trail"><span class="dot {state}" title={dotText[state]}><span class="visually-hidden">{dotText[state]}</span></span></span>
+          {@render weekText(p,g.name)}
          </a>
         </li>
        {:else}
@@ -165,7 +166,8 @@
         {@const state=store.courseState(p)}
         <li>
          <a class="row week" href={courseHref(p.id)} class:active={p.id===activeId} aria-current={p.id===activeId?'page':undefined} title={p.name}>
-          <span class="ico"><span class="dot {state}" title={dotText[state]}><span class="visually-hidden">{dotText[state]}</span></span></span>
+          <span class="ico"></span>
+          <span class="trail"><span class="dot {state}" title={dotText[state]}><span class="visually-hidden">{dotText[state]}</span></span></span>
           {@render weekText(p)}
          </a>
         </li>
@@ -215,11 +217,11 @@
  {/if}
 </nav>
 
-{#snippet weekText(p:Parameters<typeof weekLabel>[0])}
- {#if p.week&&weekLabel(p)!==p.name}
-  {@const label=weekLabel(p)}
+{#snippet weekText(p:Parameters<typeof weekLabel>[0],courseName?:string)}
+ {#if p.week}
+  {@const topic=weekTopic(p,courseName)}
   <!-- One inline run, so the text reads "W4 · Name" (the dot is kept for screen readers and copy, not shown). -->
-  <span class="label"><span class="wk">W{p.week}</span>{#if label.includes(' · ')}<span class="sep">{' · '}</span>{label.slice(label.indexOf(' · ')+3)}{/if}</span>
+  <span class="label"><span class="wk">W{p.week}</span>{#if topic}<span class="sep">{' · '}</span>{topic}{/if}</span>
  {:else}
   <span class="label">{p.name}</span>
  {/if}
@@ -334,7 +336,8 @@
 
  .weeks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;}
  .week{height:32px;}
- .wk{display:inline-block;min-width:26px;font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-sidebar-muted);}
+ .week .trail{min-width:7px;order:3;}
+ .wk{display:inline-block;min-width:30px;font-variant-numeric:tabular-nums;font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-sidebar-muted);}
  .sep{color:transparent;white-space:pre;}
  .row.active .wk{color:var(--accent);}
  .sub-action{color:var(--fg-sidebar-muted);font-size:var(--text-xs);}

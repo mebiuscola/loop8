@@ -278,9 +278,9 @@
  .speaker.student{color:var(--status-done-fg);background:var(--status-done-bg);}
  .speaker.unclear{color:var(--status-stopped-fg);background:var(--status-stopped-bg);}
  .check{font-size:var(--text-xs);color:var(--status-stopped-fg);}
- .en,.zh{margin:0;padding-left:var(--space-3);white-space:pre-wrap;line-height:1.7;font-family:var(--font-reading);}
+ .en,.zh{margin:0;padding-left:var(--space-3);white-space:pre-wrap;line-height:1.7;font-family:var(--font-reading);font-weight:var(--weight-reading);}
  .en{border-left:2px solid var(--kind-speech);font-size:var(--text-md);}
- .zh{border-left:2px solid var(--kind-translation);margin-top:var(--space-1);font-size:var(--text-md);color:var(--ink-700);}
+ .zh{border-left:2px solid var(--kind-translation);margin-top:var(--space-1);font-size:var(--text-reading);color:var(--ink-700);}
  /* 来源与核对: out of the way until the paragraph is pointed at or focused (C7). */
  .source{position:absolute;top:var(--space-2);right:84px;font-size:var(--text-xs);color:var(--fg-muted);opacity:0;transition:opacity .15s;}
  .para:hover .source,.para:focus-within .source,.source[open]{opacity:1;}

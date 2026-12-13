@@ -73,3 +73,11 @@
 9. 触屏没有悬停，左栏滚动条看不见：无悬停设备上常显细滚动条。
 
 全部测试 457 项：455 通过、1 跳过（PowerPoint）、1 项（`feature-models`）因阅读页窄宽时藏状态标签失败，已改为不藏，单独重跑通过；修审查意见后相关 9 个浏览器测试重跑全部通过。
+
+## 补充（2026-12-13）
+用户看 PR 33 后说首页"非常丑陋"、切换课程会闪屏，并改了字体决定（控件黑体、标题和阅读宋体）。处理见 `docs/UI-ISSUES.md` 同日条目。新增/改动的规范：
+- 字体变量：`--font-ui` = `--font-sans`（Inter Variable + Noto Sans SC Variable），`--font-display` / `--font-reading` = 思源宋体；字号 xs 13 / sm 14 / md 15 / lg 17 / xl 20 / 2xl 28，阅读正文 `--text-reading` 16 配 `--weight-reading` 500；字重 400/500/600/700。h1、h2 用宋体，h3 用黑体。
+- 页面宽度：首页、课程页、本周页、概念索引统一 `--page-wide`（1240px）。
+- 三段进度色：`--progress-done/running/idle/failed`，不同色相。
+- 周名显示：`weekLabel(p, 课程名)` / `weekTopic` 去掉重复的课程名和周号。
+测试：全部 458 项，457 通过、1 跳过（PowerPoint）。

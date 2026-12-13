@@ -15,7 +15,7 @@
  const week=$derived(route.page==='course'?(store.current?.id===route.courseId?store.current:store.projects.find(p=>p.id===route.courseId))??null:null);
  const courseId=$derived(route.page==='courseIndex'?route.courseId:week?.courseId||'');
  const courseName=$derived(courseId?store.courses.find(c=>c.id===courseId)?.name||'':'');
- const title=$derived(week?weekLabel(week):route.page==='settings'?'设置':route.page==='concepts'?'概念索引':route.page==='home'?'首页':'');
+ const title=$derived(week?weekLabel(week,courseName):route.page==='settings'?'设置':route.page==='concepts'?'概念索引':route.page==='home'?'首页':'');
  // What each workspace holds, shown beside its name; an empty workspace is dimmed but still opens.
  const counts=$derived.by(()=>{
   const p=store.current&&route.page==='course'&&store.current.id===route.courseId?store.current:null;

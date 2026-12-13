@@ -50,7 +50,7 @@ test('home page and course page: next class, three columns, course filter, readi
   assert.match(next,/Debate[\s\S]*W4 · Rhetoric/);assert.match(next,/还有 3 天/);
   assert.match(next,/课前问题 2\/3 已定稿/);
 
-  // Three columns of this week's work, each item linking to its place.
+  // This week's work, grouped 课前 / 课中 / 课后, each item linking to its place.
   const col=name=>text(ui,`[aria-label="${name}"]`);
   assert.match(await col('课前'),/Rhetoric[\s\S]*课前问题 2\/3 已定稿/);
   assert.match(await col('课中'),/Lecture 6[\s\S]*缺字幕/);
@@ -59,7 +59,7 @@ test('home page and course page: next class, three columns, course filter, readi
 
   // The course filter narrows the columns.
   await click(ui,'Visual','[aria-label="按课程筛选"] button');
-  await waitFor(ui,`!document.querySelector('[aria-label="课前"]').textContent.includes('Rhetoric')`,{label:'filtered to Visual'});
+  await waitFor(ui,`!document.querySelector('[aria-labelledby="todo-title"]').textContent.includes('Rhetoric')`,{label:'filtered to Visual'});
   assert.match(await col('课中'),/Lecture 6/);
   await click(ui,'全部','[aria-label="按课程筛选"] button');
 

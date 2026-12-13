@@ -4,7 +4,7 @@
  import {store} from '../../lib/store.svelte';
  import {courseHref} from '../../lib/router.svelte';
  import {courseActions} from '../../lib/course-actions.svelte';
- import {MAX_WEEK} from '../../lib/courses';
+ import {MAX_WEEK,weekTopic} from '../../lib/courses';
  import {weekStages,weekClassDay,lastClassDate,dayText,stageNames,stageWord,type StageName,type StageWeek} from '../../lib/week-stages';
 
  let {courseId}:{courseId:string}=$props();
@@ -59,7 +59,7 @@
       {#if weekClassDay(week)}<span class="date">{dayText(weekClassDay(week)!)}</span>{/if}
       <span class="chip" class:done={isDone(stages)} class:running={!isDone(stages)&&!isIdle(stages)}>{isDone(stages)?'已完成':isIdle(stages)?'未开始':'进行中'}</span>
      </div>
-     <h2>{week.name}</h2>
+     <h2>{weekTopic(week,course.name)||'第 '+week.week+' 周'}</h2>
      <ul class="parts">
       {#each parts as p (p)}
        <li class={stages[p].kind}><i aria-hidden="true"></i><span class="name">{stageNames[p]}</span><span>{stages[p].text}</span><span class="visually-hidden">（{stageWord[stages[p].kind]}）</span></li>
@@ -79,7 +79,7 @@
 {/if}
 
 <style>
- .course{max-width:1120px;margin:0 auto;padding:var(--space-5) var(--space-3) 48px;display:flex;flex-direction:column;gap:var(--space-4);}
+ .course{max-width:var(--page-wide);margin:0 auto;padding:var(--space-6) var(--space-6) 56px;display:flex;flex-direction:column;gap:var(--space-4);}
  .message{max-width:560px;margin:var(--space-6) auto;}
  .muted{color:var(--fg-muted);}
  .head{display:flex;align-items:center;gap:var(--space-4);}
@@ -101,8 +101,8 @@
  .parts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:var(--text-sm);}
  .parts li{display:grid;grid-template-columns:10px 3em 1fr;align-items:center;gap:var(--space-2);color:var(--fg-muted);}
  .parts i{width:10px;height:10px;border-radius:50%;background:var(--line-strong);}
- .parts li.done i{background:var(--accent);}
- .parts li.running i{background:var(--accent-line);}
+ .parts li.done i{background:var(--progress-done);}
+ .parts li.running i{background:var(--progress-running);}
  .parts li.failed i{background:var(--status-failed-fg);}
  .parts li.failed{color:var(--status-failed-fg);}
  .parts .name{color:var(--fg);font-weight:var(--weight-medium);}

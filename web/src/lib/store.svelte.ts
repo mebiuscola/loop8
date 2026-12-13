@@ -34,6 +34,9 @@ class Store{
  // Weeks loaded recently, so a week seen before opens at once (then refreshes) instead of waiting.
  private cache=new Map<string,Project>();
  private prefetching=new Set<string>();
+ // Resolves once a course list has been stored (a newer request may replace an older one's answer).
+ private listed!:()=>void;
+ private firstList=new Promise<void>(r=>this.listed=r);
  private pending=$state<Record<string,{action:ControlAction;status:string;runId?:string}>>({});
  private listLoads=0;
  private currentId:string|null=null;
@@ -89,6 +92,7 @@ class Store{
  private soon(){clearTimeout(this.settle);this.settle=setTimeout(()=>this.tick(),SETTLE);}
 
  private async moveOldDismissals(){
+  await this.firstList;
   let old:Record<string,string>={};try{old=JSON.parse(localStorage.getItem(OLD_DISMISSED_KEY)||'{}');}catch{return;}
   for(const [k,run] of Object.entries(old)){
    const [id,...rest]=k.split('|'),key=rest.join('|'),task=this.projects.find(p=>p.id===id)?.tasks?.[key];
@@ -105,7 +109,7 @@ class Store{
   try{
    const [projects,courses]=await Promise.all([api.listProjects(),api.listCourses()]);
    if(listLoad===this.listLoads){
-    this.projects=projects;this.courses=courses;this.connectionError='';
+    this.projects=projects;this.courses=courses;this.connectionError='';this.listed();
     for(const id of Object.keys(this.pending)){
      const [courseId,key]=JSON.parse(id);
      const project=projects.find(p=>p.id===courseId);

@@ -68,7 +68,7 @@
  a.cite:hover{text-decoration:underline;}
 
  /* Document style (Deep Dive) */
- .doc{font-size:var(--text-md);line-height:1.8;font-family:var(--font-reading);}
+ .doc{font-size:var(--text-reading);line-height:1.8;font-family:var(--font-reading);font-weight:var(--weight-reading);}
  .doc p{margin-bottom:var(--space-3);}
  .doc h2,.doc h3,.doc h4{font-family:var(--font-ui);line-height:1.4;}
  .doc h2{font-size:var(--text-xl);margin:var(--space-6) 0 var(--space-3);padding-top:var(--space-3);border-top:1px solid var(--line);}

@@ -44,8 +44,8 @@
    <button type="button" class:active={kind==='all'} aria-pressed={kind==='all'} onclick={()=>kind='all'}>全部 {concepts.list.length}</button>
    {#each ENTRY_TYPES as t (t.id)}<button type="button" class:active={kind===t.id} aria-pressed={kind===t.id} onclick={()=>kind=t.id}>{t.label} {counts[t.id]}</button>{/each}
   </div>
-  <label>课程<select bind:value={course}><option value="all">全部课程</option>{#each store.courses as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select></label>
-  <label class="grow">搜索<input type="search" bind:value={search} placeholder="名称、别名或中文"/></label>
+  <select class="course-filter" aria-label="课程" bind:value={course}><option value="all">全部课程</option>{#each store.courses as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</select>
+  <input class="grow" type="search" aria-label="搜索" bind:value={search} placeholder="搜索名称、别名或中文"/>
   <label class="check"><input type="checkbox" role="switch" checked={concepts.underline} onchange={e=>concepts.setUnderline((e.currentTarget as HTMLInputElement).checked)}/>在阅读页和讲稿里标出条目</label>
  </div>
 
@@ -55,10 +55,10 @@
  {#if !concepts.loaded&&!concepts.error}
   <p class="muted">正在查找各周原文…</p>
  {:else if !concepts.list.length}
-  <div class="empty">
-   <p>还没有条目。</p>
-   <p class="muted">在阅读页或讲稿里选中原文，选"加入概念索引"；课件整课检查和参考文献术语表里两周以上都出现的术语，也会自动成为条目。</p>
-   <p><button class="btn btn-primary" onclick={openCreate}>新建条目</button></p>
+  <div class="empty-card">
+   <h2>还没有条目</h2>
+   <p>在阅读页或讲稿里选中原文，选"加入概念索引"；课件整课检查和参考文献术语表里两周以上都出现的术语，也会自动成为条目。</p>
+   <div class="actions"><button class="btn btn-primary" onclick={openCreate}>新建条目</button></div>
   </div>
  {:else}
   <ul class="list">
@@ -96,21 +96,20 @@
 {/if}
 
 <style>
- .page{max-width:1040px;margin:0 auto;padding:var(--space-5) var(--space-3) 48px;}
+ .page{max-width:var(--page-wide);margin:0 auto;padding:var(--space-6) var(--space-6) 56px;}
  header{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4);margin-bottom:var(--space-4);}
  h1{font-size:var(--text-2xl);}
  .lead{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);max-width:640px;}
- .tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-3);margin-bottom:var(--space-3);}
+ .tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);margin-bottom:var(--space-3);}
  label{display:flex;flex-direction:column;gap:4px;font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);}
- label.grow{flex:1;min-width:180px;}
- label.check{flex-direction:row;align-items:center;gap:var(--space-2);height:var(--control);font-size:var(--text-sm);cursor:pointer;}
+ .grow{flex:1;min-width:180px;}
+ .course-filter{min-width:150px;}
+ .empty-card{max-width:none;margin:var(--space-2) 0 0;}
+ label.check{flex-direction:row;align-items:center;gap:var(--space-2);height:var(--control);font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg);cursor:pointer;}
  input[type=search],input[type=text],select{font-size:var(--text-sm);}
  .note{padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--status-stopped-bg);color:var(--status-stopped-fg);font-size:var(--text-sm);}
  .muted{color:var(--fg-muted);}
  .small{font-size:var(--text-xs);margin:0;}
- .empty{padding:var(--space-6);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);text-align:center;color:var(--fg-muted);}
- .empty p:first-child{color:var(--fg);font-weight:var(--weight-heavy);}
- .empty p{margin:0 0 var(--space-1);}
  .list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);}
  .list li{display:flex;align-items:center;gap:var(--space-3);min-height:56px;padding:var(--space-2) var(--space-4) var(--space-2) var(--space-5);border-top:1px solid var(--line);font-size:var(--text-sm);}
  .list li:first-child{border-top:0;}

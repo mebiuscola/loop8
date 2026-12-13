@@ -138,7 +138,7 @@
  .field.translation{color:var(--kind-translation);}
  .field.speech{color:var(--kind-speech);}
  .field.mine{color:var(--kind-mine);}
- .text{font-family:var(--font-reading);font-size:var(--text-sm);line-height:1.55;color:var(--fg);overflow-wrap:anywhere;}
+ .text{font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-sm);line-height:1.55;color:var(--fg);overflow-wrap:anywhere;}
  mark{background:var(--note-yellow);color:inherit;border-radius:var(--radius-sm);}
  .more{margin:var(--space-1) var(--space-2);font-size:var(--text-xs);}
  footer{padding:var(--space-2) var(--space-4);border-top:1px solid var(--line);font-size:var(--text-xs);color:var(--fg-subtle);}

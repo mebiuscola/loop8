@@ -18,7 +18,7 @@
  import {sessionDiveStatus,weekDiveStatus,weeklyAnalysis} from '../../lib/deepdive';
  import {isActive,lockText} from '../../lib/task-controls';
  import {taskEntries} from '../../lib/status';
- import {MAX_WEEK} from '../../lib/courses';
+ import {MAX_WEEK,weekTopic} from '../../lib/courses';
  import Menu from '../Menu.svelte';
  import {weekStages,weekClassDay,prepKind,hasCourseText,dayText,daysUntil,countdown,stageNames,sessionName,type StageName,type NextStep} from '../../lib/week-stages';
 
@@ -170,7 +170,7 @@
     {#if course||project.week}<span>{course?.name||'未归类'}{project.week?' · 第 '+project.week+' 周':''}</span>{/if}
     {#if classDay}<span class="dotsep" aria-hidden="true">·</span><span>{dayText(classDay)} {days!==null&&days<0?'上过课':'上课'}</span>{#if days!==null&&days>=0}<span class="chip chip-now">{countdown(days)}</span>{/if}{/if}
    </p>
-   <h1>{project.name}</h1>
+   <h1>{weekTopic(project,course?.name)||'第 '+project.week+' 周'}</h1>
   </div>
   <div class="end">
    <button class="btn add-files" onclick={()=>picker?.click()} disabled={locked}><Icon name="plus" size={16}/>添加文件</button>
@@ -370,7 +370,7 @@
 
 <style>
  .hidden{display:none;}
- .overview{position:relative;max-width:1120px;margin:0 auto;padding:var(--space-6) var(--space-6) 64px;container:week/inline-size;}
+ .overview{position:relative;max-width:var(--page-wide);margin:0 auto;padding:var(--space-6) var(--space-6) 64px;container:week/inline-size;}
  .page-head h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .title-block{display:flex;flex-direction:column;min-width:0;}
  .eyebrow{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);}
@@ -386,8 +386,8 @@
  .ring ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3);width:100%;}
  .ring li{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:var(--text-sm);}
  .ring .bar{height:6px;border-radius:3px;background:var(--paper-200);}
- .ring li.done .bar{background:var(--accent);}
- .ring li.running .bar{background:var(--accent-line);}
+ .ring li.done .bar{background:var(--progress-done);}
+ .ring li.running .bar{background:var(--progress-running);}
  .ring li.failed .bar{background:var(--status-failed-fg);}
  .ring li .part{display:flex;align-items:center;gap:var(--space-2);height:24px;font-weight:var(--weight-heavy);white-space:nowrap;}
  .ring li small{font-size:var(--text-xs);color:var(--fg-muted);}

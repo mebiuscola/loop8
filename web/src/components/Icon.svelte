@@ -1,6 +1,6 @@
 <script lang="ts">
  // Small line icons drawn inline so the build needs no icon font.
- let {name,size=18}:{name:'book'|'chevron-left'|'chevron-right'|'chevron-down'|'plus'|'gear'|'tasks'|'ask'|'close'|'external'|'note'|'link'|'loop'|'more'|'home'|'spark'|'panel'|'graph'|'search'|'play'|'pause'|'back10'|'fwd10'|'check'|'upload';size?:number}=$props();
+ let {name,size=18}:{name:'book'|'chevron-left'|'chevron-right'|'chevron-down'|'plus'|'gear'|'tasks'|'ask'|'close'|'external'|'note'|'link'|'loop'|'more'|'home'|'spark'|'panel'|'graph'|'search'|'play'|'pause'|'back10'|'fwd10'|'check'|'upload'|'calendar';size?:number}=$props();
 </script>
 
 <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -23,6 +23,7 @@
  {:else if name==='back10'}<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
  {:else if name==='fwd10'}<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>
  {:else if name==='check'}<path d="m5 12.5 4.5 4.5L19 7.5"/>
+ {:else if name==='calendar'}<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>
  {:else if name==='upload'}<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>
  {:else if name==='search'}<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
  {:else if name==='link'}<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>

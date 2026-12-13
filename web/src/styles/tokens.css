@@ -77,6 +77,8 @@
  --status-stopped-fg:#56505e; --status-stopped-bg:#e9e3d5;
  --status-failed-fg:#a3362c;  --status-failed-bg:#f6e1dc;
  --status-done-fg:#2f6b4a;    --status-done-bg:#e3f0e6;
+ /* Progress marks (three parts of a week): distinct hues, not shades of one. */
+ --progress-done:var(--lavender-600); --progress-running:#6f93c2; --progress-idle:var(--paper-250); --progress-failed:#a3362c;
  --status-stale-fg:#8a5a12;   --status-stale-bg:#f7e8c6;
 
  /* Content kinds: original page / translation / classroom speech / AI analysis. */
@@ -99,24 +101,29 @@
  --concept-strong:#3f5f8a;
  --concept-soft:#eaf0f7;
 
- /* Type: one family, 思源宋体 (Noto Serif SC, OFL), bundled with the app (never loaded from the
-    network). A serif's strokes are thin on screen, so text sits at 500 and labels and headings at
-    600–700; size and weight together make two clear steps between levels. Mono only for code. */
+ /* Type (2026-12-13, user decision): controls, lists, labels and tables in a sans (Inter for Latin and
+    figures, 思源黑体 / Noto Sans SC for Chinese); page and card titles and all reading text (originals,
+    translations, transcripts, quotes) in 思源宋体 / Noto Serif SC. All three are bundled (OFL), never
+    loaded from the network. The serif sits one weight step above the sans so its thin strokes read. */
+ --font-sans:"Inter Variable","Noto Sans SC Variable","Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
  --font-serif:"Noto Serif SC Variable","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
- --font-ui:var(--font-serif);
+ --font-ui:var(--font-sans);
  --font-display:var(--font-serif);
  --font-reading:var(--font-serif);
  --font-mono:"JetBrains Mono","Cascadia Mono",Consolas,ui-monospace,monospace;
- --text-xs:14px;   /* secondary facts: sizes, dates, hints */
- --text-sm:15px;   /* controls, list sub-lines */
- --text-md:16px;   /* body and row titles */
- --text-lg:18px;   /* card titles */
- --text-xl:21px;
- --text-2xl:26px;  /* page titles */
- --weight-regular:500;
- --weight-medium:550;
- --weight-bold:650;
- --weight-heavy:750;
+ --text-xs:13px;   /* secondary facts: sizes, dates, hints, badges */
+ --text-sm:14px;   /* controls, list sub-lines */
+ --text-md:15px;   /* interface body and row titles */
+ --text-lg:17px;   /* card titles */
+ --text-xl:20px;
+ --text-2xl:28px;  /* page titles */
+ --text-reading:16px;   /* reading text in the serif */
+ --weight-regular:400;
+ --weight-medium:500;
+ --weight-bold:600;
+ --weight-heavy:700;
+ --weight-reading:500;  /* the serif's body weight */
+ --tracking-tight:-0.011em;   /* Inter at display sizes */
 
  /* Space and shape (4px grid) */
  --space-1:4px;
@@ -146,4 +153,5 @@
  --sidebar-collapsed:64px;
  --topbar-height:56px;
  --ask-width:380px;
+ --page-wide:1240px;   /* home, course and week pages */
 }
