@@ -115,7 +115,7 @@
     {#each matches as e (e.id)}
      <li><button type="button" disabled={busy} onclick={()=>file(e)}>{e.name}</button><span class="meta">{typeLabel(e.type)} · {e.weeks} 周</span></li>
     {:else}
-     {#if concepts.loaded}<li class="hint">{concepts.list.length?'没有符合的条目。':'还没有条目。可以先用"加入概念索引"建一个。'}</li>{/if}
+     {#if concepts.loaded}<li class="hint">{concepts.list.length?'没有符合的条目。':'还没有条目。可以先用“加入概念索引”建一个。'}</li>{/if}
     {/each}
    </ul>
    {#if error}<ErrorNote text={error}/>{/if}

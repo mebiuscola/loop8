@@ -13,7 +13,7 @@
  import {askContext} from '../../lib/ask-context.svelte';
  import {notes} from '../../lib/notes.svelte';
  import {notesKey} from '../../lib/notes';
- import {scriptStale} from '../../lib/classroom';
+ import {scriptStale,sessionTitle} from '../../lib/classroom';
  import {sessionAnalysis,sessionDiveStatus,weekDiveStatus,weeklyAnalysis,shortDate} from '../../lib/deepdive';
  import {isActive,taskStage,taskWord} from '../../lib/task-controls';
  import {citations} from '../../lib/citations.svelte';
@@ -67,7 +67,7 @@
  const doc=$derived.by(()=>{const t=docKey?docs[docKey]:null;return typeof t==='string'?t.replace(/^\s*# [^\n]*\n+/,''):t;});
 
  $effect(()=>{
-  askContext.set(session?{label:session.type+' · '+session.title,scope:session.id,focus:null}:{label:'本周课',scope:'week',focus:null});
+  askContext.set(session?{label:sessionTitle(session),scope:session.id,focus:null}:{label:'本周课',scope:'week',focus:null});
  });
  $effect(()=>()=>askContext.set(null));
 
@@ -103,7 +103,14 @@
 
  let menuOpen=$state(false);
  let menuWrap=$state<HTMLElement>();
- function outside(event:MouseEvent){if(menuOpen&&menuWrap&&!menuWrap.contains(event.target as Node))menuOpen=false;}
+ // The whole-week result opens with a two-language list of included classes (lib/study.mjs); the dropdown
+ // above already says that, so the page leaves those two lines out (the downloaded Markdown keeps them).
+ const shownDoc=$derived(typeof doc==='string'?doc.replace(/^> (已纳入课堂|未纳入课堂) \/ (Included|Excluded) sessions:.*\n?/gm,''):doc);
+ let scopeOpen=$state(false),scopeWrap=$state<HTMLElement>();
+ function outside(event:MouseEvent){
+  if(menuOpen&&menuWrap&&!menuWrap.contains(event.target as Node))menuOpen=false;
+  if(scopeOpen&&scopeWrap&&!scopeWrap.contains(event.target as Node))scopeOpen=false;
+ }
  const listStatus=(s:Session)=>sessionDiveStatus(project,s);
  // The list keeps names readable: a short word here, the full status as a tooltip and in the header.
  const short=(st:{kind:string;text:string},key:string)=>taskWord(project.tasks?.[key])||({done:'✓',stale:'待更新',stopped:'已停止',failed:'失败'} as Record<string,string>)[st.kind]||(st.text.startsWith('需要')?'无讲稿':st.text);
@@ -118,7 +125,7 @@
  const citationIssues=$derived((session?session.analysis?.citationIssues:project.weekly?.analysis?.citationIssues)?.length||0);
 </script>
 
-<svelte:window onclick={outside} onkeydown={e=>{if(e.key==='Escape')menuOpen=false;}}/>
+<svelte:window onclick={outside} onkeydown={e=>{if(e.key==='Escape'){menuOpen=false;scopeOpen=false;}}}/>
 
 <!-- The layout follows the width of the work area (sidebar and Ask panel included), not the window. -->
 <div class="fit">
@@ -132,8 +139,8 @@
   <span class="label">本节 Deep Dive</span>
   {#each sessions as s (s.id)}
    {@const st=listStatus(s)}
-   <a href={href(s.id)} title={s.type+' · '+s.title} class:on={session?.id===s.id} aria-current={session?.id===s.id?'page':undefined}>
-    <span class="name">{s.type} · {s.title}</span>
+   <a href={href(s.id)} title={sessionTitle(s)} class:on={session?.id===s.id} aria-current={session?.id===s.id?'page':undefined}>
+    <span class="name">{sessionTitle(s)}</span>
     <span class="mini {st.kind}" title={st.text}>{short(st,'analysis:'+s.id)}</span>
    </a>
   {:else}
@@ -144,18 +151,37 @@
  <section class="main">
   <header class="head">
    <div class="title">
-    <h1>{session?session.type+' · '+session.title:'整周 Deep Dive'}</h1>
-    <StatusBadge kind={status.kind} text={status.text+(generated&&result.available?' · '+generated:'')}/>
+    <h1>{session?sessionTitle(session):'整周 Deep Dive'}</h1>
+    <StatusBadge kind={status.kind} text={status.text+(generated&&result.available?' · '+generated:'')} compact/>
    </div>
    <div class="end">
     {#if !active&&canGenerate&&(action||result.available)}<label class="use-notes" title="把我的笔记作为单独的一栏交给 AI；用到时标（我的笔记），不当作课堂或文献证据"><input type="checkbox" role="switch" bind:checked={useNotes}/>参考我的笔记{#if scopeNotes.length}（{scopeNotes.length} 条）{/if}</label>{/if}
-    {#if result.available}<label class="use-notes cite-preview" title="鼠标停在 Reading 引文上时，显示被引用的原文和所在段落的译文"><input type="checkbox" role="switch" checked={citations.preview} onchange={e=>citations.setPreview((e.currentTarget as HTMLInputElement).checked)}/>引文预览</label>{/if}
+    <!-- Which classes the whole-week Deep Dive takes in: a dropdown beside the main button, so the toolbar stays one row. -->
+    {#if isWeek}
+     <div class="menu" bind:this={scopeWrap}>
+      <button class="btn" onclick={()=>scopeOpen=!scopeOpen} aria-haspopup="true" aria-expanded={scopeOpen}>纳入：{choice.size?choice.size+' 节课':'仅教学材料'}<Icon name="chevron-down" size={14}/></button>
+      {#if scopeOpen}
+       <div class="menu-list scope" role="group" aria-label="纳入的课堂">
+        <label class="always" title="始终纳入：整周 Deep Dive 总会分析本周教学材料"><input type="checkbox" checked disabled/>本周教学材料</label>
+        {#each sessions as s (s.id)}
+         <label class:off={!s.generation} title={s.generation?(scriptStale(project,s)?'讲稿待更新：纳入后会注明使用的是旧讲稿':''):'这节课还没有讲稿，不能纳入'}>
+          <input type="checkbox" checked={choice.has(s.id)} disabled={!s.generation||active} onchange={e=>toggle(s.id,(e.currentTarget as HTMLInputElement).checked)}/>
+          <span class="scope-name">{sessionTitle(s)}{#if !s.generation}<small>（无讲稿）</small>{:else if scriptStale(project,s)}<small>（讲稿待更新）</small>{/if}</span>
+         </label>
+        {:else}
+         <span class="menu-label">本周还没有课堂</span>
+        {/each}
+       </div>
+      {/if}
+     </div>
+    {/if}
     {#if task&&active}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
     {:else if action&&result.available}<button class="btn btn-primary" onclick={generate} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button>{/if}
     <div class="menu" bind:this={menuWrap}>
      <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多">⋯</button>
      {#if menuOpen}
       <div class="menu-list" role="menu">
+       {#if result.available}<label class="menu-switch" title="鼠标停在引文上时，显示被引用的原文和所在段落的译文"><input type="checkbox" role="switch" checked={citations.preview} onchange={e=>citations.setPreview((e.currentTarget as HTMLInputElement).checked)}/>引文预览</label><div class="menu-sep" role="separator"></div>{/if}
        {#if result.available&&status.kind==='done'&&canGenerate}<button role="menuitem" disabled={starting} onclick={generate}>重新生成{session?'本节':'整周'} Deep Dive</button>{/if}
        {#if session}<a role="menuitem" href={courseHref(project.id,'class',encodeURIComponent(session.id))}>打开这节课的讲稿</a>{/if}
        {#if result.available}
@@ -169,26 +195,15 @@
    </div>
   </header>
 
-  {#if isWeek}
-   <div class="scope" role="group" aria-label="纳入的课堂">
-    <span class="scope-label">纳入：</span>
-    <label class="always" title="始终纳入：整周 Deep Dive 总会分析本周教学材料"><input type="checkbox" checked disabled/>本周教学材料</label>
-    {#each sessions as s (s.id)}
-     <label class:off={!s.generation} title={s.generation?(scriptStale(project,s)?'讲稿待更新：纳入后会注明使用的是旧讲稿':''):'这节课还没有讲稿，不能纳入'}>
-      <input type="checkbox" checked={choice.has(s.id)} disabled={!s.generation||active} onchange={e=>toggle(s.id,(e.currentTarget as HTMLInputElement).checked)}/>
-      {s.type} · {s.title}{#if !s.generation}<small>（无讲稿）</small>{:else if scriptStale(project,s)}<small>（讲稿待更新）</small>{/if}
-     </label>
-    {/each}
-   </div>
-  {/if}
 
   {#if actionError||active&&taskStage(task)||citationIssues||session&&result.available&&scriptStale(project,session)||result.available&&(notesUsed||notesChanged||meta?.notesKey===null&&scopeNotes.length)}
    <div class="ws-notice">
-    {#if actionError}<ErrorNote text={actionError}/>{/if}
-    {#if active&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
-    {#if session&&result.available&&scriptStale(project,session)}<span class="note">这节课的讲稿需要先更新，之后才能更新本节 Deep Dive。<a href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂更新讲稿</a></span>{/if}
-    {#if result.available&&(notesUsed||notesChanged||meta?.notesKey===null&&scopeNotes.length)}<span class="note mine">{notesUsed?'生成时参考了 '+notesUsed+' 条我的笔记。':'生成时没有参考我的笔记。'}{notesChanged?' 之后笔记有变化，需要时可重新生成。':''}</span>{/if}
-    {#if citationIssues&&result.available}<span class="note">有 {citationIssues} 处引用未能在提供的原文中核对，文中标为"来源待核对"。</span>{/if}
+    <!-- One message at a time, most important first (card 034): error, progress, an outdated script, unchecked citations, notes. -->
+    {#if actionError}<ErrorNote text={actionError}/>
+    {:else if active&&taskStage(task)}<span class="note">{taskStage(task)}</span>
+    {:else if session&&result.available&&scriptStale(project,session)}<span class="note">这节课的讲稿需要先更新，之后才能更新本节 Deep Dive。<a href={courseHref(project.id,'class',encodeURIComponent(session.id))}>去课堂更新讲稿</a></span>
+    {:else if citationIssues&&result.available}<span class="note">有 {citationIssues} 处引用未能在提供的原文中核对，文中标为“来源待核对”。</span>
+    {:else if result.available&&(notesUsed||notesChanged||meta?.notesKey===null&&scopeNotes.length)}<span class="note">{notesUsed?'这份结果生成时带上了 '+notesUsed+' 条我的笔记。':'这份结果生成时没有带上我的笔记。'}{notesChanged?'之后笔记有变化，可以重新生成。':''}</span>{/if}
    </div>
   {/if}
 
@@ -225,7 +240,7 @@
     <article class="doc">
      <!-- Whether it is outdated is said once, by the status next to the title and its update button. -->
      <p class="kind">AI 分析</p>
-     <RichText text={doc} {project} variant="doc"/>
+     <RichText text={shownDoc??""} {project} variant="doc"/>
     </article>
    {/if}
   </div>
@@ -236,7 +251,6 @@
 <style>
  .fit{height:100%;min-height:0;container-type:inline-size;}
  .use-notes{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-bold);color:var(--fg-muted);white-space:nowrap;cursor:pointer;}
- .note.mine{color:var(--kind-mine);}
  .cite-preview{color:var(--fg-muted);}
  .dive{display:grid;grid-template-columns:240px minmax(0,1fr);height:100%;min-height:0;}
  .list{display:flex;flex-direction:column;gap:2px;padding:var(--space-3);border-right:1px solid var(--line);background:var(--paper-50);overflow:auto;}
@@ -257,12 +271,16 @@
  .main{display:flex;flex-direction:column;min-width:0;min-height:0;}
  .head{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;min-height:56px;padding:var(--space-2) var(--space-5);background:var(--bg-app);border-bottom:1px solid var(--line);}
  .title{display:flex;align-items:center;gap:var(--space-3);min-width:0;flex-wrap:wrap;}
- h1{font-size:var(--text-lg);margin:0;}
+ /* A title inside a 56px workspace toolbar is toolbar text: the interface face, like the controls beside it. */
+ h1{font-family:var(--font-ui);font-size:var(--text-md);font-weight:var(--weight-heavy);margin:0;}
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
  .icon{width:32px;padding:0;justify-content:center;}
  .menu{position:relative;}
- .scope{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-4);min-height:44px;padding:var(--space-2) var(--space-5);border-bottom:1px solid var(--line);background:var(--paper-50);font-size:var(--text-sm);}
- .scope-label{color:var(--fg-muted);font-size:var(--text-xs);font-weight:var(--weight-bold);}
+ .scope{right:0;left:auto;min-width:280px;max-width:420px;padding:var(--space-2);display:flex;flex-direction:column;gap:2px;font-size:var(--text-sm);}
+ .scope label{padding:6px var(--space-2);border-radius:var(--radius-sm);}
+ .scope label:hover:not(.off){background:var(--bg-hover);}
+ .scope-name{min-width:0;}
+ .menu-switch{display:flex;align-items:center;gap:var(--space-2);padding:6px 12px;font-size:var(--text-sm);cursor:pointer;}
  .scope label.always{cursor:default;}
  .scope label{display:flex;align-items:center;gap:var(--space-2);cursor:pointer;}
  .scope label.off{color:var(--fg-subtle);cursor:default;}

@@ -58,19 +58,19 @@
     </li>
    {/each}
   </ul>
-  <p class="note">点"去看看"打开对应的材料、课堂或 Deep Dive。"知道了"会收起这次记录，材料旁仍可继续。</p>
+  <p class="note">点“去看看”打开对应的材料、课堂或 Deep Dive。“知道了”会收起这次记录，材料旁仍可继续。</p>
  {:else}
   <p class="empty">没有正在运行或需要处理的任务。</p>
  {/if}
 </div>
 
 <style>
- .panel{position:absolute;top:calc(100% + var(--space-2));right:0;width:min(520px,calc(100vw - 32px));max-height:min(70vh,560px);overflow:auto;background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);z-index:20;}
+ .panel{position:absolute;top:calc(100% + var(--space-2));right:0;width:min(520px,calc(100vw - 32px));max-height:min(70vh,560px);overflow:auto;-webkit-mask-image:linear-gradient(to bottom,black calc(100% - 20px),transparent);mask-image:linear-gradient(to bottom,black calc(100% - 20px),transparent);background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);z-index:20;}
  header{display:flex;align-items:baseline;gap:var(--space-2);padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg-raised);}
  h2{font-size:var(--text-md);}
  .hint{font-size:var(--text-xs);color:var(--fg-muted);}
  ul{list-style:none;margin:0;padding:var(--space-1) 0;}
- li{display:flex;gap:var(--space-3);align-items:flex-start;justify-content:space-between;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line);}
+ li{display:flex;gap:var(--space-3);align-items:center;justify-content:space-between;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--line);}
  li:last-child{border-bottom:0;}
  .main{min-width:0;}
  .title{font-size:var(--text-sm);}
@@ -79,8 +79,10 @@
  .detail{margin-top:2px;font-size:var(--text-xs);color:var(--fg-muted);overflow-wrap:anywhere;}
  li.failed .detail{color:var(--status-failed-fg);}
  li.stopped .detail{color:var(--status-stopped-fg);}
- .row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--space-1);}
- .side{display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-1);}
+ .row-actions{display:flex;flex-wrap:nowrap;justify-content:flex-end;gap:var(--space-1);}
+ .row-actions :global(.btn){height:var(--control-sm);padding:0 8px;}
+ /* Status and actions share one line on the right, so a row stays one line tall. */
+ .side{flex:none;display:flex;align-items:center;gap:var(--space-2);}
  .empty,.note{margin:0;padding:var(--space-4);font-size:var(--text-sm);color:var(--fg-muted);}
  .note{padding-top:var(--space-2);font-size:var(--text-xs);}
 </style>

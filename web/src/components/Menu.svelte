@@ -14,10 +14,13 @@
   trigger=el?.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"]')??null;
   const r=(trigger??el?.parentElement)?.getBoundingClientRect();
   if(r&&el){
-   const h=el.offsetHeight,w=el.offsetWidth,gap=4;
-   const top=r.bottom+gap+h>innerHeight&&r.top-gap-h>0?r.top-gap-h:r.bottom+gap;
+   const h=el.offsetHeight,w=el.offsetWidth,gap=4,margin=8;
+   // Below when it fits; otherwise on the side with more room, never past the window (it scrolls instead).
+   const below=innerHeight-r.bottom-gap-margin,above=r.top-gap-margin;
+   const down=h<=below||below>=above,room=Math.max(120,down?below:above),height=Math.min(h,room);
+   const top=down?r.bottom+gap:r.top-gap-height;
    const left=align==='end'?Math.max(gap,r.right-w):Math.min(r.left,innerWidth-w-gap);
-   pos=`top:${Math.round(top)}px;left:${Math.round(left)}px`;
+   pos=`top:${Math.round(top)}px;left:${Math.round(left)}px`+(h>room?`;max-height:${Math.round(room)}px;overflow-y:auto`:'');
   }
   // Wait a tick so the click that opened the menu does not close it.
   const t=setTimeout(()=>addEventListener('mousedown',outside));

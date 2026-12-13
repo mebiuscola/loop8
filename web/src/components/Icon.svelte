@@ -1,10 +1,16 @@
 <script lang="ts">
  // Small line icons drawn inline so the build needs no icon font.
- let {name,size=18}:{name:'book'|'chevron-left'|'chevron-right'|'chevron-down'|'plus'|'gear'|'tasks'|'ask'|'close'|'external'|'note'|'link'|'loop'|'more'|'home'|'spark'|'panel'|'graph'|'search'|'play'|'pause'|'back10'|'fwd10'|'check'|'upload'|'calendar';size?:number}=$props();
+ let {name,size=18}:{name:'book'|'chevron-left'|'chevron-right'|'chevron-down'|'plus'|'gear'|'tasks'|'ask'|'close'|'external'|'note'|'link'|'loop'|'more'|'home'|'spark'|'panel'|'graph'|'search'|'play'|'pause'|'back10'|'fwd10'|'check'|'upload'|'calendar'|'question'|'text'|'slides'|'doc'|'mic'|'history';size?:number}=$props();
 </script>
 
 <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
- {#if name==='loop'}<path d="M12 12c-2-2.7-3.5-4-5.5-4a4 4 0 0 0 0 8c2 0 3.5-1.3 5.5-4s3.5-4 5.5-4a4 4 0 0 1 0 8c-2 0-3.5-1.3-5.5-4z"/>
+ {#if name==='question'}<circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 3.9M12 17.2h.01"/>
+ {:else if name==='text'}<path d="M5 6h14M5 10h14M5 14h10M5 18h7"/>
+ {:else if name==='slides'}<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>
+ {:else if name==='doc'}<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>
+ {:else if name==='mic'}<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
+ {:else if name==='history'}<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>
+ {:else if name==='loop'}<path d="M12 12c-2-2.7-3.5-4-5.5-4a4 4 0 0 0 0 8c2 0 3.5-1.3 5.5-4s3.5-4 5.5-4a4 4 0 0 1 0 8c-2 0-3.5-1.3-5.5-4z"/>
  {:else if name==='more'}<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>
  {:else if name==='spark'}<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>
  {:else if name==='panel'}<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>

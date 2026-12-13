@@ -61,7 +61,7 @@
  {:else if !concepts.list.length}
   <div class="empty-card">
    <h2>还没有条目</h2>
-   <p>在阅读页或讲稿里选中一段原文，选"加入概念索引"。两周以上都出现的术语也会自动加入。</p>
+   <p>在阅读页或讲稿里选中一段原文，选“加入概念索引”。两周以上都出现的术语也会自动加入。</p>
    <div class="actions"><button class="btn btn-primary" onclick={openCreate}>新建条目</button></div>
   </div>
  {:else}
@@ -92,7 +92,7 @@
    <label>名称<input type="text" bind:value={name} maxlength="120" required/></label>
    <label>别名（可选，用逗号分开）<input type="text" bind:value={aliases}/></label>
    <label>中文（可选）<input type="text" bind:value={chinese} maxlength="120"/></label>
-   {#if type==='theme'}<p class="muted small">主题不按名称查找：在原文里选中段落，点"归到条目…"放进来。</p>{/if}
+   {#if type==='theme'}<p class="muted small">主题不按名称查找：在原文里选中段落，点“归到条目…”放进来。</p>{/if}
    {#if error}<ErrorNote text={error}/>{/if}
   </form>
   {#snippet actions()}<button class="btn btn-primary" type="submit" form="concept-new" disabled={busy||!name.trim()}>保存</button>{/snippet}

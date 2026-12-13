@@ -54,7 +54,7 @@
   untrack(()=>{mentions=[];api.readingMentions(projectId,sessionId).then(r=>{if(key===mentionKey)mentions=r.mentions;},()=>{});});
  });
  const links=$derived(readingLinks.on?mentionLinks(mentions,projectId):new Map());
- // Back in the transcript: the reading's "← 回到 讲稿" has done its job (else it would linger on that reading).
+ // Back in the transcript: the reading's “← 回到 讲稿” has done its job (else it would linger on that reading).
  onMount(()=>{if(citations.back?.label==='讲稿')citations.back=null;});
 
  let scroller:HTMLElement;
@@ -122,7 +122,7 @@
   autoScrollUntil=Date.now()+1200;
   el.scrollIntoView({behavior:smooth?'smooth':'auto',block:smooth?'center':'start'});
  }
- // User scrolling stops following the recording; "回到当前段" turns it back on.
+ // User scrolling stops following the recording; “回到当前段” turns it back on.
  function userScroll(){if(Date.now()>autoScrollUntil&&follow&&playing)follow=false;}
  function onScroll(){
   if(!scroller)return;
@@ -287,8 +287,8 @@
  .lines.lecturer{border-left-color:var(--accent);}
  .lines.unclear{border-left-style:dashed;}
  .en,.zh{margin:0;white-space:pre-wrap;line-height:1.7;font-family:var(--font-reading);font-weight:var(--weight-reading);}
- .en{font-size:var(--text-reading);font-weight:var(--weight-regular);color:var(--fg);}
- .zh{margin-top:6px;font-size:15px;color:var(--fg-muted);}
+ .en{font-size:var(--text-reading);color:var(--fg);}
+ .zh{margin-top:6px;font-size:var(--text-reading);color:var(--fg-secondary);}
  /* 来源与核对: out of the way until the paragraph is pointed at or focused (C7). */
  .source{position:absolute;top:var(--space-2);right:84px;font-size:var(--text-xs);color:var(--fg-muted);opacity:0;transition:opacity .15s;}
  .para:hover .source,.para:focus-within .source,.source[open]{opacity:1;}

@@ -16,7 +16,7 @@
   /** Redoes one page (whole, translation or explanation); absent while redo is not possible. */
   onredo?:(pageIndex:number,part:RedoPart)=>void;redoLocked?:boolean;ontrial?:(pageIndex:number)=>void;
   /** While this courseware is being generated: pages in progress (0-based index → current step). */
-  generating?:Record<string,{phase?:string}>|null;projectId:string;reader:CoursewareReader;columns:{original:boolean;translation:boolean;notes:boolean};jump:{page:number;seq:number};onpage:(n:number)=>void;
+  generating?:Record<string,{phase?:string}>|null;projectId:string;reader:CoursewareReader;columns:{original:boolean;translation:boolean;notes:boolean};jump:{page:number;seq:number};onpage:(n:number,sourceId:string)=>void;
   /** Marks a parse hint of a page as checked against the original (or undoes it). */
   oncheck?:(page:number,hint:string,checked:boolean)=>Promise<void>;checkLocked?:boolean;
   mode?:PreviewMode;pdf?:Promise<PdfDoc>|null;pptx?:Promise<ArrayBuffer>|null;reload?:number;
@@ -58,7 +58,7 @@
  // reader, however soon after the jump, updates it.
  let jumpTop=-1;
  // The page at the top of the view, kept there when the window or the panels beside the reader change its width.
- let current=1;
+ let current=1,alive=true;
  function scrollToPage(page:number){
   const target=scroller?.querySelector<HTMLElement>(`section[data-page="${page}"]`);
   if(!target)return false;
@@ -69,16 +69,16 @@
  }
  onMount(()=>{
   let width=scroller.clientWidth;
-  const resize=new ResizeObserver(()=>{if(scroller.clientWidth!==width){width=scroller.clientWidth;scrollToPage(current);}});
+  const resize=new ResizeObserver(()=>{if(!alive||!scroller.isConnected||!scroller.clientWidth)return;if(scroller.clientWidth!==width){width=scroller.clientWidth;scrollToPage(current);}});
   resize.observe(scroller);
   const visible=new Map<number,number>();
   const observer=new IntersectionObserver(entries=>{
    for(const e of entries){const n=Number((e.target as HTMLElement).dataset.page);if(e.isIntersecting)visible.set(n,e.boundingClientRect.top);else visible.delete(n);}
    if(!visible.size||Math.abs(scroller.scrollTop-jumpTop)<2)return;
-   current=Math.min(...visible.keys());onpage(current);
+   current=Math.min(...visible.keys());if(alive)onpage(current,reader.sourceId);
   },{root:scroller,rootMargin:'-40px 0px -60% 0px'});
   scroller.querySelectorAll('section[data-page]').forEach(s=>observer.observe(s));
-  return ()=>{observer.disconnect();resize.disconnect();};
+  return ()=>{alive=false;observer.disconnect();resize.disconnect();};
  });
 
  $effect(()=>{
@@ -126,7 +126,7 @@
  </div>{/if}
 
  {#if !rows.length}
-  <p class="empty">这份课件还没有可读的页面。请先在"本周"页为它生成导读。</p>
+  <p class="empty">这份课件还没有可读的页面。请先在“本周”页为它生成导读。</p>
  {:else if !parsed}
   <div class="empty-note"><span><strong>还没有课件导读。</strong>现在只显示原页；生成后每页旁边会出现译文和细读。</span></div>
  {/if}
@@ -212,12 +212,12 @@
  .menu-list button:disabled{color:var(--fg-subtle);}
  .menu-sep{height:1px;margin:var(--space-1) 0;background:var(--line);}
  .menu-note{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
- .pagebtn{display:grid;place-items:center;width:32px;height:28px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;font-size:18px;line-height:1;color:var(--fg-muted);}
+ .pagebtn{display:grid;place-items:center;width:32px;height:28px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;font-size:var(--text-lg);line-height:1;color:var(--fg-muted);}
  .pagebtn:hover{color:var(--fg);background:var(--bg-pressed);}
  .para{position:relative;padding:0 0 var(--space-3) var(--space-3);border-left:2px solid var(--kind-translation);margin-bottom:var(--space-3);}
- .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);color:var(--ink-700);}
- .zh{margin:0;font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.75;}
- .notes{margin:0;padding-left:var(--space-3);border-left:2px solid var(--kind-analysis);white-space:pre-wrap;font-size:var(--text-sm);line-height:1.7;}
+ .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.7;color:var(--fg);}
+ .zh{margin:0;font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.7;color:var(--fg-secondary);}
+ .notes{margin:0;padding-left:var(--space-3);border-left:2px solid var(--kind-analysis);white-space:pre-wrap;font-family:var(--font-reading);font-size:var(--text-reading);font-weight:var(--weight-reading);line-height:1.7;}
  .missing{margin:0;font-size:var(--text-sm);color:var(--fg-subtle);}
  .empty{padding:var(--space-5) 0;color:var(--fg-muted);}
  .hints{margin-top:var(--space-2);font-size:var(--text-xs);color:var(--status-stopped-fg);}

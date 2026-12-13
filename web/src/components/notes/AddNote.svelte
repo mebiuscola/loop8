@@ -1,5 +1,5 @@
 <script lang="ts">
- // "＋笔记" on a paragraph: a note on the whole paragraph (or, in a class, at its moment).
+ // “＋笔记” on a paragraph: a note on the whole paragraph (or, in a class, at its moment).
  import type {NoteAnchor} from '../../lib/notes';
  import {notes} from '../../lib/notes.svelte';
  let {anchor}:{anchor:NoteAnchor}=$props();

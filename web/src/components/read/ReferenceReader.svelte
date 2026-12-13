@@ -11,7 +11,7 @@
  import {placeNotes,marksFor,type NoteAnchor,type NoteSide} from '../../lib/notes';
  import {notes} from '../../lib/notes.svelte';
 
- let {projectId,reader,columns,jump,cite=null,onpage,onpages,canRepair,repairLocked,onrepair}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};cite?:{key:string;excerpt:string|null;side?:'original'|'translation';seq:number}|null;onpage:(n:number)=>void;onpages:(n:number)=>void;canRepair:boolean;repairLocked:boolean;onrepair:(index:number,restore:boolean)=>void}=$props();
+ let {projectId,reader,columns,jump,cite=null,onpage,onpages,canRepair,repairLocked,onrepair}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};cite?:{key:string;excerpt:string|null;side?:'original'|'translation';seq:number}|null;onpage:(n:number,sourceId:string)=>void;onpages:(n:number)=>void;canRepair:boolean;repairLocked:boolean;onrepair:(index:number,restore:boolean)=>void}=$props();
  let confirmPage=$state<number|null>(null);
 
  // 我的笔记 on this reference, found again by their words in the current paragraphs.
@@ -71,7 +71,7 @@
   const observer=new IntersectionObserver(entries=>{
    for(const e of entries){const n=Number((e.target as HTMLElement).dataset.page);if(e.isIntersecting)visible.add(n);else visible.delete(n);}
    if(!visible.size||Math.abs(scroller.scrollTop-jumpTop)<2)return;
-   onpage(Math.min(...visible));
+   onpage(Math.min(...visible),reader.sourceId);
   },{root:scroller,rootMargin:'-40px 0px -60% 0px'});
   const watch=()=>scroller.querySelectorAll('section[data-page]').forEach(s=>observer.observe(s));
   watch();
@@ -152,7 +152,7 @@
  {#if !reader.pdf&&columns.original}<p class="warn">这份参考文献没有可显示的原始 PDF，只显示文字。</p>{/if}
  {#if !shown}<p class="empty">请在上方至少勾选一栏。</p>{/if}
  {#if columns.translation&&mine.lost.length}<LostNotes items={mine.lost}/>{/if}
- {#if reader.terminology&&columns.translation}
+ {#if reader.terminology&&columns.translation&&(reader.terminology.terms.length||reader.terminology.status!=='complete'||!reader.terminology.current)}
   {@const g=reader.terminology}
   <!-- AI-compiled from this reference only; kept apart from the original and the translation. -->
   <details class="glossary">
@@ -255,8 +255,8 @@
  /* The paragraph a Deep Dive citation points to: a stronger line that stays, and a short flash. */
  .para.cited{border-left:3px solid var(--accent);}
  .para.flash{background:var(--accent-soft);transition:background .6s;}
- .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);color:var(--ink-700);}
- .zh{margin:0;font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.75;}
+ .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.7;color:var(--fg);}
+ .zh{margin:0;font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.7;color:var(--fg-secondary);}
  .zh.earlier{color:var(--fg-muted);}
  .missing{margin:0;font-size:var(--text-sm);color:var(--fg-subtle);}
  .carry{margin:var(--space-1) 0 0;font-size:var(--text-sm);color:var(--fg-subtle);}

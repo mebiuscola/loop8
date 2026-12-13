@@ -76,7 +76,7 @@ test('home page and course page: next class, three columns, course filter, readi
   await click(ui,'Debate','nav[aria-label="课程"] a');
   await waitFor(ui,`location.hash==='#/c/c_debate'&&!!document.querySelector('[role="region"][aria-label="课程 Debate"]')`,{label:'course page'});
   const page=await text(ui,'[role="region"][aria-label="课程 Debate"]');
-  assert.match(page,/W4[\s\S]*Rhetoric[\s\S]*W3[\s\S]*Fallacies/,'newest week first');
+  assert.match(page,/W3[\s\S]*Fallacies[\s\S]*W4[\s\S]*Rhetoric/,'weeks in week order, like the course list');
   assert.match(page,/下一步：完成课前问题/);
   assert.match(page,/下一步：生成「Lecture 1」讲稿/);
   assert.match(await text(ui,'nav[aria-label="位置"]'),/Debate/);

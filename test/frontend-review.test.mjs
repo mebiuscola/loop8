@@ -94,7 +94,7 @@ test('frontend review fixes: course switching, polling, sidebar, stale scripts, 
   await waitFor(ui,"document.querySelector('main')?.innerText.includes('先添加课件、参考文献或课堂')",{label:'empty week explains what the whole-week Deep Dive needs'});
   assert.equal(await ui.evaluate("!!document.querySelector('main a[href$=\"/deepdive/week\"]')"),false);
   await go(ui,hashA.slice(1)+'/class');
-  await waitFor(ui,"document.querySelector('select[aria-label=选择课堂] option')?.textContent==='Lecture · Lecture One'",{label:'class list without status words'});
+  await waitFor(ui,"document.querySelector('select[aria-label=选择课堂] option')?.textContent==='Lecture One'",{label:'class list without status words'});
   await go(ui,hashA.slice(1)+'/read/ref');
   await waitFor(ui,"document.querySelector('select[aria-label=选择材料] option')?.textContent==='Reading.pdf'",{label:'material list without status words'});
   await go(ui,hashA.slice(1)+'/class');

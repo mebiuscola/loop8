@@ -1,6 +1,7 @@
 <script lang="ts">
  // "我的笔记": every note of the week in one list, grouped by where it was written. A note opens
  // its place in the reader or the class; week notes (not on any text) open for editing.
+ import {sessionTitle} from '../../lib/classroom';
  import Icon from '../Icon.svelte';
  import ErrorNote from '../ErrorNote.svelte';
  import {api,type Project} from '../../lib/api';
@@ -30,7 +31,7 @@
  function groupOf(n:Note){
   const a=n.anchor;
   if(a.type==='week')return '本周';
-  if(a.type==='session'){const s=project.sessions.find(s=>s.id===a.sessionId);return s?s.type+' · '+s.title:'已删除的课堂';}
+  if(a.type==='session'){const s=project.sessions.find(s=>s.id===a.sessionId);return s?sessionTitle(s):'已删除的课堂';}
   return project.files.find(f=>f.id===a.sourceId)?.name||'已删除的材料';
  }
  /** Where a note opens; null when its material or class was deleted (it then opens for editing). */
@@ -79,7 +80,7 @@
     {/each}
    </ul>
   {:else}
-   <p class="empty">{notes.list.length?'没有这一类笔记。':'还没有笔记。在课件、参考文献或讲稿里选中文字，点"划线"或"批注"；也可以点段落右上角的"＋笔记"。'}</p>
+   <p class="empty">{notes.list.length?'没有这一类笔记。':'还没有笔记。在课件、参考文献或讲稿里选中文字，点“划线”或“批注”；也可以点段落右上角的“＋笔记”。'}</p>
   {/each}
  </div>
 </aside>
@@ -87,7 +88,7 @@
 <style>
  .panel{display:flex;flex-direction:column;height:100%;background:var(--bg-surface);border-left:1px solid var(--line);min-width:0;}
  header{display:flex;align-items:center;justify-content:space-between;padding:0 var(--space-3) 0 var(--space-5);height:var(--topbar-height);border-bottom:1px solid var(--line);}
- h2{font-size:var(--text-lg);color:var(--kind-mine);}
+ h2{font-size:var(--text-lg);}
  .count{margin-left:var(--space-1);font-size:var(--text-xs);color:var(--fg-muted);font-weight:var(--weight-regular);}
  .icon{width:32px;padding:0;justify-content:center;}
  .tools{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;padding:var(--space-3) var(--space-5);border-bottom:1px solid var(--line);font-size:var(--text-xs);color:var(--fg-muted);}

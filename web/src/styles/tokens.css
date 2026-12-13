@@ -49,6 +49,7 @@
  --line:var(--paper-250);
  --line-strong:var(--paper-300);
  --fg:var(--ink-900);
+ --fg-secondary:var(--ink-700);   /* a translation under its original: one step quieter */
  --fg-muted:var(--ink-500);
  --fg-subtle:var(--ink-300);
  --accent:var(--lavender-600);
@@ -93,8 +94,8 @@
  --note-green:#d3ecd2;
  --note-blue:#d6e6f5;
  --note-pink:#f5d9e3;
- --note-card-bg:#fdf8ea;
- --note-card-line:#e7d7ab;
+ --note-card-bg:var(--bg-raised);   /* note cards are plain cards; only their 3px left rule (--kind-mine) marks them as mine */
+ --note-card-line:var(--line);
 
  /* Concept index: entries underlined in originals, and the index pages. */
  --concept-line:#3f5f8a;
@@ -159,3 +160,6 @@
  --card-gap:16px;
  --measure:68ch;       /* reading line length */
 }
+
+/* A phone: cards keep a 16px inset. */
+@media (max-width:640px){:root{--card-pad:16px;}}

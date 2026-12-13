@@ -2,12 +2,13 @@
  import Icon from './Icon.svelte';
  import TaskPanel from './TaskPanel.svelte';
  import SearchLauncher from './search/SearchLauncher.svelte';
+ import {concepts} from '../lib/concepts.svelte';
  import {store} from '../lib/store.svelte';
  import {router,workspaces,coursePageHref} from '../lib/router.svelte';
  import {isActive} from '../lib/task-controls';
  import {weekLabel} from '../lib/courses';
 
- let {askOpen=$bindable(false),notesOpen=$bindable(false),askAvailable=false}:{askOpen?:boolean;notesOpen?:boolean;askAvailable?:boolean}=$props();
+ let {askOpen=$bindable(false),notesOpen=$bindable(false),askAvailable=false,onmenu}:{askOpen?:boolean;notesOpen?:boolean;askAvailable?:boolean;onmenu?:()=>void}=$props();
  let tasksOpen=$state(false);
  let wrap:HTMLElement;
 
@@ -36,10 +37,16 @@
 <svelte:window onclick={outside} onkeydown={key}/>
 
 <header class="topbar">
+ {#if onmenu}<button class="btn btn-quiet icon menu-btn" onclick={onmenu} title="课程列表" aria-label="打开课程列表"><Icon name="panel" size={18}/></button>{/if}
  {#if week}
   <nav class="crumbs" aria-label="位置">
    {#if courseName}<a class="course" href={coursePageHref(courseId)} title={'打开课程「'+courseName+'」'}>{courseName}</a><span class="sep" aria-hidden="true">/</span>{/if}
    <span class="title" title={title}>{title}</span>
+  </nav>
+ {:else if route.page==='concepts'&&route.entryId}
+  <nav class="crumbs" aria-label="位置">
+   <a class="course" href="#/concepts">概念索引</a><span class="sep" aria-hidden="true">/</span>
+   <span class="title" title={concepts.list.find(e=>e.id===route.entryId)?.name||'条目'}>{concepts.list.find(e=>e.id===route.entryId)?.name||'条目'}</span>
   </nav>
  {:else if route.page==='courseIndex'}
   <nav class="crumbs" aria-label="位置">
@@ -83,11 +90,12 @@
 
 <style>
  .topbar{container:topbar/inline-size;display:flex;align-items:center;gap:var(--space-4);height:var(--topbar-height);padding:0 var(--space-4) 0 var(--space-5);background:var(--bg-app);border-bottom:1px solid var(--line);}
- .crumbs{flex:0 1 auto;min-width:4em;display:flex;align-items:center;gap:var(--space-2);overflow:hidden;white-space:nowrap;}
- .crumbs .course{color:var(--fg-muted);font-size:var(--text-sm);font-weight:var(--weight-medium);overflow:hidden;text-overflow:ellipsis;max-width:16ch;text-decoration:none;}
+ /* The breadcrumb is one line in one face (the serif, like the sidebar): the course quiet, the week in weight. */
+ .crumbs{flex:0 1 auto;min-width:4em;display:flex;align-items:center;gap:var(--space-2);overflow:hidden;white-space:nowrap;font-family:var(--font-serif);font-optical-sizing:auto;font-size:var(--text-md);}
+ .crumbs .course{color:var(--fg-muted);font-weight:var(--weight-regular);overflow:hidden;text-overflow:ellipsis;max-width:16ch;text-decoration:none;}
  .crumbs a.course:hover{color:var(--fg);}
  .sep{color:var(--fg-subtle);font-weight:var(--weight-regular);}
- .title{flex:0 1 auto;min-width:4em;font-family:var(--font-serif);font-size:15px;font-weight:var(--weight-heavy);font-optical-sizing:auto;color:var(--fg);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .title{flex:0 1 auto;min-width:4em;font-family:var(--font-serif);font-optical-sizing:auto;font-size:var(--text-md);font-weight:var(--weight-heavy);color:var(--fg);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .tabs{flex:none;flex-wrap:nowrap;}
  .tabs a{text-decoration:none;white-space:nowrap;}
  .n{min-width:18px;height:18px;padding:0 5px;background:var(--paper-250);}

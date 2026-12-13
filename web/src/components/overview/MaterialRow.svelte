@@ -9,7 +9,7 @@
  import {api,ApiError,type CoursewareReader,type PartialResults,type Project,type ReferenceReader,type Role,type SourceFile} from '../../lib/api';
  import {courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
- import {canChangeRole,deckReviewText,isPdf,isPlainBb,materialView,roleLabel,roleTag,sizeText} from '../../lib/overview';
+ import {canChangeRole,deckReviewText,isPdf,isPlainBb,materialView,roleIcon,roleLabel,sizeText} from '../../lib/overview';
  import ReferenceTaskDetails from '../ReferenceTaskDetails.svelte';
  import {isActive,lockText,pdfTaskKey,preparationFor,taskStage} from '../../lib/task-controls';
  import {taskDisplay,taskLabel} from '../../lib/status';
@@ -69,7 +69,7 @@
  function importFile(e:Event){
   const input=e.currentTarget as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;
   if(materialLock){error=materialLock;return;}
-  act(()=>api.importParsed(project.id,file.id,f),file.role==='ppt'?'解析 JSON 已收录，原件不变。':'补充解析已收录，原件不变。');
+  act(()=>api.importParsed(project.id,file.id,f),file.role==='ppt'?'解析结果已导入，原件不变。':'补充解析已收录，原件不变。');
  }
  function changeRole(role:Role){if(role!==file.role)act(()=>api.materialRole(project.id,file.id,role),'用途已改为'+roleLabel[role]+'；原件名称和已有解析不变。');}
 
@@ -114,13 +114,13 @@
 <input class="hidden" type="file" accept={file.role==='ppt'?'.json':'.json,.md,.txt'} bind:this={importInput} onchange={importFile}/>
 
 <div class="list-row row">
- <span class="kind-tile {file.role}" aria-hidden="true">{roleTag[file.role]||file.role}</span>
+ <span class="kind-tile {file.role}" aria-hidden="true"><Icon name={roleIcon[file.role]||'doc'} size={16}/></span>
  <div class="name">
   <span class="row-title" title={file.name}>{file.name}</span>
   <small class="row-sub">{roleLabel[file.role]}{file.size?' · '+sizeText(file.size):''}</small>
  </div>
  <div class="status">
-  {#if pendingDelete}<StatusBadge kind="stopped" text="删除未完成"/>{:else}<StatusBadge kind={display.kind} text={display.text}/>{/if}
+  {#if pendingDelete}<StatusBadge kind="stopped" text="删除未完成"/>{:else}<StatusBadge kind={display.kind} text={display.text} compact/>{/if}
  </div>
  <div class="action">
   {#if pendingDelete}
@@ -149,7 +149,7 @@
      {#if (mainTask||view.step?.kind!=='read')&&(file.role==='ppt'&&reader||file.role==='reading'&&file.parsed)}<a role="menuitem" href={readHref}>阅读</a>{/if}
      <div class="menu-sep" role="separator"></div><span class="menu-label">下载</span>
      <a role="menuitem" href={api.sourceUrl(project.id,file.id)}>原件</a>
-     {#if file.externalAnalysis}<a role="menuitem" href={api.analysisUrl(project.id,file.id)}>解析 JSON</a>{/if}
+     {#if file.externalAnalysis}<a role="menuitem" href={api.analysisUrl(project.id,file.id)}>下载解析结果</a>{/if}
      {#if !isPlainBb(file)}
       <div class="menu-sep" role="separator"></div><span class="menu-label">高级</span>
       {#if file.pdfRepairSource}
@@ -159,7 +159,7 @@
       {/if}
       {#if isPdf(file)&&file.role!=='ppt'&&file.parsed&&!isActive(pdfTask)}<button role="menuitem" disabled={working||locked} onclick={()=>act(()=>api.parsePdf(project.id,file.id,'mineru'))}>用 MinerU 重新解析</button>{/if}
       {#if hasAi&&file.role!=='ppt'&&!isActive(file.aiTask)}<button role="menuitem" disabled={working||locked} onclick={()=>act(()=>api.aiParse(project.id,file.id))}>{ai?'继续 / 补全 AI 解析':'AI 解析整份 PDF'}</button>{/if}
-      <button role="menuitem" disabled={!!materialLock||locked||working} onclick={()=>{menuOpen=false;importInput?.click();}}>{file.role==='ppt'?(file.parsed?'更换解析 JSON':'导入解析 JSON'):file.parsed?'更换解析结果':'导入补充解析'}</button>
+      <button role="menuitem" disabled={!!materialLock||locked||working} onclick={()=>{menuOpen=false;importInput?.click();}}>{file.parsed?'更换解析结果…':file.role==='ppt'?'导入解析结果…':'导入补充解析…'}</button>
       {#if ai&&(ai.completed||ai.drafted||ai.failed?.length)}<button role="menuitem" onclick={openPartial}>查看逐页结果</button>{/if}
       {#if !isActive(file.aiTask)}
        {#if ai?.missing?.length}<button role="menuitem" disabled={working||locked} onclick={()=>act(()=>api.aiParse(project.id,file.id,{retryFailed:true}))}>再次尝试未完成页</button>{/if}
@@ -226,7 +226,7 @@
  <Modal title="删除材料" onclose={()=>dialog=''} busy={working}>
   <p><b>{plan.name}</b></p>
   <p>将清理这份材料的解析、缓存、翻译和解读。{plan.sharedOriginal?'原件仍被其他材料引用，会保留原件。':'本地原件也会一并删除。'}此操作不能撤销。</p>
-  {#if plan.notes}<p>这份材料上的 {plan.notes} 条我的笔记会保留在"我的笔记"里，标为找不到原处。</p>{/if}
+  {#if plan.notes}<p>这份材料上的 {plan.notes} 条我的笔记会保留在“我的笔记”里，标为找不到原处。</p>{/if}
   {#if deleteLock}<p>{deleteLock}</p>{/if}
   {#snippet actions()}<button class="btn danger" disabled={working||!!deleteLock} onclick={confirmDelete}>{working?'正在删除…':'永久删除材料'}</button>{/snippet}
  </Modal>

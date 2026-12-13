@@ -133,7 +133,7 @@
 <style>
  .settings{display:flex;flex-direction:column;height:100%;min-height:0;}
  /* Sections are tabs above the page, so settings never add a third column next to the app sidebar. */
- .nav{display:flex;gap:var(--space-5);flex:none;padding:0 max(var(--space-6),calc((100% - 720px) / 2));border-bottom:1px solid var(--line);background:var(--bg-app);overflow-x:auto;}
+ .nav{display:flex;gap:var(--space-5);flex:none;padding:0 max(var(--space-6),calc((100% - 880px) / 2));border-bottom:1px solid var(--line);background:var(--bg-app);overflow-x:auto;}
  .nav button{position:relative;display:flex;align-items:center;gap:6px;height:44px;padding:0;border:0;border-radius:0;background:transparent;font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-muted);white-space:nowrap;}
  .nav button:hover{color:var(--fg);}
  .nav button.on{color:var(--accent);}
@@ -142,16 +142,16 @@
  .dot{width:6px;height:6px;border-radius:50%;background:var(--status-stopped-fg);font-size:0;}
  .main{flex:1;display:flex;flex-direction:column;min-height:0;}
  .body{flex:1;overflow:auto;scrollbar-gutter:stable both-edges;padding:32px var(--space-6) 64px;}
- .body>*{max-width:720px;margin-left:auto;margin-right:auto;}
+ .body>:global(*){max-width:880px;margin-left:auto;margin-right:auto;}
  h1{font-size:var(--text-2xl);}
- .lead{margin:var(--space-2) auto var(--space-5);max-width:720px;color:var(--fg-muted);font-size:var(--text-sm);font-weight:var(--weight-regular);text-wrap:pretty;}
+ .lead{margin:var(--space-2) auto var(--space-5);max-width:880px;color:var(--fg-muted);font-size:var(--text-sm);font-weight:var(--weight-regular);text-wrap:pretty;}
  .cards{display:flex;flex-direction:column;gap:var(--card-gap);}
  .card{padding:var(--card-pad);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
- .card header h2{font-size:18px;font-weight:var(--weight-heavy);}
+ .card header h2{font-size:var(--text-lg);font-weight:var(--weight-heavy);}
  .card header p{margin:var(--space-1) 0 0;max-width:640px;color:var(--fg-muted);font-size:var(--text-sm);text-wrap:pretty;}
  .check{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm);}
  .tests{display:flex;gap:var(--space-2);}
- .savebar{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3);padding:var(--space-3) max(var(--space-6),calc((100% - 720px) / 2));border-top:1px solid var(--line);background:var(--bg-raised);}
+ .savebar{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3);padding:var(--space-3) max(var(--space-6),calc((100% - 880px) / 2));border-top:1px solid var(--line);background:var(--bg-raised);}
  .state{font-size:var(--text-sm);color:var(--fg-muted);}
  .state.warn{color:var(--status-stopped-fg);}
  .error{color:var(--status-failed-fg);}

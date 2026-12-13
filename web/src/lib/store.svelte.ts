@@ -1,4 +1,4 @@
-// The single place that keeps course data fresh (docs/API.md "重做前端时需要留意" 1 and 2).
+// The single place that keeps course data fresh (docs/API.md “重做前端时需要留意” 1 and 2).
 // The server announces every course change on one event stream (GET /api/events); the page then
 // reloads only what changed. A slow refresh remains as a safety net, and while the stream is down
 // the page falls back to polling as before.
@@ -10,7 +10,7 @@ export interface TaskRow{courseId:string;courseName:string;key:string;action:str
 
 const CACHED=12;
 const FAST=3000,SLOW=15000,SAFETY=60000,SETTLE=250;
-// "知道了" is stored on the task by the server (task.dismissed) so every device agrees. It records
+// “知道了” is stored on the task by the server (task.dismissed) so every device agrees. It records
 // which run was acknowledged (same rule as the server's taskRun): a later failed run shows again.
 const runOf=(task:Task)=>String(task.finished||task.paused||task.started||'')+'|'+(task.error||'');
 // Acknowledgements kept in this browser by an earlier version; moved to the server once.

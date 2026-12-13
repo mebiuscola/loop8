@@ -190,7 +190,13 @@
   const target=editFor(q);target.paragraphs.push({key:newKey(),english:'',chinese:''});
   const n=target.paragraphs.length;setTimeout(()=>document.querySelector<HTMLTextAreaElement>(`[aria-label="第 ${n} 段英文"]`)?.focus());
  }
- function removeParagraph(q:PrepQuestion,index:number){editFor(q).paragraphs.splice(index,1);void saveEdit();}
+ // Removing a paragraph takes two clicks: the first turns × into “删去？”, the second removes it (a slip of the mouse loses nothing).
+ let confirmPara=$state('');
+ function removeParagraph(q:PrepQuestion,index:number){
+  const key=q.id+':'+index;
+  if(confirmPara!==key){confirmPara=key;setTimeout(()=>{if(confirmPara===key)confirmPara='';},4000);return;}
+  confirmPara='';editFor(q).paragraphs.splice(index,1);void saveEdit();
+ }
  function writeYourself(q:PrepQuestion){
   if(edit&&edit.questionId!==q.id)void saveEdit();
   edit={questionId:q.id,rev:q.answer.rev,paragraphs:[{key:newKey(),english:'',chinese:''}]};
@@ -402,7 +408,7 @@
   {:else if !selected}
    <div class="empty">
     <h2>还没有题目</h2>
-    <p>点左上角"从课程说明找题"，AI 会从本周课程说明里找出要完成的问题，每道题都能在原文里对上。也可以手动添加。</p>
+    <p>点左上角“从课程说明找题”，AI 会从本周课程说明里找出要完成的问题，每道题都能在原文里对上。也可以手动添加。</p>
    </div>
   {:else}
    {@const q=selected}
@@ -499,7 +505,7 @@
          <textarea class="zh" aria-label="第 {n} 段中文" value={paras[row.index]?.chinese??''} rows="2" placeholder="中文对照" oninput={e=>change(q,row.index,'chinese',e.currentTarget.value)} onblur={()=>{if(edit)void saveEdit();}}></textarea>
          {#if row.stale}<small class="stale">只改了英文，中文可能未同步。</small>{/if}
         </div>
-        <button class="btn btn-quiet x" onclick={()=>removeParagraph(q,row.index)} title="删去这一段" aria-label="删去第 {n} 段">×</button>
+        <button class="btn btn-quiet x" class:confirm={confirmPara===q.id+':'+row.index} onclick={()=>removeParagraph(q,row.index)} onblur={()=>confirmPara=''} title="删去这一段" aria-label="删去第 {n} 段">{confirmPara===q.id+':'+row.index?'删去？':'×'}</button>
         {#if row.change}{@render suggestion(q,row.change,row.paragraph??null)}{/if}
        </li>
       {/if}
@@ -632,7 +638,7 @@
 
 {#if groupDeleting}
  <Modal title="删除题组" onclose={()=>groupDeleting=null} busy={deleteBusy}>
-  <p>删除这个前提。{groupDeleting.questions?`它下面的 ${groupDeleting.questions} 道题${groupDeleting.answered?`（${groupDeleting.answered} 道有答案）`:''}会移到"其他问题"，答案、版本和讨论都不动。`:''}课程说明本身不会改动。</p>
+  <p>删除这个前提。{groupDeleting.questions?`它下面的 ${groupDeleting.questions} 道题${groupDeleting.answered?`（${groupDeleting.answered} 道有答案）`:''}会移到“其他问题”，答案、版本和讨论都不动。`:''}课程说明本身不会改动。</p>
   <p class="quoted">{groupDeleting.premise}</p>
   {#snippet actions()}<button class="btn btn-danger" onclick={deleteGroup} disabled={deleteBusy}>{deleteBusy?'正在删除…':'删除题组'}</button>{/snippet}
  </Modal>
@@ -667,7 +673,8 @@
   .list{grid-row:auto;max-height:30vh;border-right:0;border-bottom:1px solid var(--line);}
   .prep.no-talk{grid-template-columns:minmax(0,1fr);}
  }
- h1{font-size:var(--text-lg);}
+ /* A title inside a 56px workspace toolbar is toolbar text: the interface face, like the controls beside it. */
+ h1{font-family:var(--font-ui);font-size:var(--text-md);font-weight:var(--weight-heavy);}
  h2{font-size:var(--text-lg);}
  .talk h2{font-size:var(--text-md);}
  h3{font-size:var(--text-sm);margin:0 0 var(--space-1);}
@@ -701,11 +708,12 @@
  textarea{width:100%;resize:vertical;font-size:var(--text-sm);}
  .answer-head{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:center;margin-bottom:var(--space-4);padding-bottom:var(--space-4);border-bottom:1px solid var(--line);}
  .qline{flex:1 1 100%;min-width:0;display:flex;flex-direction:column;gap:var(--space-2);}
- .qline h2{font-size:22px;font-weight:var(--weight-heavy);line-height:1.4;white-space:pre-wrap;}
+ .qline h2{font-size:var(--text-xl);font-weight:var(--weight-heavy);line-height:1.4;white-space:pre-wrap;}
  .rename{display:flex;flex-direction:column;gap:var(--space-2);}
  .tools{display:flex;align-items:center;gap:var(--space-2);margin-left:auto;}
  .words,.saved{font-size:var(--text-xs);color:var(--fg-muted);}
- .link{border:0;background:none;padding:0;color:var(--accent);font-size:var(--text-xs);text-decoration:underline;}
+ .link:hover:not(:disabled){text-decoration:underline;}
+ .link{border:0;background:none;padding:0;color:var(--accent);font-size:var(--text-xs);text-decoration:none;font-weight:var(--weight-medium);}
  .bb{margin:0 0 var(--space-3);padding:var(--space-3);border-left:3px solid var(--kind-original);background:var(--bg-surface);white-space:pre-wrap;font-size:var(--text-sm);color:var(--fg-muted);max-height:240px;overflow:auto;}
  mark{background:var(--status-stopped-bg);color:var(--fg);}
  .start,.empty{max-width:560px;margin:var(--space-5) auto;text-align:center;color:var(--fg-muted);}
@@ -718,17 +726,18 @@
  .source.ai_generated,.source.ai_revised{color:var(--kind-analysis);background:var(--accent-soft);}
  .source.manual{color:var(--fg);}
  .fields{display:flex;flex-direction:column;gap:var(--space-1);}
- .en{font-family:var(--font-reading);font-size:var(--text-reading);font-weight:var(--weight-regular);line-height:1.65;}
+ .en{font-family:var(--font-reading);font-size:var(--text-reading);font-weight:var(--weight-reading);line-height:1.7;}
  /* Boxes grow with their text where the browser supports it. */
  .fields textarea{resize:none;field-sizing:content;min-height:2.4em;border-color:transparent;background:transparent;padding:4px 8px;margin-left:-8px;width:calc(100% + 8px);border-radius:var(--radius-sm);}
  .fields textarea:hover:not(:focus){background:var(--bg-hover);border-color:transparent;}
  .fields textarea:focus{background:var(--bg-raised);}
  del+ins,ins+del{margin-left:2px;}
- .zh{font-family:var(--font-reading);color:var(--fg-muted);}
+ .zh{font-family:var(--font-reading);font-size:var(--text-reading);font-weight:var(--weight-reading);line-height:1.7;color:var(--fg-secondary);}
  textarea.zh{font-size:var(--text-md);line-height:1.6;}
  .fields{gap:6px;}
  .stale{color:var(--status-stopped-fg);font-size:var(--text-xs);}
- .x{width:32px;padding:0;justify-content:center;color:var(--fg-subtle);}
+ .x{min-width:32px;padding:0 6px;justify-content:center;color:var(--fg-subtle);}
+ .x.confirm{color:var(--status-failed-fg);background:var(--status-failed-bg);}
  .suggest{border:1px dashed var(--kind-analysis);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3);background:var(--status-stale-bg);display:flex;flex-direction:column;gap:var(--space-1);}
  .paras>.suggest{margin:var(--space-3) var(--space-4) var(--space-3) 104px;}
  .suggest .label{font-size:var(--text-xs);color:var(--kind-analysis);font-weight:var(--weight-medium);}
@@ -774,7 +783,7 @@
  .loose{font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);margin:var(--space-4) var(--space-4) 0;}
  .premise-head{margin:0 0 var(--space-4);padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-control);background:var(--paper-50);display:flex;flex-direction:column;gap:var(--space-1);}
  .premise-head .premise{font-size:var(--text-md);}
- .ph-label{font-size:12px;font-weight:var(--weight-medium);color:var(--fg-subtle);}
+ .ph-label{font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--fg-subtle);}
  .notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs);color:var(--fg-muted);font-family:var(--font-reading);font-weight:var(--weight-reading);}
  .notes li::before{content:'说明 · ';color:var(--kind-original);font-family:var(--font-ui);}
  .premise-head .notes{font-size:var(--text-sm);}

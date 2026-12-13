@@ -1,5 +1,5 @@
 <script lang="ts">
- // "录音和字幕" (cards 024, 034): always shown under the class toolbar. It says which recording and
+ // “录音和字幕” (cards 024, 034): always shown under the class toolbar. It says which recording and
  // which subtitles the class uses (and which model recognised them), and holds every recording and
  // subtitle action: recognise, upload or replace, and the list of subtitle versions.
  import Modal from '../Modal.svelte';

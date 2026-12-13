@@ -102,7 +102,7 @@
  .cite-note{font-size:var(--text-xs);color:var(--status-stopped-fg);}
  .cite-card{display:block;position:fixed;white-space:normal;font-family:var(--font-ui);text-align:left;text-indent:0;font-weight:var(--weight-regular);z-index:50;width:min(380px,calc(100vw - 16px));max-height:min(360px,60vh);overflow:auto;padding:var(--space-3);background:var(--bg-raised);border:1px solid var(--line);border-left:2px solid var(--kind-translation);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);font-size:var(--text-sm);line-height:1.55;color:var(--fg);}
  .where{display:block;margin:0 0 var(--space-2);font-size:var(--text-xs);color:var(--kind-original);font-weight:var(--weight-medium);}
- .en{display:block;margin:0 0 var(--space-2);padding:0;border:0;font-family:var(--font-reading);font-weight:var(--weight-reading);color:var(--ink-700);}
+ .en{display:block;margin:0 0 var(--space-2);padding:0;border:0;font-family:var(--font-reading);font-weight:var(--weight-reading);color:var(--fg);}
  .label{display:block;margin:var(--space-2) 0 var(--space-1);font-size:var(--text-xs);color:var(--kind-translation);font-weight:var(--weight-medium);}
  .zh{margin:0;display:-webkit-box;-webkit-line-clamp:6;line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;}
  .missing{display:block;margin:0;color:var(--fg-subtle);}

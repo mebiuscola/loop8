@@ -1,7 +1,7 @@
 <script lang="ts">
  // The course list: weeks grouped by course (lib/courses.ts). A course is created first, then
  // its weeks are added with a week number and an optional name. Weeks saved before courses existed
- // stay in "未归类" until the user groups them (by hand, or by name after seeing the plan).
+ // stay in “未归类” until the user groups them (by hand, or by name after seeing the plan).
  import Icon from './Icon.svelte';
  import Modal from './Modal.svelte';
  import Menu from './Menu.svelte';
@@ -19,7 +19,10 @@
  function abbrev(p:{name:string;week?:number}){
   if(p.week)return 'W'+p.week;
   const marks=p.name.match(/[A-Z]|\d+/g)?.join('')||'';
-  return (marks||p.name).slice(0,4);
+  if(marks)return marks.slice(0,3);
+  // No capitals or digits: one character for a CJK name, two letters otherwise; a 40px tile never wraps.
+  const t=p.name.trim();
+  return /^[\u3000-\u9fff\uf900-\ufaff]/.test(t)?t.slice(0,1):t.slice(0,2);
  }
  const activeId=$derived(router.route.page==='course'?router.route.courseId:null);
  const courseIndexId=$derived(router.route.page==='courseIndex'?router.route.courseId:null);
@@ -63,7 +66,7 @@
   if(next>MAX_WEEK){next=1;while(used.has(next)&&next<MAX_WEEK)next++;}
   addingTo=courseId;weekNumber=next;weekName='';weekError='';
  }
- // The course page's "添加一周" asks for the same dialog.
+ // The course page's “添加一周” asks for the same dialog.
  $effect(()=>{const id=courseActions.addWeekFor;if(id){courseActions.addWeekFor=null;openAddWeek(id);}});
  async function createWeek(event?:SubmitEvent){
   event?.preventDefault();if(!addingTo)return;
@@ -231,7 +234,7 @@
  {#if p.week}
   {@const topic=weekTopic(p,courseName)}
   <!-- One inline run, so the text reads "W4 · Name" (the dot is kept for screen readers and copy, not shown). -->
-  <span class="label"><span class="wk">W{p.week}</span>{#if topic}<span class="sep">{' · '}</span><span class="topic">{topic}</span>{:else}<span class="sep">{' · '}</span><span class="topic untitled">未命名</span>{/if}</span>
+  <span class="label"><span class="wk">W{p.week}</span>{#if topic}<span class="sep">{' · '}</span><span class="topic">{topic}</span>{/if}</span>
  {:else}
   <span class="label">{p.name}</span>
  {/if}
@@ -287,7 +290,7 @@
     </ul>
    {:else}<p>没有能按名称归类的周。</p>{/if}
    {#if plan.skipped.length}
-    <p>以下几周留在"未归类"，可以在它的本周页 ⋯ →"本周名称和课程…"里手动选：</p>
+    <p>以下几周留在“未归类”，可以在它的本周页 ⋯ →"本周名称和课程…"里手动选：</p>
     <ul class="plan">{#each plan.skipped as item (item.weekId)}<li>{item.weekName}：{item.reason}</li>{/each}</ul>
    {/if}
   {/if}
@@ -316,11 +319,13 @@
  .toggle{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
  .toggle:hover{background:var(--bg-sidebar-hover);color:var(--fg);}
 
+ /* The sidebar reads in one face: navigation, courses and weeks all in the serif (the user's choice, card 034 补充二). */
+ .list,.foot{font-family:var(--font-serif);font-optical-sizing:auto;}
  .list{position:relative;flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;display:flex;flex-direction:column;padding:var(--space-1) var(--space-2) var(--space-6) var(--space-3);-webkit-mask-image:linear-gradient(to bottom,black calc(100% - 24px),transparent);mask-image:linear-gradient(to bottom,black calc(100% - 24px),transparent);}
  .nav{display:flex;flex-direction:column;gap:2px;margin-bottom:var(--space-4);}
- .section-label{padding:0 10px;margin-bottom:var(--space-1);font-size:12px;font-weight:var(--weight-medium);color:var(--fg-sidebar-muted);}
+ .section-label{padding:0 10px;margin-bottom:var(--space-1);font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--fg-sidebar-muted);}
 
- .row{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 10px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar);font-size:var(--text-sm);font-weight:var(--weight-medium);text-align:left;text-decoration:none;transition:background var(--ease),color var(--ease);}
+ .row{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 10px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar);font-size:var(--text-md);font-weight:var(--weight-medium);text-align:left;text-decoration:none;transition:background var(--ease),color var(--ease);}
  .row:hover{background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--fg);}
  .row.active{background:var(--bg-raised);color:var(--fg-sidebar-active);font-weight:var(--weight-medium);box-shadow:inset 0 0 0 1px var(--line);}
  .ico{flex:none;display:grid;place-items:center;width:20px;height:20px;color:var(--fg-sidebar-muted);}
@@ -330,12 +335,12 @@
 
  .group{display:flex;flex-direction:column;margin-bottom:2px;}
  .group-head{padding-right:4px;}
- .group-head .label{font-family:var(--font-serif);font-size:15px;font-weight:var(--weight-bold);color:var(--fg);font-optical-sizing:auto;}
+ .group-head .label{font-weight:var(--weight-medium);color:var(--fg);}
  .chev{padding:0;border:0;border-radius:4px;background:transparent;}
  .chev:hover{color:var(--fg);}
- .group-link{align-self:stretch;display:flex;align-items:center;text-decoration:none;}
+ .group-link{align-self:stretch;display:block;line-height:36px;text-decoration:none;}
  .fold{padding:0;border:0;background:transparent;text-align:left;align-self:stretch;}
- .count{font-size:12px;font-weight:var(--weight-regular);color:var(--fg-sidebar-muted);font-variant-numeric:tabular-nums;}
+ .count{font-size:var(--text-xs);font-weight:var(--weight-regular);color:var(--fg-sidebar-muted);font-variant-numeric:tabular-nums;}
  .more{display:none;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--fg-sidebar-muted);}
  .more:hover{background:var(--bg-sidebar-hover);color:var(--fg);}
  /* The week count gives way to ⋯ on hover, keyboard focus, or while the menu is open. */
@@ -346,11 +351,10 @@
 
  .weeks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;}
  .week{height:32px;padding-left:22px;}
- .week .topic{font-family:var(--font-serif);font-size:15px;font-weight:var(--weight-regular);color:var(--fg-muted);font-optical-sizing:auto;}
+ .week .topic{font-weight:var(--weight-regular);color:var(--fg-muted);}
  .week.active .topic{font-weight:var(--weight-medium);color:var(--accent);}
- .week .topic.untitled{font-family:var(--font-ui);font-size:13px;color:var(--fg-subtle);}
  .week .trail{min-width:7px;order:3;}
- .wk{display:inline-block;width:28px;font-family:var(--font-ui);font-variant-numeric:tabular-nums;font-size:12px;font-weight:var(--weight-medium);color:var(--fg-subtle);}
+ .wk{display:inline-block;width:30px;font-variant-numeric:tabular-nums;font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--fg-subtle);}
  .sep{color:transparent;white-space:pre;}
  .row.active .wk{color:var(--accent);}
  .sub-action{color:var(--fg-sidebar-muted);font-size:var(--text-xs);}
@@ -370,7 +374,7 @@
  /* Collapsed: a 64px rail of 40px tiles, all centred on one vertical line. */
  .collapsed .head{flex-direction:column;justify-content:center;gap:var(--space-2);height:auto;padding:var(--space-3) 0 var(--space-2);}
  .rail{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:var(--space-1);padding:var(--space-1) 0 var(--space-3);}
- .tile{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-control);color:var(--fg-sidebar-muted);text-decoration:none;font-size:var(--text-sm);font-weight:var(--weight-bold);transition:background var(--ease),color var(--ease);}
+ .tile{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;white-space:nowrap;overflow:hidden;border-radius:var(--radius-control);color:var(--fg-sidebar-muted);text-decoration:none;font-size:var(--text-sm);font-weight:var(--weight-bold);transition:background var(--ease),color var(--ease);}
  .tile:hover{background:var(--bg-sidebar-hover);color:var(--fg);}
  .tile.active{background:var(--bg-sidebar-active);color:var(--accent);box-shadow:var(--shadow-seg);}
  .tile.course{width:32px;height:32px;margin:var(--space-1) 0;border-radius:var(--radius-sm);background:var(--paper-200);color:var(--fg);font-size:var(--text-sm);}
@@ -383,7 +387,7 @@
  .rail-foot{display:flex;justify-content:center;padding:var(--space-2) 0 var(--space-3);}
 
  .week-form{display:flex;flex-direction:column;gap:var(--space-3);}
- .field{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);font-weight:var(--weight-bold);}
+ .field{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);font-weight:var(--weight-medium);}
  .plan{margin:var(--space-2) 0;padding-left:var(--space-4);display:flex;flex-direction:column;gap:2px;}
  .dialog-error{color:var(--status-failed-fg);}
 </style>

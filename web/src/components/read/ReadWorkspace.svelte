@@ -50,7 +50,8 @@
  const readers=$derived(readerCache.data),loadError=$derived(readerCache.errors);
  function load(k:Kind,id:string,force=false){const f=files[k].find(x=>x.id===id);if(f)return readerCache.load(project,k,f,force);}
  $effect(()=>{
-  const all=[...files.ppt.map(f=>['ppt',f] as const),...files.ref.map(f=>['ref',f] as const)];
+  // A reference that is not parsed yet has nothing to read (the server answers 400), so it is not asked for.
+  const all=[...files.ppt.map(f=>['ppt',f] as const),...files.ref.filter(f=>f.parsed).map(f=>['ref',f] as const)];
   const signatures=all.map(([k,f])=>readerSignature(project,k,f));
   // untrack: loading writes the cache, which must not re-run this effect.
   untrack(()=>{signatures;for(const [k,f] of all)readerCache.load(project,k,f);});
@@ -93,7 +94,10 @@
  const total=$derived(current?(kind==='ppt'?Math.max((current as CR).pages.length,(current as CR).nativePageCount||0,preview?.status?.pages||0):pageCount):0);
  // The printed page number of the reference page in view, next to the PDF page number.
  const printed=$derived(kind==='ref'&&current?(current as RR).paragraphs.find(p=>p.pageIndex===page-1&&p.printedPage)?.printedPage||'':'');
- function onPage(n:number){
+ // A reader reports the page at the top of its view; a report from a reader that is no longer the open material
+ // (it may fire once more while the route moves on) must not write its page over the new address.
+ function onPage(n:number,sourceId:string){
+  if(!file||sourceId!==file.id)return;
   page=n;
   if(file){router.remember(href(kind,file.id,n));readerCache.setPage(project.id,kind,file.id,n);}
  }
@@ -214,7 +218,7 @@
   if(d?.kind==='converting')out.push({text:'正在用 PowerPoint 重画原页，完成前先显示近似效果。',preview:true});
   else if(d?.kind==='approximate')out.push({text:'原页是近似效果，个别字体和版式可能和 PowerPoint 里略有不同。',detail:d.reason||'',preview:true});
   else if(d?.kind==='pdf'&&d.engine!=='原始 PDF')out.push({text:'原页由 PDF 生成。',detail:d.engine||'',preview:true});
-  if(cr?.learningStale&&status?.kind==='done'){const n=cr.pages.filter(p=>p.learningStale).length;out.push({text:cr.drawnBy?.kind==='powerpoint'?n+' 页的导读按旧的原页生成，可在该页 ⋯ 里重新生成。':n+' 页的导读按旧版原页生成，内容通常仍可用。'});}
+  if(cr?.learningStale&&status?.kind==='done'){const n=cr.pages.filter(p=>p.learningStale).length;out.push({text:cr.drawnBy?.kind==='powerpoint'?n+' 页的导读按旧的原页生成，可在该页 ⋯ 里重新生成。':'原页已更新，'+n+' 页的导读可以重新生成。'});}
   for(const note of cr?.notes||[])out.push({text:'缺少原页用到的字体，装上后原页会更准确。',detail:note});
   if(cr?.previewIssue)out.push({text:'原页预览没有完全显示。',detail:cr.previewIssue,preview:true});
   if(rr?.sourceWarnings?.missingPages?.length)out.push({text:'有 '+rr.sourceWarnings.missingPages.length+' 页原文没能读出来，可在 ⋯ 里补全。'});
@@ -243,6 +247,7 @@
    <select aria-label="选择材料" value={file?.id} onchange={e=>{const id=(e.currentTarget as HTMLSelectElement).value;router.go(href(kind,id,readerCache.lastPage(project.id,kind,id)));}}>
     {#each list as f (f.id)}<option value={f.id}>{f.name}</option>{/each}
    </select>
+   {#if !(kind==='ref'&&file&&!file.parsed)}
    <div class="pager" aria-label="翻页">
     <button class="btn btn-quiet icon" onclick={()=>goPage(page-1)} disabled={page<=1} title="上一页"><Icon name="chevron-left" size={16}/></button>
     <input aria-label="页码" type="number" min="1" max={total||1} value={page} onchange={e=>goPage(Number((e.currentTarget as HTMLInputElement).value))}/>
@@ -255,6 +260,7 @@
     <label><input type="checkbox" bind:checked={columns[kind].translation}/>译文</label>
     {#if kind==='ppt'}<label><input type="checkbox" bind:checked={columns.ppt.notes}/>细读</label>{/if}
    </span></fieldset>
+   {/if}
   {/if}
 
   <div class="end">
@@ -317,6 +323,8 @@
    </div>
   {:else if file&&loadError[keyOf(kind,file.id)]}
    <div class="empty-card"><h2>无法读取这份材料</h2><p>{loadError[keyOf(kind,file.id)]}</p><div class="actions"><button class="btn" onclick={()=>load(kind,file.id,true)}>重试</button></div></div>
+  {:else if file&&kind==='ref'&&!file.parsed}
+   <div class="empty-card"><h2>{file.parseStatus==='running'?'这份参考文献正在解析':'这份参考文献还没有解析'}</h2><p>{file.parseStatus==='running'?'解析完成后，这里会逐页对照原文和译文。':'在本周页开始解析，完成后这里会逐页对照原文和译文。'}</p>{#if file.parseStatus!=='running'}<div class="actions"><a class="btn" href={courseHref(project.id,'overview')}>去本周页</a></div>{/if}</div>
   {:else if !current}
    <p class="loading">正在读取…</p>
   {:else if kind==='ppt'}
@@ -351,7 +359,7 @@
  /* The column toggles can be on together: an on toggle is accent text on an accent tint, an off one plain. */
  .seg.multi>label:has(input:checked){background:var(--accent-soft);color:var(--accent-strong);box-shadow:none;}
  /* In a narrower work area a "not started" chip gives way: the primary button next to it already says what is missing. */
- @container (max-width:1000px){.st.idle:has(+ .btn-primary){display:none;}}
+ @container (max-width:1000px){.st.idle:has(+ .btn-primary){display:none;}.pager,.cols{border-left:0;padding-left:0;}}
  /* Groups in the toolbar are set apart by a thin rule. */
  .pager,.cols{padding-left:var(--space-3);border-left:1px solid var(--line);}
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}

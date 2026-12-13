@@ -1,6 +1,6 @@
 <script lang="ts">
  // A course page (card 029): its weeks as cards, newest first, each in three parts (课前 · 课中 ·
- // 课后) with one next step. "添加一周" opens the course list's dialog (week after the last one).
+ // 课后) with one next step. “添加一周” opens the course list's dialog (week after the last one).
  import {store} from '../../lib/store.svelte';
  import {courseHref} from '../../lib/router.svelte';
  import {courseActions} from '../../lib/course-actions.svelte';
@@ -11,7 +11,7 @@
  let {courseId}:{courseId:string}=$props();
  const course=$derived(store.courses.find(c=>c.id===courseId)??null);
  const weeks=$derived((store.projects as StageWeek[]).filter(w=>w.courseId===courseId)
-  .sort((a,b)=>(b.week??0)-(a.week??0)||String(b.created||'').localeCompare(String(a.created||''))));
+  .sort((a,b)=>(a.week??Infinity)-(b.week??Infinity)||String(a.created||'').localeCompare(String(b.created||''))));
  const cards=$derived(weeks.map(w=>({week:w,stages:weekStages(w)})));
  const isDone=(s:ReturnType<typeof weekStages>)=>s.pre.kind==='done'&&s.inClass.kind==='done'&&s.post.kind==='done';
  const isIdle=(s:ReturnType<typeof weekStages>)=>s.pre.kind==='idle'&&s.inClass.kind==='idle'&&s.post.kind==='idle';
@@ -88,12 +88,12 @@
  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--card-gap);}
  .week{display:flex;flex-direction:column;gap:var(--space-2);padding:20px var(--card-pad);color:var(--fg);text-decoration:none;}
  .top{display:flex;align-items:center;gap:var(--space-2);}
- .wk{font-size:var(--text-xs);font-weight:var(--weight-heavy);color:var(--accent-strong);font-variant-numeric:tabular-nums;}
+ .wk{font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--accent-strong);font-variant-numeric:tabular-nums;}
  .date{font-size:var(--text-xs);color:var(--fg-muted);}
  .top .chip{margin-left:auto;}
  .chip.done{background:var(--status-done-bg);color:var(--status-done-fg);}
  .chip.running{background:var(--status-running-bg);color:var(--status-running-fg);}
- .week h2{margin:0 0 var(--space-1);font-size:18px;}
+ .week h2{margin:0 0 var(--space-1);font-size:var(--text-lg);}
  .parts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:var(--text-sm);}
  .parts li{display:grid;grid-template-columns:8px 44px 1fr;align-items:center;gap:var(--space-2);color:var(--fg-muted);}
  .parts i{width:8px;height:8px;border-radius:50%;background:var(--progress-idle);box-shadow:inset 0 0 0 1px var(--line-strong);}

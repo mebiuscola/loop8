@@ -32,7 +32,7 @@ export function guessPlacement(name:string):{course:string;week:number}|null{
 export function weekLabel(p:Placed,courseName?:string){
  if(!p.week)return p.name;
  const topic=weekTopic(p,courseName);
- return topic?'W'+p.week+' · '+topic:'W'+p.week;
+ return topic?'W'+p.week+' · '+topic:'第 '+p.week+' 周';
 }
 
 /** The week's own topic, without the course name or the week number it may repeat; '' when nothing is left. */

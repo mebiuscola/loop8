@@ -61,10 +61,12 @@ test('a Deep Dive citation opens the cited paragraph in the bilingual reading pa
    await ui.evaluate(`document.querySelector(${JSON.stringify(sel)}).blur();true`);
    await waitFor(ui,`![...document.querySelectorAll('[role=tooltip]')].some(e=>e.getClientRects().length)`,{label:'hover card closes'});
    // It can be turned off, and stays off.
+   await ui.evaluate(`(()=>{if(![...document.querySelectorAll('label.menu-switch')].some(e=>e.getClientRects().length))document.querySelector('main button[title="更多"][aria-haspopup]').click();return true;})()`);
    await fill(ui,'引文预览',false);
    await ui.evaluate(`document.querySelector(${JSON.stringify(sel)}).focus();true`);await sleep(900);
    assert(!(await ui.evaluate(`[...document.querySelectorAll('[role=tooltip]')].some(e=>e.getClientRects().length)`)),'hover card is off');
    await ui.evaluate(`document.querySelector(${JSON.stringify(sel)}).blur();true`);
+   await ui.evaluate(`(()=>{if(![...document.querySelectorAll('label.menu-switch')].some(e=>e.getClientRects().length))document.querySelector('main button[title="更多"][aria-haspopup]').click();return true;})()`);
    await fill(ui,'引文预览',true);
 
    // 4. Click: the reading page opens at the cited paragraph, highlighted, with a way back.

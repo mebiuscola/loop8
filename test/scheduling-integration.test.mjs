@@ -174,7 +174,7 @@ test('browser controls queue, pause, resume and cancel while only locking the ta
   await waitFor(ui,`[...document.querySelectorAll('main small')].some(node=>node.innerText===${JSON.stringify(locked)}&&node.parentElement.innerText.includes('课程说明（Blackboard 文字）'))`);
   await buttonReady('编辑','main button',false);
   await click(ui,'⋯','main button[aria-label="更多 · Original.pdf"]');
-  await buttonReady('更换解析结果','main [role=menuitem]',false);
+  await buttonReady('更换解析结果…','main [role=menuitem]',false);
   await buttonReady('删除材料…','main [role=menuitem]',false);
   await buttonReady('清理页面缓存','main [role=menuitem]',false);
   await buttonReady('课件','main [role=menuitemradio]',false);

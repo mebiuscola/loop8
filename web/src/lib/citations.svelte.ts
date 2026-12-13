@@ -21,7 +21,7 @@ class Citations{
  preview=$state((()=>{try{return localStorage.getItem(PREVIEW_KEY)!=='0';}catch{return true;}})());
  /** The citation the reading page shows now (set when a citation address is resolved). */
  focus=$state<CitationFocus|null>(null);
- /** Where "← 回到 …" goes; also restores the Deep Dive scroll position. */
+ /** Where “← 回到 …” goes; also restores the Deep Dive scroll position. */
  back=$state<CitationReturn|null>(null);
  private seq=0;
 

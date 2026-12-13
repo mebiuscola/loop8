@@ -12,7 +12,7 @@
  import {router,courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
  import {askContext} from '../../lib/ask-context.svelte';
- import {scriptStatus} from '../../lib/classroom';
+ import {scriptStatus,sessionTitle} from '../../lib/classroom';
  import {isActive,lockText,taskStage} from '../../lib/task-controls';
  import {taskDisplay} from '../../lib/status';
 
@@ -102,7 +102,7 @@
 
  $effect(()=>{
   if(!session){askContext.set(null);return;}
-  askContext.set({label:session.type+' · '+session.title,scope:session.id,focus:null});
+  askContext.set({label:sessionTitle(session),scope:session.id,focus:null});
  });
  $effect(()=>()=>askContext.set(null));
 
@@ -168,7 +168,7 @@
  {:else if session&&status}
   <div class="ws-toolbar">
    <select aria-label="选择课堂" value={session.id} onchange={e=>router.go(href(sessions.find(s=>s.id===(e.currentTarget as HTMLSelectElement).value)!))}>
-    {#each sessions as s (s.id)}<option value={s.id}>{s.type} · {s.title}{s.date?' · '+s.date:''}</option>{/each}
+    {#each sessions as s (s.id)}<option value={s.id}>{sessionTitle(s)}{s.date?' · '+s.date:''}</option>{/each}
    </select>
    <StatusBadge kind={shown.kind} text={shown.text}/>
    <div class="end">
@@ -200,7 +200,7 @@
     {/if}
     {#if isActive(task)&&taskStage(task)}<span>{taskStage(task)}</span>{/if}
     {#if uploadLock&&!isActive(asrTask)}<span>{uploadLock}</span>{/if}
-    {#if status.kind==='stale'&&session.generation&&!isActive(task)}<span>字幕换过了，下面仍是旧讲稿；点"更新讲稿"后替换。</span>{/if}
+    {#if status.kind==='stale'&&session.generation&&!isActive(task)}<span>字幕换过了，下面仍是旧讲稿；点“更新讲稿”后替换。</span>{/if}
     {#if uploading}<span>{uploading}</span>{:else if uploadNote}<span>{uploadNote}</span>{/if}
     {#if actionError}<ErrorNote text={actionError}/>{:else if status.kind==='failed'&&task?.error}<ErrorNote text={task.error}/>{/if}
    </div>
@@ -262,10 +262,11 @@
  select{min-width:0;max-width:360px;}
  .menu{position:relative;display:inline-flex;}
  .body{flex:1;min-height:0;position:relative;overflow:auto;}
- .drop{max-width:600px;margin:var(--space-6) auto;padding:var(--space-6);border:1.5px dashed var(--line-strong);border-radius:var(--radius-lg);background:var(--bg-raised);text-align:center;}
- .drop.on{border-color:var(--accent);background:var(--accent-soft);}
+ /* The empty class looks like every other empty state (.empty-card); a dashed outline only while a file is dragged over it. */
+ .drop{max-width:560px;margin:32px auto;padding:32px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--bg-raised);box-shadow:var(--shadow-card);text-align:center;}
+ .drop.on{border-style:dashed;border-color:var(--accent);background:var(--accent-soft);}
  .drop h2{font-size:var(--text-lg);margin-bottom:var(--space-2);}
- .drop p{color:var(--fg-muted);font-size:var(--text-sm);line-height:1.7;max-width:460px;margin:0 auto;}
+ .drop p{color:var(--fg-muted);font-size:var(--text-sm);line-height:1.7;max-width:440px;margin:0 auto;text-wrap:pretty;}
  .row{display:flex;justify-content:center;gap:var(--space-2);flex-wrap:wrap;margin:var(--space-4) 0 var(--space-2);}
  small{color:var(--fg-subtle);font-size:var(--text-xs);}
  .loading{padding:var(--space-5);color:var(--fg-muted);}

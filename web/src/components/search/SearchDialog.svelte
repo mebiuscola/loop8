@@ -34,7 +34,10 @@
  }
  function parts(s:{text:string;marks:[number,number][]}){
   const out:{text:string;mark:boolean}[]=[];let at=0;
-  for(const [a,b] of s.marks){if(a>at)out.push({text:s.text.slice(at,a),mark:false});out.push({text:s.text.slice(a,b),mark:true});at=b;}
+  // Neighbouring hits separated only by spaces ("world literature") are one highlight, not two.
+  const marks:[number,number][]=[];
+  for(const [a,b] of [...s.marks].sort((x,y)=>x[0]-y[0])){const last=marks.at(-1);if(last&&!s.text.slice(last[1],a).trim())last[1]=Math.max(last[1],b);else marks.push([a,b]);}
+  for(const [a,b] of marks){if(a>at)out.push({text:s.text.slice(at,a),mark:false});out.push({text:s.text.slice(a,b),mark:true});at=b;}
   if(at<s.text.length)out.push({text:s.text.slice(at),mark:false});
   return out;
  }
@@ -94,7 +97,7 @@
      <ul>
       {#each g.hits as hit,i (hitKey(hit,i))}
        <li><button type="button" class="hit" onclick={()=>search.go(hit)}>
-        <span class="meta"><span class="week">{weekLabel(hit)}</span><span class="place">{place(hit)}</span><span class="field {fieldKind(hit)}">{fieldLabel(hit)}</span></span>
+        <span class="meta"><span class="field {fieldKind(hit)}">{fieldLabel(hit)}</span><span class="week">{weekLabel(hit)}</span><span class="place">{place(hit)}</span></span>
         <span class="text" lang={hit.field==='translation'||hit.field==='note'?'zh-CN':undefined}>{#each parts(hit.snippet) as part,j (j)}{#if part.mark}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
        </button></li>
       {/each}
@@ -133,7 +136,7 @@
  .hit:focus-visible{box-shadow:inset 0 0 0 2px var(--focus);}
  .meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2);font-size:var(--text-xs);color:var(--fg-subtle);}
  .week{color:var(--fg-muted);font-weight:var(--weight-medium);}
- .field{margin-left:auto;padding:0 var(--space-1);border-left:2px solid currentColor;}
+ .field{flex:none;padding:0 var(--space-1);border-left:2px solid currentColor;font-weight:var(--weight-medium);}
  .field.original{color:var(--kind-original);}
  .field.translation{color:var(--kind-translation);}
  .field.speech{color:var(--kind-speech);}
@@ -142,5 +145,5 @@
  mark{background:var(--note-yellow);color:inherit;border-radius:var(--radius-sm);}
  .more{margin:var(--space-1) var(--space-2);font-size:var(--text-xs);}
  footer{padding:var(--space-2) var(--space-4);border-top:1px solid var(--line);font-size:var(--text-xs);color:var(--fg-subtle);}
- @media (max-width:600px){dialog.search{margin-top:var(--space-3);max-height:calc(100vh - 24px);}.field{margin-left:0;}footer{display:none;}}
+ @media (max-width:600px){dialog.search{margin-top:var(--space-3);max-height:calc(100vh - 24px);}footer{display:none;}}
 </style>
