@@ -8,6 +8,7 @@ import {isActive,type ControlAction} from './task-controls';
 
 export interface TaskRow{courseId:string;courseName:string;key:string;action:string;target:string;kind:StatusKind;time?:string;task:Task;}
 
+const CACHED=12;
 const FAST=3000,SLOW=15000,SAFETY=60000,SETTLE=250;
 // "知道了" is stored on the task by the server (task.dismissed) so every device agrees. It records
 // which run was acknowledged (same rule as the server's taskRun): a later failed run shows again.
@@ -28,6 +29,11 @@ class Store{
  connectionError=$state('');
  current=$state<Project|null>(null);
  currentError=$state('');
+ /** The week that was on screen before the one now opening; kept so the page never goes blank between weeks. */
+ previous=$state<Project|null>(null);
+ // Weeks loaded recently, so a week seen before opens at once (then refreshes) instead of waiting.
+ private cache=new Map<string,Project>();
+ private prefetching=new Set<string>();
  private pending=$state<Record<string,{action:ControlAction;status:string;runId?:string}>>({});
  private listLoads=0;
  private currentId:string|null=null;
@@ -93,6 +99,9 @@ class Store{
 
  async refresh(){
   const listLoad=++this.listLoads;
+  // The open week is requested together with the list, not after it.
+  const n=++this.loads,id=this.currentId,project=id?api.getProject(id):null;
+  project?.catch(()=>{});
   try{
    const [projects,courses]=await Promise.all([api.listProjects(),api.listCourses()]);
    if(listLoad===this.listLoads){
@@ -108,12 +117,22 @@ class Store{
   this.loaded=true;
   // A response that arrives after the user opened another course (or after a newer request)
   // is dropped: the page must never show, or act on, a course other than the one in the address.
-  const id=this.currentId;
-  if(id){
-   const n=++this.loads;
-   try{const p=await api.getProject(id);if(n===this.loads&&id===this.currentId){this.current=p;this.currentError='';}}
-   catch(e){if(n===this.loads&&id===this.currentId)this.currentError=e instanceof ApiError&&e.status===404?'找不到这一周，可能已被删除。':(e as Error).message;}
+  if(id&&project){
+   try{const p=await project;this.remember(p);if(n===this.loads&&id===this.currentId){this.current=p;this.currentError='';this.previous=null;}}
+   catch(e){if(e instanceof ApiError&&e.status===404)this.cache.delete(id);if(n===this.loads&&id===this.currentId){this.currentError=e instanceof ApiError&&e.status===404?'找不到这一周，可能已被删除。':(e as Error).message;this.previous=null;}}
   }
+ }
+
+ private remember(p:Project){
+  this.cache.delete(p.id);this.cache.set(p.id,p);
+  while(this.cache.size>CACHED)this.cache.delete(this.cache.keys().next().value!);
+ }
+
+ /** Load a week ahead of time (the pointer rests on its link), so opening it shows no wait. */
+ prefetch(id:string){
+  if(id===this.currentId||this.cache.has(id)||this.prefetching.has(id))return;
+  this.prefetching.add(id);
+  api.getProject(id).then(p=>{if(!this.cache.has(id))this.remember(p);}).catch(()=>{}).finally(()=>this.prefetching.delete(id));
  }
 
  private async tick(){
@@ -128,7 +147,10 @@ class Store{
  /** Switch the course whose full object is kept fresh. */
  async open(id:string|null){
   if(id===this.currentId)return;
-  this.currentId=id;this.current=null;this.currentError='';
+  // Keep the week on screen until the next one is ready; one seen before is shown straight away.
+  this.previous=id?this.current??this.previous:null;
+  this.currentId=id;this.current=(id&&this.cache.get(id))||null;this.currentError='';
+  if(this.current)this.previous=null;
   if(id)await this.tick();
  }
 

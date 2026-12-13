@@ -20,12 +20,13 @@
  import CoursePage from './components/home/CoursePage.svelte';
  import {concepts} from './lib/concepts.svelte';
  import {store} from './lib/store.svelte';
- import {router} from './lib/router.svelte';
+ import {router,type Workspace} from './lib/router.svelte';
 
  const read=(key:string,fallback:boolean)=>{try{const v=localStorage.getItem(key);return v===null?fallback:v==='1';}catch{return fallback;}};
  const write=(key:string,value:boolean)=>{try{localStorage.setItem(key,value?'1':'0');}catch{/* private mode */}};
 
  const SIDEBAR_KEY='classroom.next.sidebarCollapsed';
+ const LOADING_DELAY=600;   // ms a week may take to load before the loading line replaces the previous week
  let askOpen=$state(read('classroom.next.askOpen',false));   // collapsed by default (IA decision Q4)
  // 我的笔记 opens in the same side area as Ask; one of the two at a time.
  let notesOpen=$state(read('classroom.next.notesOpen',false));
@@ -51,14 +52,36 @@
   return ()=>{for(const [,q] of queries)q.removeEventListener('change',fit);small.removeEventListener('change',fitSmall);};
  });
  const route=$derived(router.route);
+ // Any link to a week (course list, home, course page, search) starts loading that week when the
+ // pointer rests on it or it gets keyboard focus, so opening it needs no wait.
+ onMount(()=>{
+  const ahead=(e:Event)=>{
+   const a=(e.target as Element|null)?.closest?.('a[href^="#/w/"]');if(!a)return;
+   const id=decodeURIComponent(a.getAttribute('href')!.slice(4).split('/')[0]);if(id)store.prefetch(id);
+  };
+  document.addEventListener('pointerover',ahead);document.addEventListener('focusin',ahead);
+  return ()=>{document.removeEventListener('pointerover',ahead);document.removeEventListener('focusin',ahead);};
+ });
  $effect(()=>{store.open(route.page==='course'?route.courseId:null);});
  $effect(()=>{notes.open(route.page==='course'?route.courseId:null);});
  store.start();
  // The reader underlines entries of the concept index: read the list once a week is open.
  $effect(()=>{if(route.page==='course')void concepts.load();});
 
- const showAsk=$derived(route.page==='course'&&askOpen&&!!store.current);
- const showNotes=$derived(route.page==='course'&&notesOpen&&!askOpen&&!!store.current);
+ // The week in the address once it has loaded. While the next week loads, the one on screen stays
+ // (not clickable) so the page is swapped in one step instead of flashing blank; only a slow load
+ // shows the loading line.
+ const ready=$derived(route.page==='course'&&store.current?.id===route.courseId?store.current:null);
+ let slow=$state(false);
+ $effect(()=>{if(ready||route.page!=='course'){slow=false;return;}const t=setTimeout(()=>slow=true,LOADING_DELAY);return ()=>clearTimeout(t);});
+ const shown=$derived(ready??(route.page==='course'&&!slow?store.previous:null));
+ // The held week keeps the workspace it was showing until the next week replaces it.
+ let held=$state<{workspace:Workspace;rest:string}>({workspace:'overview',rest:''});
+ $effect(()=>{if(ready&&route.page==='course')held={workspace:route.workspace,rest:route.rest};});
+ const shownWorkspace=$derived(ready&&route.page==='course'?route.workspace:held.workspace);
+ const shownRest=$derived(ready&&route.page==='course'?route.rest:held.rest);
+ const showAsk=$derived(route.page==='course'&&askOpen&&!!shown);
+ const showNotes=$derived(route.page==='course'&&notesOpen&&!askOpen&&!!shown);
  const panelOpen=$derived(showAsk||showNotes);
  const autoFold=$derived(windowSize==='narrow'||compact||windowSize==='mid'&&panelOpen);
  const sidebarCollapsed=$derived(manualCollapsed??(autoFold||savedCollapsed));
@@ -80,11 +103,11 @@
  <div class="sidebar-slot"><Sidebar bind:collapsed={()=>sidebarCollapsed,setCollapsed}/></div>
 
  <div class="main">
-  <TopBar bind:askOpen bind:notesOpen askAvailable={route.page==='course'&&!!store.current}/>
+  <TopBar bind:askOpen bind:notesOpen askAvailable={route.page==='course'&&!!shown}/>
   {#if store.connectionError}
    <p class="banner" role="alert">{store.connectionError}</p>
   {/if}
-  <main class="content" class:flush={route.page==='settings'||route.page==='course'&&(route.workspace==='read'||route.workspace==='class'||route.workspace==='deepdive'||route.workspace==='prep')}>
+  <main class="content" class:flush={route.page==='settings'||route.page==='course'&&!!shown&&(shownWorkspace==='read'||shownWorkspace==='class'||shownWorkspace==='deepdive'||shownWorkspace==='prep')}>
    {#if route.page==='settings'}
     <SettingsPage/>
    {:else if route.page==='concepts'}
@@ -92,18 +115,24 @@
    {:else if route.page==='course'}
     {#if store.currentError}
      <section class="message"><h1>无法打开这一周</h1><p>{store.currentError}</p></section>
-    {:else if !store.current||store.current.id!==route.courseId}
+    {:else if !shown}
      <p class="loading">正在打开这一周…</p>
-    {:else if route.workspace==='read'}
-     <ReadWorkspace project={store.current} rest={route.rest}/>
-    {:else if route.workspace==='class'}
-     <ClassWorkspace project={store.current} rest={route.rest}/>
-    {:else if route.workspace==='prep'}
-     <PrepWorkspace project={store.current} rest={route.rest}/>
-    {:else if route.workspace==='overview'}
-     <OverviewWorkspace project={store.current}/>
     {:else}
-     <DeepDiveWorkspace project={store.current} rest={route.rest}/>
+     {#key shown.id}
+      <div class="week-view" inert={!ready} aria-busy={!ready}>
+       {#if shownWorkspace==='read'}
+        <ReadWorkspace project={shown} rest={shownRest}/>
+       {:else if shownWorkspace==='class'}
+        <ClassWorkspace project={shown} rest={shownRest}/>
+       {:else if shownWorkspace==='prep'}
+        <PrepWorkspace project={shown} rest={shownRest}/>
+       {:else if shownWorkspace==='overview'}
+        <OverviewWorkspace project={shown}/>
+       {:else}
+        <DeepDiveWorkspace project={shown} rest={shownRest}/>
+       {/if}
+      </div>
+     {/key}
     {/if}
    {:else if route.page==='courseIndex'}
     {#key route.courseId}<CoursePage courseId={route.courseId}/>{/key}
@@ -113,12 +142,12 @@
   </main>
  </div>
 
- {#if showAsk&&store.current}
+ {#if showAsk&&shown}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="ask-slot" onkeydown={panelKey}><AskPanel project={store.current} onclose={()=>askOpen=false}/></div>
- {:else if showNotes&&store.current}
+  <div class="ask-slot" onkeydown={panelKey}>{#key shown.id}<AskPanel project={shown} onclose={()=>askOpen=false}/>{/key}</div>
+ {:else if showNotes&&shown}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="ask-slot" onkeydown={panelKey}><NotesPanel project={store.current} onclose={()=>notesOpen=false}/></div>
+  <div class="ask-slot" onkeydown={panelKey}>{#key shown.id}<NotesPanel project={shown} onclose={()=>notesOpen=false}/>{/key}</div>
  {/if}
  {#if route.page==='course'&&store.current&&store.current.id===route.courseId}
   <SelectionToolbar/>
@@ -151,4 +180,6 @@
  .message h1{font-size:var(--text-xl);margin-bottom:var(--space-2);}
  .message p{color:var(--fg-muted);}
  .loading{color:var(--fg-muted);}
+ /* Only groups the open week so it can be held (inert) while the next one loads; no box of its own. */
+ .week-view{display:contents;}
 </style>
