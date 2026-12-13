@@ -29,13 +29,7 @@ export function scriptStatus(project:Project,s:Session):ClassStatus{
 
 export const speakerLabel:Record<TranscriptParagraph['speaker'],string>={Lecturer:'讲师',Student:'学生','Unclear speaker':'不确定'};
 /** Class types in the interface; the data keeps the English values. */
-export const sessionTypeLabel:Record<string,string>={Lecture:'讲座',Seminar:'研讨',Other:'其他'};
-/** A class as the interface names it: “讲座 · 标题”. A title that already starts with its type (“Lecture One”) is shown as typed. */
-export function sessionTitle(s:{type:string;title:string}){
- const type=sessionTypeLabel[s.type]||s.type,title=(s.title||'').trim();
- if(!title)return type;
- return title.toLowerCase().startsWith(s.type.toLowerCase())?title:type+' · '+title;
-}
+export {sessionTypeLabel,sessionTitle} from './session-title';
 
 /** "mm:ss" or "h:mm:ss" from milliseconds. */
 export function clock(ms:number){

@@ -17,7 +17,7 @@
  const current=$derived(versions.find(f=>f.id===session.srtId));
  let open=$state(false),busy=$state(''),error=$state('');
  let confirm=$state<SubtitleDeletePlan|null>(null);
- let uploadMenu=$state(false),rowMenu=$state('');
+ let uploadMenu=$state(false),rowMenu=$state(''),expanded=$state(false);
 
  const date=(iso?:string)=>{if(!iso)return '';const d=new Date(iso);return (d.getMonth()+1)+'-'+d.getDate();};
  function title(f:SourceFile){return f.origin?'自动识别 · '+f.origin.modelName:'上传的字幕';}
@@ -49,7 +49,13 @@
  const pick=(kind:'srt'|'audio')=>{uploadMenu=false;onupload(kind);};
 </script>
 
-<section class="strip" aria-label="录音和字幕">
+<section class="strip" class:expanded aria-label="录音和字幕">
+ <!-- Phone width: the strip folds into one line; tapping it shows the details and actions. -->
+ <button class="fold" type="button" aria-expanded={expanded} onclick={()=>expanded=!expanded}>
+  <span class="fold-title">录音和字幕</span>
+  <span class="muted">{[recording?'有录音':'无录音',current?(current.origin?'自动识别字幕':'上传的字幕'):'无字幕'].join(' · ')}</span>
+  <span class="chev" aria-hidden="true"></span>
+ </button>
  <div class="line">
   <div class="facts">
    <span class="fact"><span class="k">录音</span>{#if recording}<strong title={recording.name}>{recording.name}</strong>{:else}<span class="muted">还没有录音（可选）</span>{/if}</span>
@@ -119,7 +125,7 @@
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-1);}
  .wrap{position:relative;display:inline-flex;}
  .muted{color:var(--fg-muted);font-weight:var(--weight-regular);}
- .end :global([role=menuitem] small){margin-left:auto;padding-left:var(--space-4);color:var(--fg-subtle);font-size:var(--text-xs);font-weight:var(--weight-regular);}
+ :global(.menu [role=menuitem] small){margin-left:auto;padding-left:var(--space-4);color:var(--fg-subtle);font-size:var(--text-xs);font-weight:var(--weight-regular);}
  .versions{list-style:none;margin:0 0 var(--space-1);padding:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);}
  .versions li{display:grid;grid-template-columns:20px minmax(0,1fr) 88px 32px;gap:var(--space-2);align-items:center;min-height:56px;padding:var(--space-2) var(--space-2) var(--space-2) var(--space-4);border-top:1px solid var(--line);}
  .versions li:first-child{border-top:0;}
@@ -133,4 +139,18 @@
  .tag.ok{background:var(--status-done-bg);color:var(--status-done-fg);}
  .hint{margin:0;font-size:var(--text-xs);color:var(--fg-muted);}
  p{margin:0;}
+ .fold{display:none;align-items:center;gap:var(--space-2);width:100%;min-height:40px;padding:0;border:0;background:transparent;color:var(--fg-muted);font-size:var(--text-xs);text-align:left;cursor:pointer;}
+ .fold-title{font-weight:var(--weight-medium);color:var(--fg);font-size:var(--text-sm);}
+ .chev{margin-left:auto;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .15s;}
+ .expanded .chev{transform:rotate(-135deg);}
+ @container (max-width:600px){
+  .strip{padding:0 var(--space-3) var(--space-1);}
+  .fold{display:flex;}
+  .strip:not(.expanded)>.line,.strip:not(.expanded)>.versions,.strip:not(.expanded)>.hint{display:none;}
+  .facts{flex-direction:column;flex-basis:100%;}
+  .fact{flex-wrap:wrap;}
+  .fact strong,.v{white-space:normal;overflow-wrap:anywhere;}
+  .end{margin-left:0;flex-wrap:wrap;}
+  .versions li{grid-template-columns:20px minmax(0,1fr) auto 32px;padding-left:var(--space-2);}
+ }
 </style>

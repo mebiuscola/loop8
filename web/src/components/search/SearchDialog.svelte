@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {sessionTitle,speakerName} from '../../lib/session-title';
  // Global search box (card 026): every course and week, grouped by source; a result opens its place.
  import {onMount,tick} from 'svelte';
  import Icon from '../Icon.svelte';
@@ -29,7 +30,7 @@
  const weekLabel=(hit:SearchHit)=>[hit.course,hit.week?'第 '+hit.week+' 周':'',hit.weekName].filter(Boolean).join(' · ');
  function place(hit:SearchHit){
   if('key' in hit)return [hit.source,hit.pageIndex===null?'页码未提供':'PDF 第 '+(hit.pageIndex+1)+' 页',hit.printedPage?'印刷页 '+hit.printedPage:''].filter(Boolean).join(' · ');
-  if('sessionId' in hit)return [hit.sessionType+' · '+hit.session,clock(hit.atMs),hit.speaker==='Unclear speaker'?'Unclear':hit.speaker||''].filter(Boolean).join(' · ');
+  if('sessionId' in hit)return [sessionTitle({type:hit.sessionType,title:hit.session}),clock(hit.atMs),hit.speaker?speakerName[hit.speaker]||hit.speaker:''].filter(Boolean).join(' · ');
   return hit.where+(hit.gone?'（原处已删除）':'');
  }
  function parts(s:{text:string;marks:[number,number][]}){

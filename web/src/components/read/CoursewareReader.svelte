@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {flipMenu} from '../../lib/menu-flip';
  import {onMount} from 'svelte';
  import OriginalPage,{type PreviewMode} from './OriginalPage.svelte';
  import type {CoursewareReader,ReaderPage,RedoPart} from '../../lib/api';
@@ -139,7 +140,7 @@
     <span class="pagemenu">
      <button class="pagebtn" type="button" aria-haspopup="menu" aria-expanded={menuPage===p.pageIndex} aria-label={'第 '+n+' 页操作'} onclick={()=>menuPage=menuPage===p.pageIndex?-1:p.pageIndex}>⋯</button>
      {#if menuPage===p.pageIndex}
-      <span class="menu-list" role="menu">
+      <span class="menu-list" role="menu" use:flipMenu>
        {#if ontrial}<button role="menuitem" onclick={()=>{menuPage=-1;ontrial(p.pageIndex);}}>试解析本页…</button>{/if}
        <span class="menu-sep" role="separator"></span>
        {#each redoItems as [part,label] (part)}
@@ -210,6 +211,7 @@
  .menu-list button{padding:var(--space-2) var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;text-align:left;font-size:var(--text-sm);color:var(--fg);}
  .menu-list button:hover:not(:disabled){background:var(--sand-100);}
  .menu-list button:disabled{color:var(--fg-subtle);}
+ .menu-list:global(.up){top:auto;bottom:calc(100% + var(--space-1));}
  .menu-sep{height:1px;margin:var(--space-1) 0;background:var(--line);}
  .menu-note{padding:var(--space-1) var(--space-3);font-size:var(--text-xs);color:var(--fg-muted);}
  .pagebtn{display:grid;place-items:center;width:32px;height:28px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;font-size:var(--text-lg);line-height:1;color:var(--fg-muted);}

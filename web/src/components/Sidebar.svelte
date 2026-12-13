@@ -217,10 +217,10 @@
     {/if}
    {/each}
    {#if grouped.loose.length}
-    <span class="rail-sep" aria-hidden="true"></span>
-    {#each grouped.loose as p (p.id)}
+    <span class="tile course static" class:current={grouped.loose.some(p=>p.id===activeId)} title="未归类" aria-hidden="true">未</span>
+    {#each grouped.loose as p, i (p.id)}
      {@const state=store.courseState(p)}
-     <a class="tile week" class:active={p.id===activeId} href={courseHref(p.id)} title={p.name+' · '+dotText[state]} aria-label={p.name+(state!=='ready'?'，'+dotText[state]:'')}>{abbrev(p)}{#if state!=='ready'}<span class="dot {state}"></span>{/if}</a>
+     <a class="tile week" class:active={p.id===activeId} href={courseHref(p.id)} title={'未归类 · '+p.name+' · '+dotText[state]} aria-label={'未归类 · '+p.name+(state!=='ready'?'，'+dotText[state]:'')}>{p.week?'W'+p.week:i+1}{#if state!=='ready'}<span class="dot {state}"></span>{/if}</a>
     {/each}
    {/if}
   </div>
@@ -380,8 +380,11 @@
  .tile.course{width:32px;height:32px;margin:var(--space-1) 0;border-radius:var(--radius-sm);background:var(--paper-200);color:var(--fg);font-size:var(--text-sm);}
  .tile.course.current{background:var(--accent-soft);color:var(--accent-strong);}
  .tile.course.active{box-shadow:0 0 0 2px var(--accent);}
- .tile.week{height:30px;font-size:var(--text-xs);}
- .tile .dot{position:absolute;top:6px;right:6px;width:6px;height:6px;}
+ .tile.week{width:40px;height:28px;padding:0;font-size:var(--text-xs);}
+ .tile.course.static{cursor:default;}
+ .tile.course.static:hover{background:var(--paper-200);color:var(--fg);}
+ .tile.course.static.current{background:var(--accent-soft);color:var(--accent-strong);}
+ .tile .dot{position:absolute;top:3px;right:2px;width:6px;height:6px;}
  .tile.course .dot{top:-2px;right:-2px;}
  .rail-sep{flex:none;width:24px;height:1px;margin:var(--space-2) 0;background:var(--line-strong);}
  .rail-foot{display:flex;justify-content:center;padding:var(--space-2) 0 var(--space-3);}

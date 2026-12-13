@@ -1,6 +1,8 @@
 <script lang="ts">
  // Deep Dive: one list on the left (the whole week, then each class), the chosen analysis on the right.
  // Generation only starts from the button (AGENTS.md rule 6).
+ import {shortStatus} from '../../lib/status';
+ import {flipMenu} from '../../lib/menu-flip';
  import {untrack} from 'svelte';
  import Icon from '../Icon.svelte';
  import StatusBadge from '../StatusBadge.svelte';
@@ -113,7 +115,8 @@
  }
  const listStatus=(s:Session)=>sessionDiveStatus(project,s);
  // The list keeps names readable: a short word here, the full status as a tooltip and in the header.
- const short=(st:{kind:string;text:string},key:string)=>taskWord(project.tasks?.[key])||({done:'✓',stale:'待更新',stopped:'已停止',failed:'失败'} as Record<string,string>)[st.kind]||(st.text.startsWith('需要')?'无讲稿':st.text);
+ // The same word as the toolbar badge for the same state (shortStatus), always words, never symbols.
+ const short=(st:{kind:string;text:string},key:string)=>taskWord(project.tasks?.[key])||(st.text.startsWith('需要')?'无讲稿':shortStatus(st.text));
  const weekStatus=$derived(weekDiveStatus(project));
  // Coming back from a citation (card 025): the document opens where it was left.
  let body=$state<HTMLElement>();
@@ -150,6 +153,10 @@
 
  <section class="main">
   <header class="head">
+   <select class="phone-pick" aria-label="选择 Deep Dive" value={isWeek?'week':session?.id??''} onchange={e=>router.go(href((e.currentTarget as HTMLSelectElement).value))}>
+    <option value="week">整周 Deep Dive · {short(weekStatus,'week')}</option>
+    {#each sessions as s (s.id)}<option value={s.id}>{sessionTitle(s)} · {short(listStatus(s),'analysis:'+s.id)}</option>{/each}
+   </select>
    <div class="title">
     <h1>{session?sessionTitle(session):'整周 Deep Dive'}</h1>
     <StatusBadge kind={status.kind} text={status.text+(generated&&result.available?' · '+generated:'')} compact/>
@@ -180,7 +187,7 @@
     <div class="menu" bind:this={menuWrap}>
      <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多">⋯</button>
      {#if menuOpen}
-      <div class="menu-list" role="menu">
+      <div class="menu-list" role="menu" use:flipMenu>
        {#if result.available}<label class="menu-switch" title="鼠标停在引文上时，显示被引用的原文和所在段落的译文"><input type="checkbox" role="switch" checked={citations.preview} onchange={e=>citations.setPreview((e.currentTarget as HTMLInputElement).checked)}/>引文预览</label><div class="menu-sep" role="separator"></div>{/if}
        {#if result.available&&status.kind==='done'&&canGenerate}<button role="menuitem" disabled={starting} onclick={generate}>重新生成{session?'本节':'整周'} Deep Dive</button>{/if}
        {#if session}<a role="menuitem" href={courseHref(project.id,'class',encodeURIComponent(session.id))}>打开这节课的讲稿</a>{/if}
@@ -297,5 +304,16 @@
   .list{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:var(--space-2);}
   .list a{flex:none;}
   .sep,.label{display:none;}
+ }
+ /* Phone width: title and state on the first row, the switches and the main button on the second. */
+ .phone-pick{display:none;}
+ @container (max-width:600px){
+  .list{display:none;}
+  .dive{grid-template-rows:minmax(0,1fr);}
+  .phone-pick{display:block;flex:1 1 100%;min-width:0;}
+  .head{padding:var(--space-2) var(--space-3);}
+  .head>.title{flex-basis:100%;}
+  .end{margin-left:0;flex:1 1 100%;flex-wrap:wrap;}
+  .end>.btn-primary,.end>:global(.task-buttons){margin-left:auto;}
  }
 </style>

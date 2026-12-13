@@ -1,3 +1,5 @@
+// @ts-expect-error Node's native TypeScript loader needs the extension in the acceptance tests.
+import {sessionTitle} from './session-title.ts';
 // The six status words used everywhere (docs/IA-PROPOSAL.md §2).
 import type {ProjectSummary,Task,TaskRun} from './api';
 
@@ -75,5 +77,9 @@ export function taskLabel(key:string,project?:Pick<ProjectSummary,'files'|'sessi
  const action=modeLabel[mode]||mode;
  if(!ref||!project)return {action,target:''};
  const file=project.files?.find(f=>f.id===ref),session=project.sessions?.find(s=>s.id===ref);
- return {action,target:file?.name||session?.title||''};
+ return {action,target:file?.name||(session?sessionTitle(session):'')||''};
 }
+
+/** The state alone, for a list's status column and the matching toolbar badge (design review round 2):
+ * the first part of "材料有变化 · 建议更新", and "建议更新" for "新增《…》 · 建议更新". */
+export function shortStatus(text:string):string{return /^新增《/.test(text)?'建议更新':text.split(' · ')[0];}

@@ -1,6 +1,7 @@
 <script lang="ts">
  // One material: one status, at most one next step, everything else in the ⋯ menu
  // (常用 / 下载 / 高级 / 删除), technical progress folded into "详情".
+ import {flipMenu} from '../../lib/menu-flip';
  import Icon from '../Icon.svelte';
  import Modal from '../Modal.svelte';
  import StatusBadge from '../StatusBadge.svelte';
@@ -139,7 +140,7 @@
   <div class="menu" bind:this={menuWrap}>
    <button class="btn btn-quiet icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多" aria-label={'更多 · '+file.name}>⋯</button>
    {#if menuOpen}
-    <div class="menu-list" role="menu">
+    <div class="menu-list" role="menu" use:flipMenu>
      {#if canChangeRole(file)}
       <span class="menu-label">用途</span>
       <div class="roles" role="group" aria-label="材料用途">

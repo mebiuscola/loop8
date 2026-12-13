@@ -276,9 +276,9 @@
  .places li.filed{border-left-color:var(--kind-mine);}
  .places li.hidden-place{opacity:.75;border-style:dashed;}
  .where{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);font-size:var(--text-xs);color:var(--fg-muted);}
- .tag{padding:0 var(--space-2);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--kind-original);font-weight:var(--weight-medium);}
+ .tag{padding:0;background:transparent;color:var(--kind-original);font-weight:var(--weight-medium);}
  li.speech .tag{color:var(--kind-speech);}
- .tag.mine{color:var(--kind-mine);background:var(--note-card-bg);}
+ .tag.mine{color:var(--kind-mine);}
  .status{margin-left:auto;}
  li.lost .status,li.unavailable .status{color:var(--status-stopped-fg);}
  .excerpt{margin:var(--space-1) 0;font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.7;}

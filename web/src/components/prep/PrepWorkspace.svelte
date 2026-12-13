@@ -4,6 +4,7 @@
  // (docs/tasks/010-prep-groups.md). The model only ever suggests changes to an answer;
  // the student accepts them one by one or edits the answer directly. The list itself is the
  // student's to edit (docs/tasks/026-prep-edit.md): 编辑 turns it into boxes and move buttons.
+ import {flipMenu} from '../../lib/menu-flip';
  import {onDestroy} from 'svelte';
  import PrepListEditor from './PrepListEditor.svelte';
  import Modal from '../Modal.svelte';
@@ -44,6 +45,9 @@
   return out;
  });
  let editing=$state(false);
+ // Phone width (design review round 2, P0-C): the three columns become levels. The list first; a chosen
+ // question (its id in the address) shows the answer with a way back; the discussion is a bottom sheet.
+ let talkOpen=$state(false);
  const groupOf=(q:PrepQuestion)=>q.groupId?groups.find(g=>g.id===q.groupId)??null:null;
  const readingName=(r:PrepReading)=>r.sourceId?view?.readings.find(x=>x.sourceId===r.sourceId)?.name??null:null;
  const readHref=(sourceId:string)=>courseHref(project.id,'read','ref/'+encodeURIComponent(sourceId)+'/p/1');
@@ -52,7 +56,7 @@
  function select(q:PrepQuestion){if(edit)void saveEdit();router.go(courseHref(project.id,'prep',q.id));}
  // Per-question panels close when another question opens.
  let shownId='';
- $effect(()=>{const id=selected?.id??'';if(id!==shownId){shownId=id;showQuote=false;renaming=false;menuOpen=false;moveOpen=false;rewording=null;}});
+ $effect(()=>{const id=selected?.id??'';if(id!==shownId){shownId=id;showQuote=false;talkOpen=false;renaming=false;menuOpen=false;moveOpen=false;rewording=null;}});
 
  // ---- requests that are running -------------------------------------------------------------
  // Requests started here are followed until they end so a failure can be shown; any request
@@ -308,7 +312,7 @@
 <svelte:window onbeforeunload={beforeUnload}/>
 
 <div class="fit">
-<div class="prep" class:no-talk={!talkShown}>
+<div class="prep" class:no-talk={!talkShown} class:phone-answer={!!rest&&!!selected} class:talk-open={talkOpen&&talkShown}>
  <!-- Questions -->
  <aside class="list" aria-label="题目清单">
   <div class="list-head">
@@ -342,7 +346,7 @@
        <div class="menu">
         <button class="btn btn-quiet small" onclick={()=>groupMenu=groupMenu===g.id?null:g.id} aria-haspopup="menu" aria-expanded={groupMenu===g.id} aria-label="题组更多操作">⋯</button>
         {#if groupMenu===g.id}
-         <div class="menu-list" role="menu">
+         <div class="menu-list" role="menu" use:flipMenu>
           <button role="menuitem" onclick={()=>{groupMenu=null;premiseEdit={groupId:g.id,text:g.premise};}}>改写前提</button>
           <button role="menuitem" onclick={()=>{groupMenu=null;editReadings(g);}}>指定文献</button>
           <button role="menuitem" class="danger" onclick={()=>{groupMenu=null;planGroupDelete(g);}}>删除题组…</button>
@@ -403,6 +407,10 @@
 
  <!-- Answer -->
  <section class="answer" aria-label="答案">
+  <div class="phone-bar">
+   <a class="phone-back" href={courseHref(project.id,'prep')}><Icon name="chevron-left" size={16}/>全部题目</a>
+   {#if talkShown&&selected}<button class="btn btn-sm" type="button" aria-expanded={talkOpen} onclick={()=>talkOpen=!talkOpen}>和 AI 讨论</button>{/if}
+  </div>
   {#if !view}
    <p class="note">{loadError?'':'正在读取…'}</p>
   {:else if !selected}
@@ -454,7 +462,7 @@
      <div class="menu">
       <button class="btn icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="这道题更多操作">⋯</button>
       {#if menuOpen}
-       <div class="menu-list" role="menu">
+       <div class="menu-list" role="menu" use:flipMenu>
         <button role="menuitem" onclick={()=>{menuOpen=false;copy(q);}} disabled={!q.answer.paragraphs.length}>复制英文答案</button>
         <a role="menuitem" href={api.prepExportUrl(project.id)} download onclick={()=>menuOpen=false}>导出本周问答（Markdown）</a>
         <button role="menuitem" onclick={()=>{menuOpen=false;renaming=true;renameText=q.text;}} disabled={!!q.running}>改写题目</button>
@@ -529,7 +537,7 @@
  <!-- Shown once the question has an answer or a discussion (C10): before that there is nothing to discuss. -->
  {#if talkShown&&selected}
  <aside class="talk" aria-label="讨论">
-  <h2>和 AI 讨论</h2>
+  <div class="talk-head"><h2>和 AI 讨论</h2><button class="btn btn-quiet icon talk-close" type="button" aria-label="收起讨论" title="收起" onclick={()=>talkOpen=false}><Icon name="close" size={16}/></button></div>
   {#if selected}
    {@const q=selected}
    <ol class="chat">
@@ -672,6 +680,22 @@
   .prep{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;}
   .list{grid-row:auto;max-height:30vh;border-right:0;border-bottom:1px solid var(--line);}
   .prep.no-talk{grid-template-columns:minmax(0,1fr);}
+ }
+ .phone-bar,.talk-close{display:none;}
+ .talk-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}
+ @container (max-width:600px){
+  .prep,.prep.no-talk{position:relative;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);}
+  .list{grid-row:auto;max-height:none;border:0;}
+  .prep:not(.phone-answer)>.answer,.prep.phone-answer>.list,.talk{display:none;}
+  .answer{padding:var(--space-3) var(--space-4) 64px;}
+  .phone-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin-bottom:var(--space-3);}
+  .phone-back{display:inline-flex;align-items:center;gap:4px;color:var(--accent-strong);font-size:var(--text-sm);font-weight:var(--weight-medium);}
+  .prep.talk-open>.talk{display:flex;position:absolute;left:0;right:0;bottom:0;z-index:6;max-height:78%;border:1px solid var(--line);border-radius:var(--radius-lg) var(--radius-lg) 0 0;background:var(--bg-raised);box-shadow:var(--shadow-panel);}
+  .talk-close{display:inline-flex;}
+  .paras>.para{grid-template-columns:minmax(0,1fr) 32px;padding:var(--space-3);}
+  .paras>.para>.source{grid-column:1;grid-row:1;justify-self:start;}
+  .paras>.para>.x{grid-column:2;grid-row:1;}
+  .paras>.para>.fields,.paras>.para>.suggest{grid-column:1 / -1;}
  }
  /* A title inside a 56px workspace toolbar is toolbar text: the interface face, like the controls beside it. */
  h1{font-family:var(--font-ui);font-size:var(--text-md);font-weight:var(--weight-heavy);}

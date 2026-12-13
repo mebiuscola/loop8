@@ -102,7 +102,7 @@
  li{position:relative;border:1px solid var(--note-card-line);border-left:3px solid var(--kind-mine);border-radius:var(--radius-control);background:var(--note-card-bg);}
  .open{display:flex;flex-direction:column;gap:2px;width:100%;padding:var(--space-2) var(--space-6) var(--space-2) var(--space-3);border:0;background:transparent;text-align:left;cursor:pointer;color:var(--fg);}
  .open:hover{background:var(--sand-50);}
- .where{font-size:var(--text-xs);color:var(--fg-muted);}
+ .where{display:block;padding-right:48px;font-size:var(--text-xs);color:var(--fg-muted);}
  .quote{font-size:var(--text-sm);font-family:var(--font-reading);font-weight:var(--weight-reading);padding:0 var(--space-1);border-radius:2px;width:fit-content;max-width:100%;}
  li.yellow .quote{background:var(--note-yellow);}
  li.green .quote{background:var(--note-green);}

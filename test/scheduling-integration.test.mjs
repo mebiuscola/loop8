@@ -160,16 +160,16 @@ test('browser controls queue, pause, resume and cancel while only locking the ta
   await buttonReady('取消');
   await waitFor(ui,`document.querySelector('${panelButton}').getAttribute('aria-label').includes('1 个任务排队中 · 1 个任务已暂停')`);
   await click(ui,/排队中[\s\S]*已暂停/,panelButton);
-  await waitFor(ui,`(${panelRow('讲稿 · UI_LECTURE')})?.innerText.includes('已暂停')&&(${panelRow('本节 Deep Dive · UI_LECTURE')})?.innerText.includes('排队中')`);
+  await waitFor(ui,`(${panelRow('讲稿 · 讲座 · UI_LECTURE')})?.innerText.includes('已暂停')&&(${panelRow('本节 Deep Dive · 讲座 · UI_LECTURE')})?.innerText.includes('排队中')`);
   await buttonReady('继续',panel+' button');
   await click(ui,'取消排队',panel+' button');
-  await waitFor(ui,`!(${panelRow('本节 Deep Dive · UI_LECTURE')})`);
+  await waitFor(ui,`!(${panelRow('本节 Deep Dive · 讲座 · UI_LECTURE')})`);
   await click(ui,/已暂停/,panelButton);
 
   // Card 034: subtitle and recording uploads live in the 录音和字幕 strip; locked while the script task holds them.
   await buttonReady('上传','section[aria-label=录音和字幕] button[aria-haspopup=menu]',false);
   await go(ui,work+'/overview');
-  const locked='「讲稿 · UI_LECTURE」使用中（已暂停）';
+  const locked='「讲稿 · 讲座 · UI_LECTURE」使用中（已暂停）';
   await waitText(ui,locked,'main');
   await waitFor(ui,`[...document.querySelectorAll('main small')].some(node=>node.innerText===${JSON.stringify(locked)}&&node.parentElement.innerText.includes('课程说明（Blackboard 文字）'))`);
   await buttonReady('编辑','main button',false);
@@ -179,10 +179,10 @@ test('browser controls queue, pause, resume and cancel while only locking the ta
   await buttonReady('清理页面缓存','main [role=menuitem]',false);
   await buttonReady('课件','main [role=menuitemradio]',false);
   await click(ui,'⋯','main button[aria-label="更多 · UI_LECTURE"]');
-  await buttonReady('删除这节课…','main [role=menuitem]',false);
+  await buttonReady('删除这节课…','[role=menu] [role=menuitem]',false);
   await click(ui,'⋯','main button[aria-label="本周更多操作"]');
-  await buttonReady('删除整周…','main [role=menuitem]',false);
-  await waitText(ui,'结束相关任务后才能删除','main [role=menu]');
+  await buttonReady('删除整周…','[role=menu] [role=menuitem]',false);
+  await waitText(ui,'结束相关任务后才能删除','[role=menu]');
   await buttonReady('添加文件');
   await ui.evaluate(`(()=>{const overview=document.querySelector('[aria-label="本周"]'),files=new DataTransfer();
    files.items.add(new File(['New fixture evidence'],'New material.txt'));

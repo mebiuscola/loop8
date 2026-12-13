@@ -4,15 +4,20 @@
  import {onMount,type Snippet} from 'svelte';
  import {layers} from '../lib/layers.svelte';
  let {label,onclose,align='end',children}:{label:string;onclose:()=>void;align?:'start'|'end';children:Snippet}=$props();
- let el=$state<HTMLElement>();
+ let el=$state<HTMLElement>(),host=$state<HTMLElement>();
  let trigger:HTMLElement|null=null;
  // Placed against the window (fixed), so a scrolling list around it never clips it; it opens upward
  // when there is no room below.
  let pos=$state('');
+ // The menu moves to <body> while open: a workspace with container queries (layout containment) would
+ // otherwise become the reference box for position:fixed and the menu would land off screen
+ // (design review round 2, P0-A). The host stays where Svelte put it, so removal is unaffected.
  onMount(()=>{
   const done=layers.openMenu(onclose);
-  trigger=el?.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"]')??null;
-  const r=(trigger??el?.parentElement)?.getBoundingClientRect();
+  const anchor=host?.parentElement;
+  trigger=anchor?.querySelector<HTMLElement>('[aria-haspopup="menu"]')??null;
+  if(el)document.body.appendChild(el);
+  const r=(trigger??anchor)?.getBoundingClientRect();
   if(r&&el){
    const h=el.offsetHeight,w=el.offsetWidth,gap=4,margin=8;
    // Below when it fits; otherwise on the side with more room, never past the window (it scrolls instead).
@@ -27,7 +32,7 @@
   const scrolled=(event:Event)=>{if(!el?.contains(event.target as Node))onclose();};
   addEventListener('scroll',scrolled,true);
   el?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({preventScroll:true});
-  return ()=>{done();clearTimeout(t);removeEventListener('mousedown',outside);removeEventListener('scroll',scrolled,true);};
+  return ()=>{el?.remove();done();clearTimeout(t);removeEventListener('mousedown',outside);removeEventListener('scroll',scrolled,true);};
  });
  function outside(event:MouseEvent){const t=event.target as Node;if(!el?.contains(t)&&!trigger?.contains(t))onclose();}
  function dismiss(){onclose();trigger?.focus({preventScroll:true});}
@@ -42,11 +47,12 @@
 
 <svelte:window onkeydown={e=>{if(e.key==='Escape'&&!e.defaultPrevented)dismiss();}} onresize={onclose}/>
 <!-- svelte-ignore a11y_interactive_supports_focus -->
-<div class="menu {align}" role="menu" aria-label={label} tabindex="-1" bind:this={el} style={pos} onkeydown={key}>
+<div class="menu-host" bind:this={host}><div class="menu {align}" role="menu" aria-label={label} tabindex="-1" bind:this={el} style={pos} onkeydown={key}>
  {@render children()}
-</div>
+</div></div>
 
 <style>
+ .menu-host{display:contents;}
  .menu{position:fixed;z-index:40;min-width:200px;display:flex;flex-direction:column;padding:6px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--bg-raised);box-shadow:var(--shadow-panel);}
  .menu :global([role^="menuitem"]){display:flex;align-items:center;gap:var(--space-2);width:100%;height:34px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--fg);font-size:var(--text-sm);font-weight:var(--weight-medium);text-decoration:none;text-align:left;white-space:nowrap;}
  .menu :global([role^="menuitem"]:disabled){color:var(--fg-subtle);}

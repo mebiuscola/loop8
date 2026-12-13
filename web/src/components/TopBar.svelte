@@ -92,7 +92,10 @@
  .topbar{container:topbar/inline-size;display:flex;align-items:center;gap:var(--space-4);height:var(--topbar-height);padding:0 var(--space-4) 0 var(--space-5);background:var(--bg-app);border-bottom:1px solid var(--line);}
  /* The breadcrumb is one line in one face (the serif, like the sidebar): the course quiet, the week in weight. */
  .crumbs{flex:0 1 auto;min-width:4em;display:flex;align-items:center;gap:var(--space-2);overflow:hidden;white-space:nowrap;font-family:var(--font-serif);font-optical-sizing:auto;font-size:var(--text-md);}
- .crumbs .course{color:var(--fg-muted);font-weight:var(--weight-regular);overflow:hidden;text-overflow:ellipsis;max-width:16ch;text-decoration:none;}
+ .crumbs .course{flex:0 0 auto;color:var(--fg-muted);font-weight:var(--weight-regular);overflow:hidden;text-overflow:ellipsis;max-width:160px;text-decoration:none;}
+ /* The week name gives way first; the course name keeps up to 160px. */
+ .crumbs .title{flex:0 1 auto;min-width:3em;}
+ .crumbs{gap:6px;}
  .crumbs a.course:hover{color:var(--fg);}
  .sep{color:var(--fg-subtle);font-weight:var(--weight-regular);}
  .title{flex:0 1 auto;min-width:4em;font-family:var(--font-serif);font-optical-sizing:auto;font-size:var(--text-md);font-weight:var(--weight-heavy);color:var(--fg);max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}

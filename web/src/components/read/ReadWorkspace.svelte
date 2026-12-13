@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {flipMenu} from '../../lib/menu-flip';
  import {untrack,onDestroy} from 'svelte';
  import Icon from '../Icon.svelte';
  import StatusBadge from '../StatusBadge.svelte';
@@ -86,6 +87,13 @@
  const defaults={ppt:{original:true,translation:true,notes:true},ref:{original:true,translation:true,notes:false}};
  let columns=$state((()=>{try{return {...defaults,...JSON.parse(localStorage.getItem(COLS_KEY)||'{}')};}catch{return defaults;}})());
  $effect(()=>{try{localStorage.setItem(COLS_KEY,JSON.stringify(columns));}catch{/* private mode */}});
+ // A phone-wide window shows one column at a time; the toolbar toggles become a one-of choice there.
+ // The desktop column choice is kept as it was (design review round 2, P0-C).
+ let phone=$state(typeof matchMedia==='function'&&matchMedia('(max-width: 640px)').matches);
+ $effect(()=>{const q=matchMedia('(max-width: 640px)'),fit=()=>phone=q.matches;q.addEventListener('change',fit);return ()=>q.removeEventListener('change',fit);});
+ let phoneCol=$state<'original'|'translation'|'notes'>('translation');
+ $effect(()=>{if(citeFocus)phoneCol='translation';});
+ const view=$derived(phone?{original:phoneCol==='original',translation:phoneCol==='translation',notes:phoneCol==='notes'}:null);
 
  // Page position: the reader reports the page in view; we record it in the URL and offer it to Ask.
  let page=$state(1),pageCount=$state(0),seq=0;
@@ -218,7 +226,8 @@
   if(d?.kind==='converting')out.push({text:'正在用 PowerPoint 重画原页，完成前先显示近似效果。',preview:true});
   else if(d?.kind==='approximate')out.push({text:'原页是近似效果，个别字体和版式可能和 PowerPoint 里略有不同。',detail:d.reason||'',preview:true});
   else if(d?.kind==='pdf'&&d.engine!=='原始 PDF')out.push({text:'原页由 PDF 生成。',detail:d.engine||'',preview:true});
-  if(cr?.learningStale&&status?.kind==='done'){const n=cr.pages.filter(p=>p.learningStale).length;out.push({text:cr.drawnBy?.kind==='powerpoint'?n+' 页的导读按旧的原页生成，可在该页 ⋯ 里重新生成。':'原页已更新，'+n+' 页的导读可以重新生成。'});}
+  // Not when the original could not be drawn at all: then nothing is known to have changed (review round 2).
+  if(cr?.learningStale&&status?.kind==='done'&&!cr.previewIssue){const n=cr.pages.filter(p=>p.learningStale).length;out.push({text:cr.drawnBy?.kind==='powerpoint'?n+' 页的导读按旧的原页生成，可在该页 ⋯ 里重新生成。':'原页已更新，'+n+' 页的导读可以重新生成。'});}
   for(const note of cr?.notes||[])out.push({text:'缺少原页用到的字体，装上后原页会更准确。',detail:note});
   if(cr?.previewIssue)out.push({text:'原页预览没有完全显示。',detail:cr.previewIssue,preview:true});
   if(rr?.sourceWarnings?.missingPages?.length)out.push({text:'有 '+rr.sourceWarnings.missingPages.length+' 页原文没能读出来，可在 ⋯ 里补全。'});
@@ -255,11 +264,19 @@
     {#if printed}<span class="printed" title="书上印的页码">印刷页 {printed}</span>{/if}
     <button class="btn btn-quiet icon" onclick={()=>goPage(page+1)} disabled={!total||page>=total} title="下一页"><Icon name="chevron-right" size={16}/></button>
    </div>
+   {#if phone}
+   <fieldset class="cols" aria-label="显示"><span class="seg seg-sm multi">
+    <label><input type="radio" name="phone-col" value="original" bind:group={phoneCol}/>原页</label>
+    <label><input type="radio" name="phone-col" value="translation" bind:group={phoneCol}/>译文</label>
+    {#if kind==='ppt'}<label><input type="radio" name="phone-col" value="notes" bind:group={phoneCol}/>细读</label>{/if}
+   </span></fieldset>
+   {:else}
    <fieldset class="cols" aria-label="显示"><span class="seg seg-sm multi">
     <label><input type="checkbox" bind:checked={columns[kind].original}/>原页</label>
     <label><input type="checkbox" bind:checked={columns[kind].translation}/>译文</label>
     {#if kind==='ppt'}<label><input type="checkbox" bind:checked={columns.ppt.notes}/>细读</label>{/if}
    </span></fieldset>
+   {/if}
    {/if}
   {/if}
 
@@ -270,7 +287,7 @@
    <div class="menu" bind:this={menuWrap}>
     <button class="btn icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多" aria-label="阅读更多操作">⋯</button>
     {#if menuOpen}
-     <div class="menu-list" role="menu">
+     <div class="menu-list" role="menu" use:flipMenu>
       {#if file&&kind==='ppt'}<a role="menuitem" href={api.sourceUrl(project.id,file.id)}>下载原件</a>{/if}
       {#if file&&kind==='ref'}<a role="menuitem" href={api.referenceFileUrl(project.id,file.id)} target="_blank" rel="noopener">打开原始 PDF <Icon name="external" size={12}/></a>{/if}
       {#if file&&kind==='ref'&&untranslated&&!isActive(translationTask)&&status?.kind!=='stale'}
@@ -329,12 +346,12 @@
    <p class="loading">正在读取…</p>
   {:else if kind==='ppt'}
    {#key file?.id}
-    <CoursewareReader projectId={project.id} reader={current as CR} columns={columns.ppt} {jump} onpage={onPage}
+    <CoursewareReader projectId={project.id} reader={current as CR} columns={view??columns.ppt} {jump} onpage={onPage}
      mode={preview?.mode} pdf={preview?.pdf} pptx={preview?.pptx} reload={preview?.reload} pageCount={preview?.status?.pages||0} oncheck={checkHint} checkLocked={!!materialLock} {generating} redoLocked={isActive(file?.aiTask)} onredo={redo} ontrial={i=>openDialog('trial',i)}/>
    {/key}
   {:else}
    {#key file?.id}
-    <ReferenceReader projectId={project.id} reader={current as RR} columns={columns.ref} {jump} cite={citeFocus} onpage={onPage} onpages={n=>pageCount=n}
+    <ReferenceReader projectId={project.id} reader={current as RR} columns={view??columns.ref} {jump} cite={citeFocus} onpage={onPage} onpages={n=>pageCount=n}
      canRepair={!!file?.pdfRepairSource} repairLocked={starting||!!materialLock||isActive(pdfTask)} onrepair={repairPage}/>
    {/key}
   {/if}
@@ -359,9 +376,12 @@
  /* The column toggles can be on together: an on toggle is accent text on an accent tint, an off one plain. */
  .seg.multi>label:has(input:checked){background:var(--accent-soft);color:var(--accent-strong);box-shadow:none;}
  /* In a narrower work area a "not started" chip gives way: the primary button next to it already says what is missing. */
- @container (max-width:1000px){.st.idle:has(+ .btn-primary){display:none;}.pager,.cols{border-left:0;padding-left:0;}}
  /* Groups in the toolbar are set apart by a thin rule. */
  .pager,.cols{padding-left:var(--space-3);border-left:1px solid var(--line);}
+ @container (max-width:600px){select{flex:1 1 100%;max-width:none;}}
+ @container (max-width:1000px){.st.idle:has(+ .btn-primary){display:none;}.pager,.cols{border-left:0;padding-left:0;}}
+ .seg.multi>label:has(input[type=radio]){position:relative;}
+ .seg.multi input[type=radio]{position:absolute;opacity:0;pointer-events:none;}
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
  .menu{position:relative;}
  .menu-note{margin:0;padding:4px 12px;max-width:300px;font-size:var(--text-xs);line-height:1.5;color:var(--fg-muted);white-space:normal;}

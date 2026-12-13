@@ -1,5 +1,5 @@
 <script lang="ts">
- import {statusWord,type StatusKind} from '../lib/status';
+ import {statusWord,shortStatus,type StatusKind} from '../lib/status';
  let {kind,text,compact=false}:{kind:StatusKind;text?:string;compact?:boolean}=$props();
  // In a list's status column only the state itself fits ("解析失败", "建议更新"); the details stay in the
  // tooltip and in the row's own sub-line.
@@ -8,7 +8,7 @@
  // readers (visually hidden) so the badge still reads as the whole sentence.
  const parts=$derived(full.split(' · '));
  const keep=$derived(/^\d+\/\d+$/.test(parts[1]||'')?2:1);
- const shown=$derived(!compact?full:/^新增《/.test(full)?'建议更新':parts.slice(0,keep).join(' · '));
+ const shown=$derived(!compact?full:keep===2?parts.slice(0,2).join(' · '):shortStatus(full));
  const hidden=$derived(!compact||shown===full?'':/^新增《/.test(full)?'（'+full+'）':' · '+parts.slice(keep).join(' · '));
 </script>
 

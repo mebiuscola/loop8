@@ -233,7 +233,7 @@
    <input class="seek" type="range" min="0" max={duration||0} disabled={!duration} step="0.1" value={now} aria-label="播放位置" style={'--done:'+(duration?now/duration*100:0)+'%'}
     oninput={e=>{if(!player)return;stopAt=null;pending=null;player.currentTime=Number((e.currentTarget as HTMLInputElement).value);now=player.currentTime;}}/>
    <select class="rate" bind:value={rate} aria-label="播放速度">{#each [0.75,1,1.25,1.5,2] as r (r)}<option value={r}>{r}×</option>{/each}</select>
-   <button class="btn btn-sm note-now" type="button" onclick={noteNow} title="在录音当前的时间点写一条我的笔记"><Icon name="note" size={14}/>此刻记一笔</button>
+   <button class="btn btn-sm note-now" type="button" onclick={noteNow} title="在录音当前的时间点写一条我的笔记"><Icon name="note" size={14}/><span class="note-label">此刻记一笔</span></button>
    <span class="more">
     <button class="btn icon" type="button" aria-haspopup="menu" aria-expanded={moreOpen} aria-label="播放的更多操作" title="更多" onclick={()=>moreOpen=!moreOpen}>⋯</button>
     {#if moreOpen}
@@ -327,5 +327,7 @@
  .muted{color:var(--fg-muted);}
  .message{flex-basis:100%;color:var(--fg-muted);font-size:var(--text-xs);}
  /* Measured on the reader itself, so the open Ask panel also hides the table of contents. */
- @container (max-width:760px){.scroll{grid-template-columns:minmax(0,1fr);padding:var(--space-3) var(--space-3) var(--space-5);}.toc{display:none;}.player{padding:var(--space-2) var(--space-3);}.seek{order:9;flex-basis:100%;}}
+ @container (max-width:760px){.scroll{grid-template-columns:minmax(0,1fr);padding:var(--space-3) var(--space-3) var(--space-5);}.toc{display:none;}.player{padding:var(--space-2) var(--space-3);gap:var(--space-2);}.seek{order:-1;flex-basis:100%;}.more{margin-left:auto;}}
+ /* Phone width: one row of controls under the progress bar; 此刻记一笔 keeps its icon and tooltip. */
+ @container (max-width:420px){.note-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}.note-now{padding:0 8px;}.clock .of{font-size:var(--text-xs);}}
 </style>

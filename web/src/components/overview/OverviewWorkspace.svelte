@@ -201,7 +201,7 @@
   <section class="card ring" aria-label="本周循环">
    <ol>
     {#each parts as p (p)}
-     <li class={stages[p].kind} class:now={now===p}><span class="bar" aria-hidden="true"></span><span class="part">{stageNames[p]}{#if now===p}<span class="visually-hidden">（现在）</span>{/if}</span><small>{stages[p].text}</small></li>
+     <li class={stages[p].kind} class:now={now===p}><span class="bar" aria-hidden="true"></span><span class="part">{stageNames[p]}{#if now===p}<span class="visually-hidden">（现在）</span>{/if}</span><small title={stages[p].text}>{stages[p].text}</small></li>
     {/each}
    </ol>
   </section>
@@ -249,7 +249,7 @@
    <div class="list-row">
     <span class="kind-tile {s.type==='Seminar'?'seminar':'lecture'}" aria-hidden="true"><Icon name="mic" size={16}/></span>
     <div class="name"><span class="row-title">{sessionTitle(s)}</span><small class="row-sub">{s.date?dayText(s.date):'未填日期'}</small></div>
-    <div class="status" aria-label="本节进度"><StatusBadge kind={s.srtId?'done':'idle'} text={s.srtId&&s.audio?'字幕和录音齐全':s.srtId?'有字幕':s.audio?'有录音，缺字幕':'缺字幕'} compact/></div>
+    <div class="status" aria-label="本节进度"><StatusBadge kind={s.srtId?'done':'idle'} text={s.srtId&&s.audio?'已齐全 · 有字幕和录音':s.srtId?'有字幕':s.audio?'缺字幕 · 有录音':'缺字幕'} compact/></div>
     <div class="action">
      {#if pending}<button class="btn" onclick={()=>openDeleteClass(s)} disabled={!!deleteLock}>继续删除</button>
      {:else}<a class="btn" href={courseHref(project.id,'class',encodeURIComponent(s.id))}>打开</a>{/if}
@@ -390,7 +390,7 @@
  /* The stage you are in: its name in the accent and a thicker bar, no extra chip. */
  .ring li.now .part{color:var(--accent);font-weight:var(--weight-heavy);}
  .ring li.now .bar{height:6px;margin-top:-1px;margin-bottom:-1px;}
- .ring li small{text-wrap:balance;}
+ .ring li small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
  .ring li small{font-size:var(--text-xs);color:var(--fg-muted);}
  .ring li.failed small{color:var(--status-failed-fg);}
 
@@ -410,7 +410,7 @@
  .older-note{margin:0;padding:var(--space-3) var(--space-5);color:var(--fg-muted);font-size:var(--text-xs);border-bottom:1px solid var(--line);}
  .overview.dragging .block{outline:2px dashed var(--accent);outline-offset:2px;}
  .drop-hint{position:fixed;left:50%;bottom:var(--space-6);transform:translateX(-50%);padding:var(--space-2) var(--space-4);border-radius:var(--radius-pill);background:var(--accent-strong);color:var(--white);font-size:var(--text-sm);pointer-events:none;}
- @container week (max-width:860px){.top{grid-template-columns:1fr;}}
+ @container week (max-width:1060px){.top{grid-template-columns:1fr;}}
  /* A narrow week page: the status word moves under the name; action and ⋯ stay on the first line. */
  @container week (max-width:680px){
   .block :global(.list-row){grid-template-columns:32px minmax(0,1fr) auto 32px;padding-left:var(--space-4);}

@@ -110,7 +110,7 @@ function postStage(p:Week):{stage:Stage;todos:Omit<Todo,'stage'|'weekId'>[]}{
  if(ready&&!waiting&&week.kind!=='done'&&week.kind!=='running')
   todos.push({text:(weekMade?'更新':'生成')+'整周 Deep Dive',detail:weekMade?'整周 Deep Dive · '+week.text:ready+' 节课讲稿已齐',href:courseHref(p.id,'deepdive'),kind:week.kind==='failed'?'failed':'idle'});
  if(week.kind==='done')return {stage:{kind:'done',text:'整周 Deep Dive 已生成'},todos};
- if(weekMade&&week.kind!=='running')return {stage:{kind:failed?'failed':'running',text:'整周 Deep Dive 待更新'},todos};
+ if(weekMade&&week.kind!=='running')return {stage:{kind:failed?'failed':'running',text:'Deep Dive 待更新'},todos};
  if(!sessions.length)return {stage:{kind:'idle',text:'未开始'},todos};
  const text='讲稿 '+ready+'/'+sessions.length;
  return {stage:{kind:failed?'failed':running||ready?'running':'idle',text},todos};
