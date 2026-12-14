@@ -152,6 +152,8 @@ export interface UsageCounts{
 interface Reading{at:number;remaining:number}
 interface Meter{start:Reading;end:Reading|null;points:number|null}
 export interface UsageReport{
+ chatgpt:{requests:number;known:number;total:number|null;advice:string;text:string;
+  flagged:{requests:number;total:number|null};stages:{label:string;total:number|null}[]};
  period:UsagePeriod;summary:UsageCounts;meter:Meter|null;weekly:Reading|null;warning:boolean;
  groups:(UsageCounts&{label:string;provider:string;model:string;effort:string})[];
  days:(UsageCounts&{day:string})[];
