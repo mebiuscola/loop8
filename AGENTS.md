@@ -76,6 +76,12 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 
 用 `runtime\node.exe`（随包 Node）跑测试，与用户实际运行的版本一致。`web/` 的命令需要系统安装的 Node 与 npm；Git Bash 里找不到 `npm` 时先加 `PATH="/c/Program Files/nodejs:$PATH"`。
 
+### 用户要核对 ChatGPT 的 Token 支出时（卡 038）
+
+本机助手在正在运行的正式版目录执行 `runtime\node.exe scripts\chatgpt-usage.mjs week`（今天用 `today`，最近一次手动记录时段用 `measurement`）。脚本只读本机用量接口，默认 4317。测试副本可在时段后加 `4318`，不要拿测试数据解释正式版消费。无需让用户自己查日志、贴课程内容或重新生成。云端无法直连 Windows 本机，可分析用户主动提供的「复制诊断摘要」。
+
+先报告数据覆盖和不符项，再说明用量最高的步骤、失败与重发涉及的已知 Token 和可比运行的每千原文字符用量。区分实际支出与可能节省的部分，给出有证据的优化建议。不要将 Token 换算成套餐比例。不要为核对启动真实模型任务或上传日志。
+
 ## 命令（云端 Linux 容器）
 
 云端容器里没有 `runtime/`、`node_modules/`，用系统的 Node（22 以上）。2026-12-12 实测（PR 23–28 并入后）：全部测试 456 项，455 通过、1 项跳过（PowerPoint），约 100 秒；前端检查和构建正常。
