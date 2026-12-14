@@ -151,6 +151,8 @@ a.card:hover,button.card:hover,.card-hover:hover{border-color:var(--line-strong)
 
 /* The words a Deep Dive citation quotes, in the reading page (card 025; CSS Custom Highlight, the text is left as it is). */
 ::highlight(cite-excerpt){background-color:var(--accent-soft);}
+/* A sentence and its translation, marked together when either is clicked or selected (card 037). */
+::highlight(sentence-pair){background-color:var(--sentence-pair);}
 
 /* ---------- Drop-down menus written inline (the Menu component draws the same look). ---------- */
 .menu-list{position:absolute;right:0;top:calc(100% + var(--space-1));z-index:20;min-width:240px;padding:6px;display:flex;flex-direction:column;background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-control);box-shadow:var(--shadow-panel);}
