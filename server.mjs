@@ -821,12 +821,12 @@ async function run(p,settings,{origin,fresh=false,refreshStale=false,mode='prepa
   const prompts={};for(const name of ['source_normalization','class_script','translation','deep_dive','deep_dive_plan','ppt_translation','ppt_close_reading','weekly_synthesis','class_script_repair','class_script_restore','reference_translation','reference_terminology','page_break_check'])prompts[name]=await skill(name);
   const rootTask=mode==='session'?'classroom':mode==='analysis'?'deepDive':mode==='week'?'weeklyDeepDive':mode==='reference'?'referenceTranslation':'pptExplanation',resolved=resolveModel(settings,rootTask);
   rawModel=await pipeline(dir,{...resolved,modelProfiles:settings.modelProfiles,redactionKeys:[settings.apiKey,settings.parseApiKey,settings.fallbackApiKey]},{fresh,refreshStale,scope:['session','analysis'].includes(mode)?mode+':'+sessionId:mode==='reference'?'reference:'+sourceId:mode,onStatus:text=>stage(p,text),signal:requestSignal,dispatchSignal:signal});
-  const usageRun=randomUUID();
+  const usageRun=randomUUID(),usageSeen=new Set();
   async function routedRequest(name,options,send){
    const taskName=taskForStage(mode,name),provider=reference&&options?.provider||resolveModel(settings,taskName);
    if(!reference){usedModels[taskName]={model:provider.model,baseUrl:provider.baseUrl,profileId:provider.profileId||null};return send({...options,provider,route:taskName});}
    const request=Symbol();
-   try{return await send({...options,provider,route:taskName,usageRun,usageStage:name.startsWith('参考文献跨页段落检查')?'referenceCheck':taskName,onRequest:async()=>{
+   try{return await send({...options,provider,route:taskName,usageRun,usageSeen,usageStage:name.startsWith('参考文献跨页段落检查')?'referenceCheck':taskName,onRequest:async()=>{
     if(!waiting.has(request)){
      waiting.set(request,new Date().toISOString());
      p.tasks[key].models[taskName]={model:provider.model,provider:provider.provider};
