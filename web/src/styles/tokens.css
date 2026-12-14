@@ -64,6 +64,7 @@
  /* Countdowns and "now": the accent's soft tint, no second loud colour. */
  --highlight:var(--lavender-100);
  --on-highlight:var(--lavender-800);
+ --sentence-pair:var(--lavender-200);  /* a sentence and its translation marked together in a reference */
  /* The data terminal (the AI discussion panel): the only dark block in the app. */
  --terminal-bg:var(--night-900);
  --terminal-line:var(--night-700);
