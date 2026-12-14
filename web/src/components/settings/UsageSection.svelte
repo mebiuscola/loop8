@@ -9,9 +9,14 @@
  const meter=$derived(report?.meter);
  const active=$derived(!!meter&&!meter.end);
  const valid=$derived(value!==undefined&&Number.isFinite(value)&&value>=0&&value<=100);
+ let copyState=$state('');
+ async function copyReport(text:string){
+  try{await navigator.clipboard.writeText(text);copyState='已复制诊断摘要';}
+  catch{copyState='复制受限，请展开诊断明细并选中文字复制。';}
+ }
  async function refresh(period:UsagePeriod=report?.period??'week',action?:'start'|'end'){
   if(busy)return;
-  busy=true;error='';
+  busy=true;error='';copyState='';
   try{
    if(action&&value!==undefined){await api.usageReading(action,value);value=undefined;}
    report=await api.usage(period);
@@ -66,6 +71,28 @@
    </div>
    <button class="btn btn-quiet" disabled={busy} onclick={()=>refresh()}>{busy?'读取中…':'刷新'}</button>
   </header>
+  {@const chat=report.chatgpt}
+  {#if chat?.requests}
+   <section class="sheet">
+    <header>
+     <h2>ChatGPT 用量诊断</h2>
+     <button class="btn btn-quiet" disabled={busy} onclick={()=>copyReport(chat.text)}>复制诊断摘要</button>
+    </header>
+    <div class="split">
+     <span><strong>{number(chat.total)}</strong>已知 Token · {chat.known}/{chat.requests} 次有总量</span>
+     <span><strong>{number(chat.stages[0].total)}</strong>用量最高 · {chat.stages[0].label}</span>
+    </div>
+    <p class="tip">{chat.advice}</p>
+    {#if chat.flagged.requests}
+     <p>重试、失败或相同重发共 {chat.flagged.requests} 次，去重后已知用量 {number(chat.flagged.total)} Token。部分请求可能是必要的补译。</p>
+    {/if}
+    <details>
+     <summary>诊断明细</summary>
+     <div class="diagnosis">{chat.text}</div>
+    </details>
+    <small role="status">{copyState||'仅统计 ChatGPT 订阅。摘要不含原文、文件名或账号，仅在点击时复制。'}</small>
+   </section>
+  {/if}
   {@const s=report.summary}
   <section class="sheet">
    <h2>本机模型请求</h2>
@@ -128,6 +155,7 @@
  {:else if busy}<p role="status">正在读取用量…</p>{/if}
 </div>
 <style>
+ .diagnosis{white-space:pre-wrap;line-height:1.8;padding:var(--space-3) 0;font-size:var(--text-sm);user-select:text}
  .usage,.sheet{display:flex;flex-direction:column;gap:var(--space-4);font-size:var(--text-sm);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
  .sheet{background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--card-pad);gap:var(--space-3);box-shadow:var(--shadow-card)}
  h2{font-size:var(--text-lg);font-weight:var(--weight-heavy)}

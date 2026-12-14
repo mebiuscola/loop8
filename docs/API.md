@@ -363,9 +363,19 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 3. **删除操作都分两步：** 先 `*-plan` 看影响，再带 `confirm:true` 执行。界面上应保留这个确认步骤。
 4. **`/api/settings` 和 `/api/settings/editor` 并存。** 新前端只用 `editor`；确认没有其他调用后，旧接口可以删除。
 
-## 本机模型用量（卡 036）
+## 本机模型用量（卡 036、038）
 
 仅电脑本机，远程拒绝。读取和记录百分比均不调用模型。
 
-- `GET /api/usage?period=week` 返回 `{period,summary,groups,days,translations,meter,weekly,warning}`。period 可选 week（默认，含今天的最近七个本地自然日）、today 或 measurement（最近一次手动测量的起止间隔，进行中统计到现在）。按请求结束时间归入区间。days 逐日，groups 按功能、服务、模型和推理选项分组，translations 最近 20 次文献翻译按运行分组。计数项为 requests、failed、retries、known、input、output、cached、reasoning、total。缺失数字为 null，汇总只加已知值，known 是有总量的请求数，cached 和 reasoning 属于明细。warning 表示部分记录无法写入或读取。
+- `GET /api/usage?period=week` 返回 `{period,summary,groups,days,translations,meter,weekly,warning,chatgpt}`。period 可选 week（默认，含今天的最近七个本地自然日）、today 或 measurement（最近一次手动测量的起止间隔，进行中统计到现在）。按请求结束时间归入区间。days 逐日，groups 按功能、服务、模型和推理选项分组，translations 最近 20 次文献翻译按运行分组。计数项为 requests、failed、retries、known、input、output、cached、reasoning、total。缺失数字为 null，汇总只加已知值，known 是有总量的请求数，cached 和 reasoning 属于明细。warning 表示部分记录无法写入或读取。
 - `POST /api/usage/reading` 传 `{action:"start"|"end",remaining:0..100}`，使用服务器时间。开始可另起基线，结束需同一周期、无回升且有未结束读数。返回 meter。meter 为 null 或 `{start:{at,remaining},end:{at,remaining}|null,points:number|null}`。超过七日或发生重置需重新开始。weekly 只在 ChatGPT 响应明确标出周窗口和使用百分比时提供最近的 `{at,remaining}`，否则为 null。手动测量独立于自动读数。账户百分比受其他应用、显示精度和更新时间影响。
+
+### ChatGPT 用量诊断
+
+`GET /api/usage` 的 `chatgpt` 在相同时段只汇总 `chatgpt-plan`。原有多服务统计保持不变。主要字段如下。
+
+- `requests/known/total/input/output/cached/reasoning` 分别为请求数、已知总量的请求数和各项已知 Token。总量沿用服务返回值，缺失时用完整输入与输出之和补算。`mismatch` 按请求计数，检查总量不符、读取缓存超过输入或推理超过输出。
+- `retries/failures/repeated/flagged` 分别按自动重试或补译、失败、相同请求重发和三者并集统计 `requests/known/total`。并集里每次发送只算一次。`checked/references` 说明文献请求中有重发检测的次数和文献请求总数。
+- `stages` 按功能的已知总量降序，含单次最高 `peak`。长度字段 `instructionChars/payloadChars/sourceChars/termChars` 依次是模型指令、主文本输入、可辨认原文、正文中附加的术语列表内容的 UTF-16 长度。后两项包含在文本输入里。只统计文本，不含传输封装或图片。`blocks` 是正文发送段数。`measured` 是有输入长度的请求数。`sized` 是原文长度及总量有效且计数无冲突的请求数，`perThousand` 用这些请求的总 Token 除以发送的原文字符总数再乘一千。分母会计入重新发送的原文。
+- `runs` 按本时段的结束时间倒序返回最近 20 次文献运行，含正文、术语、跨页小计。一次续译算一次运行。`baseline` 对比最近一次运行的正文与之前至少三次同模型同推理选项的正文每千字符用量中位数。仅含长度和计数齐全、无失败重发或补译的正文。条件不足为 null。若本次和所有这些可比运行的某一项数据齐全，`drivers` 还会分别比较每千原文字符的输入、输出、推理 Token 以及指令和术语字符数。各项中位数不要求加和相等。该比较不能排除文体、时段截断、批量大小等影响。
+- `advice` 给出优先核查项。`text` 是设置页剪贴板与本机命令共用的纯文本摘要，最多带最近五次运行，不含文件名、正文、用户命名的模型、账号、时间戳或运行 ID。未返回的数字不补零。
