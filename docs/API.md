@@ -362,3 +362,10 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 2. **任务状态有三套来源：** 项目对象里的 `tasks` / `status`、ACP jobs、ChatGPT jobs。新前端最好统一成一个"后台任务"数据层。
 3. **删除操作都分两步：** 先 `*-plan` 看影响，再带 `confirm:true` 执行。界面上应保留这个确认步骤。
 4. **`/api/settings` 和 `/api/settings/editor` 并存。** 新前端只用 `editor`；确认没有其他调用后，旧接口可以删除。
+
+## 本机模型用量（卡 036）
+
+仅电脑本机，远程拒绝。读取和记录百分比均不调用模型。
+
+- `GET /api/usage?period=week` 返回 `{period,summary,groups,days,translations,meter,weekly,warning}`。period 可选 week（默认，含今天的最近七个本地自然日）、today 或 measurement（最近一次手动测量的起止间隔，进行中统计到现在）。按请求结束时间归入区间。days 逐日，groups 按功能、服务、模型和推理选项分组，translations 最近 20 次文献翻译按运行分组。计数项为 requests、failed、retries、known、input、output、cached、reasoning、total。缺失数字为 null，汇总只加已知值，known 是有总量的请求数，cached 和 reasoning 属于明细。warning 表示部分记录无法写入或读取。
+- `POST /api/usage/reading` 传 `{action:"start"|"end",remaining:0..100}`，使用服务器时间。开始可另起基线，结束需同一周期、无回升且有未结束读数。返回 meter。meter 为 null 或 `{start:{at,remaining},end:{at,remaining}|null,points:number|null}`。超过七日或发生重置需重新开始。weekly 只在 ChatGPT 响应明确标出周窗口和使用百分比时提供最近的 `{at,remaining}`，否则为 null。手动测量独立于自动读数。账户百分比受其他应用、显示精度和更新时间影响。
