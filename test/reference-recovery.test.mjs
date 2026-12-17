@@ -91,3 +91,14 @@ test('恢复保存中取消只保留已提交的条目，不再补译',async()=>
  }),/停止/);
  assert.deepEqual(saved,['1']);
 });
+test('输出超限与取消、失败、拒绝信号冲突时直接报错，不自动拆批重发',async()=>{
+ for(const extra of [{status:'cancelled'},{status:'failed'},{error:{code:'failed'}},{output:[{type:'message',content:[{type:'refusal'}]}]}]){
+  let sends=0;
+  const response={incomplete_details:{reason:'max_output_tokens'},...extra};
+  await assert.rejects(translateBatch(ids.map(id=>({id})),{
+   request:()=>{sends++;return readChatGPTStream(stream(delta(cut)+frame({type:'response.incomplete',response})),null,null,ids);},
+   single:()=>assert.fail(),save:()=>assert.fail()
+  }),e=>e.category==='chatgpt_response');
+  assert.equal(sends,1);
+ }
+});
