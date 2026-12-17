@@ -38,8 +38,10 @@ export function simulateBatches(items,terms,limit,{contextChars=20000,outputBudg
  const base=planReferenceBatches(items,maxChars).map(b=>b.items);
  function measure(group){
   const chars=group.reduce((s,i)=>s+i.english.length,0);
-  const payload=batchInput('Synthetic.pdf',group,text=>relevantReferenceTerms(terms,text));
-  const inputChars=prompts.batch.length+payload.length+'Return one valid JSON object only.'.length;
+  const single=group.length===1,first=group[0];
+  const payload=single?JSON.stringify({source:'Synthetic.pdf',pageIndex:first.page-1,kind:first.kind,english:first.english,
+   referenceTerminology:relevantReferenceTerms(terms,first.english)}):batchInput('Synthetic.pdf',group,text=>relevantReferenceTerms(terms,text));
+  const inputChars=(single?prompts.single:prompts.batch).length+payload.length+'Return one valid JSON object only.'.length;
   // 输出预留是筛选边界，不能当作实际 Token 预测。
   const outputReserve=chars+group.length*64+256;
   return {items:group,chars,inputChars,outputReserve};
