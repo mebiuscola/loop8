@@ -379,3 +379,14 @@ SRT 字幕通过 `upload` 上传，`X-File-Role: srt`。
 - `stages` 按功能的已知总量降序，含单次最高 `peak`。长度字段 `instructionChars/payloadChars/sourceChars/termChars` 依次是模型指令、主文本输入、可辨认原文、正文中附加的术语列表内容的 UTF-16 长度。后两项包含在文本输入里。只统计文本，不含传输封装或图片。`blocks` 是正文发送段数。`measured` 是有输入长度的请求数。`sized` 是原文长度及总量有效且计数无冲突的请求数，`perThousand` 用这些请求的总 Token 除以发送的原文字符总数再乘一千。分母会计入重新发送的原文。
 - `runs` 按本时段的结束时间倒序返回最近 20 次文献运行，含正文、术语、跨页小计。一次续译算一次运行。`baseline` 对比最近一次运行的正文与之前至少三次同模型同推理选项的正文每千字符用量中位数。仅含长度和计数齐全、无失败重发或补译的正文。条件不足为 null。若本次和所有这些可比运行的某一项数据齐全，`drivers` 还会分别比较每千原文字符的输入、输出、推理 Token 以及指令和术语字符数。各项中位数不要求加和相等。该比较不能排除文体、时段截断、批量大小等影响。
 - `advice` 给出优先核查项。`text` 是设置页剪贴板与本机命令共用的纯文本摘要，最多带最近五次运行，不含文件名、正文、用户命名的模型、账号、时间戳或运行 ID。未返回的数字不补零。
+
+### ChatGPT 文献批量指标（卡 039）
+
+`GET /api/usage` 现有 `chatgpt`、各 `stages[]` 和文献运行的 `body` 增加 `batch`。统计限所选时段的订阅参考文献正文请求。字段均为脱敏汇总，缺测为 null，计数 0 只用于已覆盖且没有发生的情况。
+
+- `measured` 是覆盖新指标的请求数，`truncated` 是明确输出超限数，`salvaged` 是超限时可交付分段校验的完整有效条目数，不代表已发布。
+- `resentBlocks` 统计同次运行再次实际发送的段数，按段 ID 在内存中判断，单段和批量都计入。
+- `stops` 为每次发送按分批结束原因汇总的次数（items、chars、end、retry）。`retries` 为重试按原因汇总的次数（truncated、missing、blocked、transport、rate_limit、format 等）。
+- `queueMs` 是请求在全局调度器中等待的累计毫秒，`dispatchToEndMs` 是派发至结束的累计毫秒，并发请求会重叠，均不能当整篇耗时。
+- `coverage` 是 input、output、total、cached、reasoning 的逐字段已知次数。`reportedTotals`、`derivedTotals` 只计新记录中服务直接返回与完整输入输出补算的总量次数。
+- `chatgpt.localReuse` 单列正文起始检查点核对的运行次数和已完成段数，含无需发送的运行，按检查时间归入时段，不生成零用量请求。旧日志缺少该信息时为 null。脚本沿用现有摘要入口，无需调用模型。
