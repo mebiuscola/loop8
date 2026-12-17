@@ -62,3 +62,32 @@ for(const reason of ['暂停','取消']){
   await assert.rejects(completeChatGPT({respond:()=>{throw new DOMException('timeout','TimeoutError');}},{model:'mock'},'s','t',{referenceBatchIds:ids}),e=>!takeRecovered(e)&&e.name==='TimeoutError');
  });
 }
+test('第四项任意位置的前缀截断不丢前三项，截断到右花括号才承认第四项',async()=>{
+ const full=JSON.stringify({translations:[...ids.slice(0,3).map(row),{id:'4',chinese:escaped}]});
+ for(let i=full.indexOf('{"id":"4"');i<=full.length;i++){
+  let error;
+  try{await readChatGPTStream(stream(delta(full.slice(0,i))+end()),null,null,ids);}catch(e){error=e;}
+  assert.deepEqual(takeRecovered(error).map(r=>r.id),i<full.length-2?ids.slice(0,3):ids,'截断偏移 '+i);
+ }
+});
+test('非法中间条目不能遮住后续的重复 ID，矛盾的终态不可恢复',async()=>{
+ const text=JSON.stringify({translations:[row('1'),{id:'2',chinese:null},{id:'1',chinese:'另译'},row('3')]});
+ for(const status of ['incomplete','cancelled','failed','completed']){
+  const response={status,incomplete_details:{reason:'max_output_tokens'}};
+  const output=status==='incomplete'?text:cut;
+  await assert.rejects(readChatGPTStream(stream(delta(output)+frame({type:'response.incomplete',response})),null,null,ids),e=>{
+   const recovered=takeRecovered(e)??[];
+   assert.ok(!recovered.some(r=>r.id==='1'));
+   if(status!=='incomplete')assert.equal(recovered.length,0);
+   return true;
+  });
+ }
+});
+test('恢复保存中取消只保留已提交的条目，不再补译',async()=>{
+ const abort=new AbortController(),saved=[];
+ await assert.rejects(translateBatch(ids.map(id=>({id})),{
+  signal:abort.signal,request:()=>readChatGPTStream(stream(delta(cut)+end()),null,null,ids),
+  single:()=>assert.fail(),save:async item=>{saved.push(item.id);abort.abort(Error('停止'));},
+ }),/停止/);
+ assert.deepEqual(saved,['1']);
+});
