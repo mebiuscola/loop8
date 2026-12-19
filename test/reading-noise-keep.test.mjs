@@ -174,13 +174,59 @@ function runningReading(){
 const joinedRunning='The argument of the essay is that a motif is never simply repeated: each time it comes back, the context around it has moved, and what the reader recognises is not the motif itself but the distance it has travelled since it was last seen.';
 const keyOf=(page,kind,text)=>contentHash(JSON.stringify([page,kind,text]))+':1';
 
-test('14. a paragraph across a page break and past a footnote joins as before; restored lines stand on their own',async()=>{
- const {dir,file,p}=await setup(runningReading());
+test('14. a paragraph across a page break and past a footnote joins; the footnote stays',async()=>{
+ const start='The argument of the essay is that a motif is never simply repeated: each time it comes back, the context around it has moved, and what the reader recognises is not the motif itself but';
+ const list=[block('text',start,0),block('page_footnote','1 On recognition see Lindqvist, The Motif, 12.',0),block('text','the distance it has travelled since it was last seen.',1),block('text',body('the end',3),2)];
+ const {dir,file,p}=await setup(list);
  try{await offline(async()=>{
   const {units}=await referenceDocument(p,file,dir);
-  assert.deepEqual(units.map(u=>u.text),[joinedRunning,'1 On recognition see Lindqvist, The Motif, 12.',motif(1),motif(2),motif(3),motif(4),body('the second part',3),body('the conclusion',4)]);
+  assert.deepEqual(units.map(u=>u.text),[joinedRunning,'1 On recognition see Lindqvist, The Motif, 12.',body('the end',3)]);
   assert.equal(units[0].endPageIndex,1);
  });}finally{await rm(dir,{recursive:true,force:true});}
+});
+
+/** Each page ends mid-sentence and the next starts with a short line that differs only in its numbers. */
+function continuedReading(){
+ const list=[];
+ for(let page=0;page<4;page++){
+  if(page>0)list.push(block('text',`the ${1890+page}s, as the letter of page ${12+page} shows.`,page));
+  list.push(block('text','Each chapter of the study returns to the archive and to the letters that its subject wrote, and every chapter ends where the evidence points to',page));
+ }
+ list.push(block('text','The study ends here.',3));
+ return list;
+}
+
+test('a line the old rule dropped is read as ordinary text in a reading with no translation saved before',async()=>{
+ const {dir,file,p}=await setup(continuedReading());
+ try{await offline(async()=>{
+  const {units,paragraphRule}=await referenceDocument(p,file,dir);
+  assert.equal(paragraphRule,'v4');
+  assert.equal(units.length,5);
+  assert.match(units[0].text,/points to the 1891s, as the letter of page 13 shows\.$/,'the next page carries the sentence on');
+ });}finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('a reading translated before keeps its paragraph boundaries until it is translated again, and records the rule',async()=>{
+ const {dir,file,p}=await setup(continuedReading());
+ const head='Each chapter of the study returns to the archive and to the letters that its subject wrote, and every chapter ends where the evidence points to';
+ const checkpoint=path.join(dir,'Parsed','ref','reference-translation.json');
+ await writeFile(checkpoint,JSON.stringify({entries:{[keyOf(0,'text',head)]:{chinese:'旧',status:'complete'}}}));
+ try{
+  const progress=await referenceProgress(p,file,dir);
+  assert.equal(progress.paragraphRule,'v3');
+  assert.deepEqual(progress.paragraphs.filter(r=>r.english.startsWith('the 189')).map(r=>r.english.slice(0,9)),['the 1891s','the 1892s','the 1893s'],'restored lines stand apart');
+  assert.equal(progress.paragraphs[0].chinese,'旧');
+  const model={object:async()=>{throw Error('unexpected');},text:async(name,system,user)=>JSON.stringify({translations:JSON.parse(user).items.map(i=>({id:i.id,chinese:'新'}))})};
+  const settings={parseConcurrency:1,modelRoutes:{},modelProfiles:[],defaultProfileId:'',model:'fixture',baseUrl:'https://example.test',apiKey:'x'};
+  await translateReference(p,file,settings,{dir,model,prompts:{reference_translation:'t',reference_terminology:'',page_break_check:''},stage:async()=>{},putClass:async()=>{},signal:new AbortController().signal,publishResult:async()=>{}});
+  assert.equal(JSON.parse(await readFile(checkpoint,'utf8')).paragraphRule,'v3','the rule stays with the saved translations');
+  assert.equal((await referenceProgress(p,file,dir)).summary.completed,(await referenceProgress(p,file,dir)).summary.total);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('numbers that differ only in leading zeros still need the printed page number',()=>{
+ const list=[];['05','5','005','0005'].forEach((n,page)=>list.push(block('text',`Chapter ${n} The Motif`,page),block('text',body('the chapter',page+1),page)));
+ assert.equal(keptTexts(list).filter(t=>t.startsWith('Chapter')).length,4);
 });
 
 test('15–17. a reading translated before the fix keeps every translation, shows the restored lines to translate, and asks nothing until told',async()=>{
