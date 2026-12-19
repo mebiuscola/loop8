@@ -159,7 +159,7 @@ test('11–13. JSTOR download notices, the JSTOR cover sheet and invisible lines
  const list=[block('text','A Learned Society is collaborating with JSTOR to digitize, preserve and extend access to A Journal',0),block('text','Stable URL',0)];
  for(let page=1;page<=4;page++)list.push(block('text',body('the article',page),page),block('text','This content downloaded from 192.0.2.'+page+' on Thu, 03 Dec 2026 02:51:36 UTC',page),block('text','All use subject to https://about.jstor.org/terms',page),block('text','\u0000\u200b',page));
  assert.deepEqual(keptTexts(list),[1,2,3,4].map(page=>body('the article',page)));
- assert.deepEqual(readingNoise(docOf(list)).reasons,{notice:8,invisible:4,cover:2,repeated:0});
+ assert.deepEqual(readingNoise(docOf(list)).reasons,{notice:8,invisible:4,cover:2,repeated:0,readmitted:0});
 });
 
 /** A paragraph runs from page 1 to page 2 past a footnote and two motif lines; motif lines are on three pages. */
@@ -284,9 +284,9 @@ test('15–17. a reading translated before the fix keeps every translation, show
   await offline(async()=>{
    progress=await referenceProgress(p,file,dir);
    const index=await readingIndex(p,dir);
-   assert.equal(index.schema,'classroom.reading-index.v4','the old index is rebuilt locally');
+   assert.equal(index.schema,'classroom.reading-index.v5','the old index is rebuilt locally');
    assert.equal(index.units.filter(u=>u.restored).length,4);
-   assert.deepEqual(index.sources[0].hiddenReasons,{notice:0,invisible:0,cover:0,repeated:0});
+   assert.deepEqual(index.sources[0].hiddenReasons,{notice:0,invisible:0,cover:0,repeated:0,readmitted:0});
    assert.equal(index.sources[0].restoredBlocks,4);
   });
   assert.deepEqual(progress.summary,{total:8,completed:4,blocked:0});
