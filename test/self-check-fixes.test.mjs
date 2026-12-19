@@ -67,7 +67,7 @@ test('the speaker separation process is stopped when the app exits',async()=>{
  const killed=[];
  const spawnImpl=()=>{
   const child=new EventEmitter();
-  Object.assign(child,{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),kill(){killed.push(true);setImmediate(()=>child.emit('exit',null));return true;}});
+  Object.assign(child,{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),kill(){killed.push(true);setImmediate(()=>{child.emit('exit',null);child.emit('close',null);});return true;}});
   return child;
  };
  try{

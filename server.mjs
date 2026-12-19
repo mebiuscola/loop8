@@ -37,7 +37,7 @@ import {transcriptMentions} from './lib/reading-mentions.mjs';
 import {asrService} from './lib/asr/service.mjs';
 import {asrRoot} from './lib/asr/install.mjs';
 import {exportSubtitles} from './lib/asr/export.mjs';
-import {isRecognised,markReplaced,prunable,deletePlan} from './lib/asr/versions.mjs';
+import {isRecognised,markReplaced,clearMissingReplacements,prunable,deletePlan} from './lib/asr/versions.mjs';
 import http from 'node:http';
 import {readFile,writeFile,mkdir,readdir,rm,copyFile,access,stat} from 'node:fs/promises';
 import path from 'node:path';
@@ -711,6 +711,7 @@ async function scriptSrtId(dir,session){
 function dropVersions(p,session,files){
  const ids=new Set(files.map(f=>f.id));if(!ids.size)return [];
  p.files=p.files.filter(f=>!ids.has(f.id));
+ clearMissingReplacements(p.files);
  if(session.audio?.saved)for(const id of ids)delete session.audio.saved[id];
  return files;
 }
