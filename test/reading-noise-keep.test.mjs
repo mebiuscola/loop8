@@ -185,12 +185,13 @@ test('14. a paragraph across a page break and past a footnote joins; the footnot
  });}finally{await rm(dir,{recursive:true,force:true});}
 });
 
+const head=page=>'Each chapter of the study returns to the archive and to the letters that its subject wrote about '+['harbours','ledgers','tides','towns'][page]+', and every chapter ends where the evidence points to';
 /** Each page ends mid-sentence and the next starts with a short line that differs only in its numbers. */
 function continuedReading(){
  const list=[];
  for(let page=0;page<4;page++){
   if(page>0)list.push(block('text',`the ${1890+page}s, as the letter of page ${12+page} shows.`,page));
-  list.push(block('text','Each chapter of the study returns to the archive and to the letters that its subject wrote, and every chapter ends where the evidence points to',page));
+  list.push(block('text',head(page),page));
  }
  list.push(block('text','The study ends here.',3));
  return list;
@@ -202,15 +203,14 @@ test('a line the old rule dropped is read as ordinary text in a reading with no 
   const {units,paragraphRule}=await referenceDocument(p,file,dir);
   assert.equal(paragraphRule,'v4');
   assert.equal(units.length,5);
-  assert.match(units[0].text,/points to the 1891s, as the letter of page 13 shows\.$/,'the next page carries the sentence on');
+  assert.equal(units[0].text,head(0)+' the 1891s, as the letter of page 13 shows.','the next page carries the sentence on');
  });}finally{await rm(dir,{recursive:true,force:true});}
 });
 
 test('a reading translated before keeps its paragraph boundaries until it is translated again, and records the rule',async()=>{
  const {dir,file,p}=await setup(continuedReading());
- const head='Each chapter of the study returns to the archive and to the letters that its subject wrote, and every chapter ends where the evidence points to';
  const checkpoint=path.join(dir,'Parsed','ref','reference-translation.json');
- await writeFile(checkpoint,JSON.stringify({entries:{[keyOf(0,'text',head)]:{chinese:'旧',status:'complete'}}}));
+ await writeFile(checkpoint,JSON.stringify({entries:{[keyOf(0,'text',[0,1,2,3].map(head).join(' '))]:{chinese:'旧',status:'complete'}}}));
  try{
   const progress=await referenceProgress(p,file,dir);
   assert.equal(progress.paragraphRule,'v3');
@@ -221,6 +221,41 @@ test('a reading translated before keeps its paragraph boundaries until it is tra
   await translateReference(p,file,settings,{dir,model,prompts:{reference_translation:'t',reference_terminology:'',page_break_check:''},stage:async()=>{},putClass:async()=>{},signal:new AbortController().signal,publishResult:async()=>{}});
   assert.equal(JSON.parse(await readFile(checkpoint,'utf8')).paragraphRule,'v3','the rule stays with the saved translations');
   assert.equal((await referenceProgress(p,file,dir)).summary.completed,(await referenceProgress(p,file,dir)).summary.total);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('in a new reading, a running head left in the text is passed over, not joined into the sentence',async()=>{
+ const start='Each chapter of the study returns to the archive and to the letters that its subject wrote, and every chapter ends where the evidence points to the work of,';
+ const list=[];
+ for(let page=0;page<4;page++)list.push(block('text',`${126+page} COMPARATIVE LITERATURE`,page),block('text',page===0?start:'and the novel that followed it on page '+(page+1)+' closes the chapter.',page));
+ const {dir,file,p}=await setup(list);
+ try{await offline(async()=>{
+  const {units,paragraphRule}=await referenceDocument(p,file,dir);
+  assert.equal(paragraphRule,'v4');
+  assert.equal(units.filter(u=>/COMPARATIVE/.test(u.text)).length,4,'kept, each on its own');
+  assert(units.some(u=>u.text===start+' and the novel that followed it on page 2 closes the chapter.'),units.map(u=>u.text).join(' | '));
+ });}finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('a refrain without end punctuation at the foot of every page stays',()=>{
+ const refrain='And the river keeps its own counsel';
+ const list=[];for(let page=0;page<4;page++)list.push(block('text','Over the stones the evening falls on stanza '+(page+1)+',',page),block('text',refrain,page));
+ assert.equal(keptTexts(list).filter(t=>t===refrain).length,4);
+ // The same in capitals or title case reads as a running head.
+ const head=list.map(b=>b.text===refrain?{...b,text:'And the River Keeps Its Own Counsel'}:b);
+ assert.equal(keptTexts(head).filter(t=>t.startsWith('And the River')).length,0);
+});
+
+test('the paragraph rule is saved before the first translation request',async()=>{
+ const {dir,file,p}=await setup(continuedReading());
+ const checkpoint=path.join(dir,'Parsed','ref','reference-translation.json');
+ const seen=[];
+ const model={object:async()=>{throw Error('unexpected');},text:async(name,system,user)=>{seen.push(JSON.parse(await readFile(checkpoint,'utf8')).paragraphRule);return JSON.stringify({translations:JSON.parse(user).items.map(i=>({id:i.id,chinese:'新'}))});}};
+ const settings={parseConcurrency:1,modelRoutes:{},modelProfiles:[],defaultProfileId:'',model:'fixture',baseUrl:'https://example.test',apiKey:'x'};
+ try{
+  await translateReference(p,file,settings,{dir,model,prompts:{reference_translation:'t',reference_terminology:'',page_break_check:''},stage:async()=>{},putClass:async()=>{},signal:new AbortController().signal,publishResult:async()=>{}});
+  assert(seen.length>0&&seen.every(r=>r==='v4'),JSON.stringify(seen));
+  assert.equal((await referenceProgress(p,file,dir)).paragraphRule,'v4');
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
