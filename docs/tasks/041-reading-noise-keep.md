@@ -3,7 +3,7 @@
 - 状态：审查中
 - 实现者：云端 Claude
 - 分支：`claude/project-thread-ib63x6`（从 main `19028db` 新建）
-- PR：见下方实现记录
+- PR：https://github.com/mebiuscola/loop8/pull/39
 - 本机验收（D:\classroom-test）：待验收
 - 用户批准：2026-12-19（用户在项目讨论串中授权修复已证实的过滤问题、推送分支并开 PR；不合并、不发版）
 - 编号说明：040 已被课前问题（PR 38）占用，本卡用 041。
