@@ -124,7 +124,7 @@ test('drafting sends the premise, the whole part as one question and passages fr
   const findInput=inputs.find(i=>i.system.includes('finding')).input;
   assert.deepEqual(findInput.readings.map(r=>[r.ref,r.name]),[['R1','Said Orientalism Introduction.pdf'],['R2','Venuti Translation.pdf']],'the model is told which readings this week has');
   let state=await service.store.read(dir);
-  // The group's three questions come back as one block (docs/tasks/039-prep-parts.md).
+  // The group's three questions come back as one block (docs/tasks/040-prep-parts.md).
   const g=state.groups[0],q1=state.questions.find(q=>q.groupId===g.id);
   assert.equal(state.questions.filter(q=>q.groupId===g.id).length,1,'one block per part');
   assert.deepEqual(q1.text.split('\n'),['1. '+Q1,'2. '+Q2,'3. An invented question?']);

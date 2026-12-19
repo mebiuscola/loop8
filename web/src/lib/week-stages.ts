@@ -47,7 +47,7 @@ export const hasCourseText=(p:Week)=>!!p.bbText?.trim()||(p.files||[]).some(f=>f
 /**
  * 课前问题's state from its summary: the same rule everywhere. Once the questions are found the
  * step is done: answering them is the student's own business, with no reminder of what is
- * unanswered (docs/tasks/039-prep-parts.md).
+ * unanswered (docs/tasks/040-prep-parts.md).
  */
 export function prepKind(prep?:PrepSummary|null):StageKind{
  return prep?.total?'done':'idle';

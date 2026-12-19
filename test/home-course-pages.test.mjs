@@ -52,7 +52,7 @@ test('home page and course page: next class, three columns, course filter, readi
 
   // This week's work, grouped 课前 / 课中 / 课后, each item linking to its place.
   const col=name=>text(ui,`[aria-label="${name}"]`);
-  // Found questions are not a to-do: nothing reminds of unanswered ones (docs/tasks/039-prep-parts.md).
+  // Found questions are not a to-do: nothing reminds of unanswered ones (docs/tasks/040-prep-parts.md).
   assert(!/课前问题/.test(await col('课前')),'no reminder to finish the questions');
   assert.match(await col('课中'),/Lecture 6[\s\S]*缺字幕/);
   assert.match(await col('课后'),/Lecture 1[\s\S]*讲稿/);

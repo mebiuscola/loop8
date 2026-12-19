@@ -1,4 +1,4 @@
-// 课前问题 by part (docs/tasks/039-prep-parts.md): the questions of one part (a lecture's, a
+// 课前问题 by part (docs/tasks/040-prep-parts.md): the questions of one part (a lecture's, a
 // seminar's) are one block, answered as a whole; older weeks found one by one join up on the next find.
 import test from 'node:test';
 import assert from 'node:assert/strict';

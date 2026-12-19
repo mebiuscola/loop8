@@ -54,7 +54,7 @@ test('课前问题: find questions, draft with AI, accept a suggestion change by
   await click(ui,'从课程说明找题');
   await waitText(ui,'find an example of a fallacy','[aria-label="题目清单"]');
   await waitText(ui,'原文中找不到','[aria-label="题目清单"]');
-  assert.doesNotMatch(await text(ui,'[aria-label="题目清单"]'),/未作答/,'no unanswered reminders (docs/tasks/039-prep-parts.md)');
+  assert.doesNotMatch(await text(ui,'[aria-label="题目清单"]'),/未作答/,'no unanswered reminders (docs/tasks/040-prep-parts.md)');
   // The first question is open; its sentence can be shown in the description.
   await click(ui,'原文');
   await waitFor(ui,`document.querySelector('mark')?.textContent.includes('find an example of a fallacy')`,{label:'quote highlighted'});

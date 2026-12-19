@@ -32,7 +32,7 @@
   if(!Object.keys(change).length)return;
   void run(()=>api.prepGroup(projectId,{action:'edit',groupId:g.id,...change}));
  }
- /** Joins a question to the one above it in the same block: one part, answered as a whole (docs/tasks/039-prep-parts.md). */
+ /** Joins a question to the one above it in the same block: one part, answered as a whole (docs/tasks/040-prep-parts.md). */
  function mergeUp(above:PrepQuestion,q:PrepQuestion){void run(()=>api.prepQuestion(projectId,{action:'merge',questionId:above.id,otherId:q.id}));}
  function reorder(next:OrderSection[]|null){if(next)void run(()=>api.prepOrder(projectId,next));}
  const upQ=(q:PrepQuestion)=>moveQuestionInOrder(order,q.id,-1),downQ=(q:PrepQuestion)=>moveQuestionInOrder(order,q.id,1);

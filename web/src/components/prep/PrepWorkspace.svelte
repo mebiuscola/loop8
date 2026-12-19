@@ -374,7 +374,7 @@
   <ol>
    {#each section.questions as q,i (q.id)}
     <li>
-     <!-- A part's questions are one block (docs/tasks/039-prep-parts.md): its numbers are in the text, and nothing reminds of what is not done. -->
+     <!-- A part's questions are one block (docs/tasks/040-prep-parts.md): its numbers are in the text, and nothing reminds of what is not done. -->
      <button class="item" class:on={selected?.id===q.id} class:block={isBlock(q)} onclick={()=>select(q)} aria-current={selected?.id===q.id?'true':undefined}>
       {#if !isBlock(q)}<span class="num">{q.number||i+1}</span>{/if}
       <span class="qtext">{q.text}</span>

@@ -44,7 +44,7 @@ test('课前问题 grouped: the premise and its reading head the group and the a
   await waitText(ui,PREMISE,list);
   const shown=await text(ui,list);
   assert.match(shown,/本周没有上传这篇/,'a named reading that is not uploaded is pointed out');
-  // One block per part, with no reminder of what is not done yet (docs/tasks/039-prep-parts.md).
+  // One block per part, with no reminder of what is not done yet (docs/tasks/040-prep-parts.md).
   assert.doesNotMatch(shown,/已定稿|未作答/,'no progress or unanswered reminders');
   assert.equal(await ui.evaluate(`document.querySelectorAll('[aria-label="题目清单"] button.item').length`),2,'the two questions of the group are one block');
   assert.match(shown,/其他问题/);

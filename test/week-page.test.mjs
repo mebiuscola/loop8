@@ -19,7 +19,7 @@ test('week page: three parts in order, one next step, the loop marks now, states
  await writeFile(path.join(dir,'courses.json'),JSON.stringify({schema:1,courses:[{id:'c_debate',name:'Debate',created:'2026-10-01T00:00:00.000Z'}]}));
  const weeks=[
   {id:'Week_Fallacies_00000003',name:'Fallacies',week:3,files:[],bbText:'Read and answer.',sessions:[{id:'s1',type:'Lecture',title:'Lecture 1',date:day(-4),revision:1,srtId:'f2'}],prep:{total:2,unanswered:0,draft:0,discussing:0,final:2,bbChanged:false}},
-  // Found 课前问题 are no longer a to-do (docs/tasks/039-prep-parts.md): this week's pre-class step is adding materials.
+  // Found 课前问题 are no longer a to-do (docs/tasks/040-prep-parts.md): this week's pre-class step is adding materials.
   {id:'Week_Rhetoric_00000004',name:'Rhetoric',week:4,files:[],sessions:[{id:'s2',type:'Seminar',title:'Seminar',date:day(3),revision:0}]},
  ];
  for(const w of weeks){
