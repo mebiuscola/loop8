@@ -44,12 +44,16 @@ export function dayText(date:string){
 
 /** Course notes as text: pasted, or a .md / .txt file (PDF notes are not read for 课前问题). */
 export const hasCourseText=(p:Week)=>!!p.bbText?.trim()||(p.files||[]).some(f=>f.role==='bb'&&/\.(md|txt)$/i.test(f.name));
-/** 课前问题's state from its summary: the same rule everywhere. */
+/**
+ * 课前问题's state from its summary: the same rule everywhere. Once the questions are found the
+ * step is done: answering them is the student's own business, with no reminder of what is
+ * unanswered (docs/tasks/039-prep-parts.md).
+ */
 export function prepKind(prep?:PrepSummary|null):StageKind{
- if(!prep?.total)return 'idle';
- if(prep.final>=prep.total)return 'done';
- return prep.final+prep.draft+prep.discussing>0?'running':'idle';
+ return prep?.total?'done':'idle';
 }
+/** "2 部分": each part (a lecture's questions, a seminar's questions) is one block. */
+export const prepParts=(prep:PrepSummary)=>prep.total+' 部分';
 const dated=(s:Session)=>!!s.date&&/^\d{4}-\d{2}-\d{2}$/.test(s.date);
 export const sessionName=(s:Session)=>s.title||s.type;
 
@@ -60,12 +64,8 @@ function preStage(p:Week):{stage:Stage;todo:Omit<Todo,'stage'|'weekId'>|null}{
  const failed=materials.some(f=>issues(f).includes('failed')||f.parseStatus==='error');
  const stopped=!failed&&materials.some(f=>issues(f).includes('stopped'));
  const prep:PrepSummary|undefined=p.prep||undefined;
- const prepHref=courseHref(p.id,'prep');
  if(prep?.total){
-  const text='课前问题 '+prep.final+'/'+prep.total+' 已定稿';
-  if(prepKind(prep)==='done')return {stage:{kind:failed?'failed':'done',text},todo:null};
-  const started=prepKind(prep)==='running';
-  return {stage:{kind:failed?'failed':started?'running':'idle',text},todo:{text:'完成课前问题',detail:text,href:prepHref,kind:started?'running':'idle'}};
+  return {stage:{kind:failed?'failed':'done',text:'课前问题 '+prepParts(prep)},todo:null};
  }
  // Course notes count only as text (pasted, or a .md / .txt file): the same rule as 课前问题.
  if(!materials.length&&!hasCourseText(p))

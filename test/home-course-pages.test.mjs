@@ -48,14 +48,14 @@ test('home page and course page: next class, three columns, course filter, readi
   // Next class: course, week and a countdown.
   const next=await text(ui,'[aria-label="下一节课"]');
   assert.match(next,/Debate[\s\S]*W4 · Rhetoric/);assert.match(next,/还有 3 天/);
-  assert.match(next,/课前问题 2\/3 已定稿/);
+  assert.match(next,/课前问题 3 部分/);
 
   // This week's work, grouped 课前 / 课中 / 课后, each item linking to its place.
   const col=name=>text(ui,`[aria-label="${name}"]`);
-  assert.match(await col('课前'),/Rhetoric[\s\S]*课前问题 2\/3 已定稿/);
+  // Found questions are not a to-do: nothing reminds of unanswered ones (docs/tasks/039-prep-parts.md).
+  assert(!/课前问题/.test(await col('课前')),'no reminder to finish the questions');
   assert.match(await col('课中'),/Lecture 6[\s\S]*缺字幕/);
   assert.match(await col('课后'),/Lecture 1[\s\S]*讲稿/);
-  assert(!/Fallacies[\s\S]*课前问题/.test(await col('课前')),'a week whose questions are all final has nothing left before class');
 
   // The course filter narrows the columns.
   await click(ui,'Visual','[aria-label="按课程筛选"] button');
@@ -77,7 +77,7 @@ test('home page and course page: next class, three columns, course filter, readi
   await waitFor(ui,`location.hash==='#/c/c_debate'&&!!document.querySelector('[role="region"][aria-label="课程 Debate"]')`,{label:'course page'});
   const page=await text(ui,'[role="region"][aria-label="课程 Debate"]');
   assert.match(page,/W3[\s\S]*Fallacies[\s\S]*W4[\s\S]*Rhetoric/,'weeks in week order, like the course list');
-  assert.match(page,/下一步：完成课前问题/);
+  assert.doesNotMatch(page,/完成课前问题/);
   assert.match(page,/下一步：生成「Lecture 1」讲稿/);
   assert.match(await text(ui,'nav[aria-label="位置"]'),/Debate/);
   // Adding a week from the course page defaults to the week after the last one.

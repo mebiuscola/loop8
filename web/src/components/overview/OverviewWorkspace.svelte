@@ -20,7 +20,7 @@
  import {taskEntries} from '../../lib/status';
  import {MAX_WEEK,weekTopic} from '../../lib/courses';
  import Menu from '../Menu.svelte';
- import {weekStages,weekClassDay,prepKind,hasCourseText,dayText,daysUntil,countdown,stageNames,sessionName,type StageName,type NextStep} from '../../lib/week-stages';
+ import {weekStages,weekClassDay,prepKind,prepParts,hasCourseText,dayText,daysUntil,countdown,stageNames,sessionName,type StageName,type NextStep} from '../../lib/week-stages';
 
  let {project}:{project:Project}=$props();
  const fail=(e:unknown)=>e instanceof ApiError?e.message:String(e);
@@ -212,8 +212,8 @@
   <div class="list-row">
    <span class="kind-tile" aria-hidden="true"><Icon name="question" size={16}/></span>
    <div class="name"><span class="row-title">课前问题</span>
-    <small class="row-sub">{#if project.prep?.total}{project.prep.total} 道题 · {project.prep.final}/{project.prep.total} 已定稿{project.prep.bbChanged?' · 课程说明已变化':''}{:else if hasCourseText(project)}还没找题{:else}先填写课程说明，再从里面找题{/if}</small></div>
-   <div class="status"><StatusBadge kind={prepState} text={prepState==='done'?'已定稿':prepState==='running'?'进行中':'未开始'}/></div>
+    <small class="row-sub">{#if project.prep?.total}{prepParts(project.prep)}{project.prep.bbChanged?' · 课程说明已变化':''}{:else if hasCourseText(project)}还没找题{:else}先填写课程说明，再从里面找题{/if}</small></div>
+   <div class="status"><StatusBadge kind={prepState} text={prepState==='done'?'已找题':'未开始'}/></div>
    <div class="action"><a class="btn" href={courseHref(project.id,'prep')}>打开</a></div>
    <div class="menu-col"></div>
   </div>

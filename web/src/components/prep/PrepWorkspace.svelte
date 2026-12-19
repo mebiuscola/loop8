@@ -51,6 +51,8 @@
  const groupOf=(q:PrepQuestion)=>q.groupId?groups.find(g=>g.id===q.groupId)??null:null;
  const readingName=(r:PrepReading)=>r.sourceId?view?.readings.find(x=>x.sourceId===r.sourceId)?.name??null:null;
  const readHref=(sourceId:string)=>courseHref(project.id,'read','ref/'+encodeURIComponent(sourceId)+'/p/1');
+ /** A part found as one block: several original questions, one per line. */
+ const isBlock=(q:PrepQuestion)=>!q.number&&q.text.includes('\n');
  const premiseShort=(g:PrepGroup)=>g.premise.length>60?g.premise.slice(0,58)+'…':g.premise;
  const selected=$derived(questions.find(q=>q.id===rest)??sections[0]?.questions[0]??null);
  function select(q:PrepQuestion){if(edit)void saveEdit();router.go(courseHref(project.id,'prep',q.id));}
@@ -342,7 +344,6 @@
      <div class="premise-card">
       <div class="premise-top">
        <span class="tag">前提</span>
-       <span class="progress">{g.summary.final}/{g.summary.total} 已定稿</span>
        <div class="menu">
         <button class="btn btn-quiet small" onclick={()=>groupMenu=groupMenu===g.id?null:g.id} aria-haspopup="menu" aria-expanded={groupMenu===g.id} aria-label="题组更多操作">⋯</button>
         {#if groupMenu===g.id}
@@ -373,11 +374,12 @@
   <ol>
    {#each section.questions as q,i (q.id)}
     <li>
-     <button class="item" class:on={selected?.id===q.id} onclick={()=>select(q)} aria-current={selected?.id===q.id?'true':undefined}>
-      <span class="num">{q.number||i+1}</span>
+     <!-- A part's questions are one block (docs/tasks/039-prep-parts.md): its numbers are in the text, and nothing reminds of what is not done. -->
+     <button class="item" class:on={selected?.id===q.id} class:block={isBlock(q)} onclick={()=>select(q)} aria-current={selected?.id===q.id?'true':undefined}>
+      {#if !isBlock(q)}<span class="num">{q.number||i+1}</span>{/if}
       <span class="qtext">{q.text}</span>
       <span class="meta">
-       <span class="state {q.status}">{statusLabel[q.status]}</span>
+       {#if q.status==='final'}<span class="state final">{statusLabel.final}</span>{/if}
        {#if q.words}<span>{q.words} 词</span>{/if}
        {#each questionFlags(q) as flag (flag)}<span class="flag">{flag}</span>{/each}
        {#if q.running}<span class="running">AI 正在回复</span>{/if}
@@ -386,7 +388,7 @@
     </li>
    {/each}
   </ol>
-    {#if g}
+    {#if g&&!section.questions.length}
      {#if addingTo===g.id}{@render addForm()}{:else}<button class="btn btn-quiet add-btn" onclick={()=>{addingTo=g.id;newText='';}}>＋ 这组加一题</button>{/if}
     {/if}
    </section>
@@ -416,7 +418,7 @@
   {:else if !selected}
    <div class="empty">
     <h2>还没有题目</h2>
-    <p>点左上角“从课程说明找题”，AI 会从本周课程说明里找出要完成的问题，每道题都能在原文里对上。也可以手动添加。</p>
+    <p>点左上角“从课程说明找题”，AI 会从本周课程说明里找出要完成的问题，按部分合成一块（例如 lecture 的几道题一块、seminar 的几道题一块），每句都能在原文里对上。也可以手动添加。</p>
    </div>
   {:else}
    {@const q=selected}
@@ -449,7 +451,7 @@
      {/if}
      {#if q.notes.length}<ul class="notes" aria-label="这道题的说明">{#each q.notes as n,ni (ni)}<li>{n}</li>{/each}</ul>{/if}
      <div class="qmeta">
-      <span class="state {q.status}">{statusLabel[q.status]}</span>
+      {#if q.status==='final'||q.status==='discussing'}<span class="state {q.status}">{statusLabel[q.status]}</span>{/if}
       {#each questionFlags(q) as flag (flag)}<span class="flag">{flag}</span>{/each}
       {#if q.textEdited}<span class="flag edited" title={q.originalText?'原句：'+q.originalText:''}>已改</span>{/if}
       {#if q.origin==='extracted'}<button class="link" onclick={()=>showQuote=!showQuote} aria-expanded={showQuote}>原文</button>{/if}
@@ -706,6 +708,8 @@
  .list-head h1{margin-right:auto;white-space:nowrap;}
  .list-head>.btn:last-child:not(.btn-text){flex:1 0 auto;}
  .list ol{list-style:none;margin:0;padding:var(--space-2);display:flex;flex-direction:column;gap:var(--space-1);}
+ .item.block{grid-template-columns:minmax(0,1fr);padding-left:var(--space-3);}
+ .item.block .qtext{white-space:pre-line;-webkit-line-clamp:12;line-clamp:12;}
  .item{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px var(--space-2);width:100%;text-align:left;padding:10px var(--space-3) 10px var(--space-2);border:1px solid transparent;border-radius:var(--radius-control);background:transparent;transition:background var(--ease);}
  .item:hover{background:var(--bg-hover);}
  .item.on{background:var(--bg-raised);}
@@ -798,7 +802,6 @@
  .premise-top .menu{margin-left:auto;}
  .small{min-height:0;padding:0 var(--space-2);}
  .tag{align-self:flex-start;width:max-content;display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:var(--radius-pill);background:var(--paper-200);font-size:var(--text-xs);color:var(--fg-muted);font-weight:var(--weight-bold);}
- .progress{font-size:var(--text-xs);color:var(--fg-muted);}
  .premise{margin:0;font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-sm);line-height:1.5;white-space:pre-wrap;}
  .premise-card .premise{color:var(--fg-muted);display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
  .readings{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-2);font-size:var(--text-xs);}
