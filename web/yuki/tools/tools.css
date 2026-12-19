@@ -1,0 +1,137 @@
+/* The index and its entries share a column for reading source excerpts. */
+.y-index,.y-entry{
+ max-width:1060px;margin-inline:auto;padding:clamp(22px,4vh,48px) var(--y-gutter) 70px;
+ overflow-wrap:anywhere;container-type:inline-size;
+}
+.y-index header,.y-entry .page header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.y-index h1,.y-entry .page h1,.y-settings .settings h1{font:500 clamp(27px,4cqi,36px)/1.3 var(--font-serif)}
+.y-index p,.y-settings .settings .lead{color:var(--fg-muted);margin:8px 0;font-size:14px;line-height:1.75}
+.y-index .y-filters{display:grid;grid-template-columns:minmax(150px,1fr) minmax(130px,24%) auto;gap:10px;margin:26px 0 12px}
+.y-filters :is(input,select){width:100%;height:40px;min-width:0;font-size:14px}
+.y-types,.y-types label,.y-density,.y-contents{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--fg-muted);font-size:13px}
+.y-types{gap:0 clamp(10px,2.6cqi,26px);border-bottom:1px solid var(--line)}
+.y-types label{margin-left:auto;min-height:44px;cursor:pointer}
+.y-types button,.y-contents button{
+ border:0;border-bottom:2px solid transparent;background:transparent;color:inherit;
+ font:inherit;font-size:14px;padding:12px 0;white-space:nowrap;
+}
+.y-types button span{font-size:13px;font-variant-numeric:tabular-nums}
+.y-types button:hover,.y-contents button:hover{color:var(--accent)}
+.y-types button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+.y-blank{padding:clamp(25px,6vw,72px) 12px;text-align:center}
+.y-blank h2,.y-entry .page h2,.y-settings .card header h2{font:600 19px/1.5 var(--font-serif)}
+.y-index ul{list-style:none;padding:0;margin:0}
+.y-index li a{
+ display:grid;grid-template-columns:44px minmax(0,1fr) auto 18px;align-items:center;gap:10px;
+ border-bottom:1px solid var(--line);text-decoration:none;color:var(--fg);padding:17px 6px;
+}
+.y-index li a:hover{background:var(--accent-soft)}
+.y-index li strong{font:600 19px/1.5 var(--font-serif);margin-right:12px}
+.y-index li :is(span,small,em){font-size:13px;color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.y-index li small{display:block}
+.y-index li em{color:var(--accent);font-style:normal;margin-right:14px}
+.y-index li a>span:last-child{font-size:18px;color:var(--accent)}
+#concept-new,#concept-new label{display:grid;gap:6px;font-size:14px}
+#concept-new{gap:14px}
+.y-entry .page{margin:0}
+.y-density{float:right;cursor:pointer}
+.y-entry:not(:has(.places)) .y-density{display:none}
+.y-entry.compact .places .excerpt{display:none}
+.y-entry .page .back{margin-bottom:26px}
+.y-entry .page .kind{color:var(--accent);margin-bottom:4px}
+.y-entry .page>section{margin:26px 0}
+.y-entry .page .mine textarea{font-size:15px;line-height:1.7;margin-bottom:6px}
+.y-entry .page .places li{padding:16px 20px}
+.y-entry .page .excerpt{font-size:17px;line-height:1.8;margin:8px 0}
+.y-entry .page .where{margin-bottom:6px}
+.y-entry .page .add :is(label,input,select){min-width:0;max-width:100%}
+@container (max-width:620px){
+ .y-index .y-filters{grid-template-columns:minmax(0,1fr) auto}
+ .y-filters input{grid-column:1/-1}
+ .y-types label{width:100%}
+ .y-index li a{grid-template-columns:32px minmax(0,1fr) auto;padding-inline:0}
+ .y-index li a>span:last-child{display:none}
+ .y-index li em{display:block}
+ .y-index li strong{display:block;margin-right:0}
+ .y-entry .page .actions{justify-content:flex-start}
+}
+
+/* Settings editor. The two navigation rows stay put as the editor scrolls. */
+.y-settings{
+ --gutter:max(var(--y-gutter),calc((100% - 960px) / 2));
+ display:flex;flex-direction:column;height:100%;min-height:0;container-type:inline-size;
+}
+.frame .y-settings>.settings{display:contents}
+.y-settings .settings .nav,.y-settings .y-contents{
+ display:flex;flex-direction:row;align-items:center;gap:clamp(14px,3cqi,32px);
+ padding:0 var(--gutter);background:transparent;border:0;border-bottom:1px solid var(--line);
+ overflow-x:auto;flex-wrap:nowrap;flex-shrink:0;scrollbar-width:thin;
+}
+.frame .y-settings .settings .nav button{
+ padding:0;height:52px;gap:5px;white-space:nowrap;border:0;border-bottom:3px solid transparent;
+ border-radius:0;font-size:14px;color:var(--fg-muted);
+}
+.frame .y-settings .settings .nav button:hover{color:var(--accent);background:transparent}
+.frame .y-settings .settings .nav button.on{
+ color:var(--accent);background:transparent;box-shadow:none;border-bottom-color:currentColor;
+}
+.y-settings .y-contents{background:var(--accent-soft);border:0}
+.y-settings .y-contents button{padding:8px 0;font-size:13px;color:var(--accent-strong)}
+.y-settings .y-contents button:hover{text-decoration:underline;text-underline-offset:4px}
+.y-settings .settings>.main{order:1;flex:1;min-width:0}
+.y-settings .settings .body{padding:26px var(--gutter) 64px;overflow-wrap:anywhere}
+.y-settings .settings .lead{margin-bottom:24px}
+.y-settings .settings .cards{max-width:none;gap:0}
+.y-settings .settings .cards>.card{
+ background:transparent;border:0;border-radius:0;border-top:1px solid var(--line);
+ padding:22px 0 26px;gap:12px;
+}
+.y-settings .cards header{flex-wrap:wrap}
+.y-settings :is(h2,h3){scroll-margin-top:24px}
+.y-settings .settings .fields{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
+.y-settings .settings .savebar{padding:12px var(--gutter);justify-content:space-between}
+.y-settings .savebar .btn{min-width:100px}
+@container (max-width:700px){
+ .y-settings .settings .body :is(.default,.table .row,.model-fields,.editor,.fields){grid-template-columns:minmax(0,1fr)}
+ .y-settings .settings .body :is(.fallback-pick,.pick,.compact,.field,.path,.connection,input,select){min-width:0;max-width:100%}
+ .y-settings .settings .body .pick{grid-template-columns:minmax(0,1fr)}
+ .y-settings .settings .body .pick .compact{width:100%}
+ .y-settings .settings .body :is(.line,.actions,.summary,.models-head,.inline){flex-wrap:wrap}
+}
+
+/* Shared tools use the same source colours as the reader. */
+.frame aside:is(.ask,[aria-label="我的笔记"])>header{
+ min-height:54px;background:var(--paper-50);padding-inline:20px 12px;
+}
+.frame :is(aside.ask,aside[aria-label="我的笔记"],.panel[aria-label="后台任务"]) h2{
+ font:600 18px/1.5 var(--font-serif);
+}
+.frame aside.ask :is(.history,form){padding:18px;gap:14px}
+.frame aside.ask .msg{border:0;padding:12px;opacity:.88;line-height:1.7}
+.frame aside.ask .msg.current{opacity:1}
+.frame aside.ask .msg.user{background:var(--accent-soft);margin-left:14px;border-radius:10px 10px 2px 10px}
+.frame aside.ask .msg.assistant{padding:6px 0}
+.frame aside.ask .assistant .meta{color:var(--kind-analysis);font-weight:600}
+.frame aside.ask .assistant .text{font:16px/1.75 var(--font-reading)}
+.frame aside.ask form{background:var(--paper-50);flex-shrink:0;max-height:70%;overflow:auto}
+.frame aside.ask form :is(textarea,select){min-width:0;max-width:100%}
+.frame aside.ask textarea{min-height:84px;line-height:1.65}
+.frame aside[aria-label="我的笔记"] .tools{padding-block:12px}
+.frame aside[aria-label="我的笔记"] .list h3{margin:18px 0 8px;font-size:14px}
+.frame aside[aria-label="我的笔记"] .list li{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.frame aside[aria-label="我的笔记"] .open{padding:12px 42px 14px 4px;gap:8px;overflow-wrap:anywhere;line-height:1.7}
+.frame aside[aria-label="我的笔记"] .edit{top:10px;color:var(--accent)}
+.frame aside[aria-label="我的笔记"] .quote{font-size:16px}
+.frame .panel[aria-label="后台任务"] header{padding:14px 18px;background:var(--paper-50);z-index:1;flex-wrap:wrap}
+.frame .panel[aria-label="后台任务"] li{padding:15px 18px;line-height:1.6;overflow-wrap:anywhere}
+.frame .panel[aria-label="后台任务"] .course{font-weight:600}
+.frame .panel[aria-label="后台任务"] .side{flex-shrink:0;max-width:44%}
+.frame dialog.search{border-radius:14px;text-align:left;font:400 14px/1.6 var(--font-ui);letter-spacing:normal}
+.frame dialog.search .bar{padding:16px 20px;color:var(--accent)}
+.frame dialog.search .bar input{font-size:18px}
+.frame dialog.search .chips{gap:4px 10px;background:var(--paper-50)}
+.frame dialog.search .chip{border-color:transparent;background:transparent;border-radius:6px;padding:5px 9px}
+.frame dialog.search .chip:hover,.frame dialog.search .chip.on{background:var(--accent-soft);color:var(--accent-strong)}
+.frame dialog.search .hit{padding:12px}
+.frame dialog.search .text{font:16px/1.7 var(--font-reading)}
+.frame dialog.search .meta,.frame dialog.search footer{color:var(--fg-muted)}

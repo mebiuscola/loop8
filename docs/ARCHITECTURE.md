@@ -163,7 +163,8 @@
 - 阅读数据走 `web/src/lib/reader-cache.svelte.ts`（阅读页与概览共用），只在结果签名变化时重新读取；服务器通过 `/api/events` 推送变化。
 - 自定义的模型下拉（`ModelPicker`）总在下方展开。
 - 颜色、字号、间距只用 `web/src/styles/tokens.css` 的变量；状态词和按钮位置遵守 `docs/IA-PROPOSAL.md` 第 2 节。
-- `public/next/` 是构建产物，改了 `web/` 必须重新构建并一起提交。
+- 原版仍从 `/` 启动，源码在 `web/src/`，产物在 `public/next/`。Yuki 从 `/yuki/` 启动，独立界面和主题在 `web/yuki/`，产物在 `public/yuki/`。两者共用本机服务、课程数据、部分浏览位置和井号路由。切换入口时保留 `#` 及后面的路径即可打开同一页。请先保存内容，避免两个标签页同时编辑同一项。
+- Yuki 复用原版的数据层、阅读正文、课前编辑器、录音与字幕管理、设置等控件。改动共享组件后需要同步两个构建目录。在 `web/` 执行 `npm run check` 和 `npm run build` 已包含两个前端，提交有变化的构建产物。只调试 Yuki 时也可单跑 `npm run check:yuki` 和 `npm run build:yuki`。
 
 ## 9. 测试
 

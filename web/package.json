@@ -4,8 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json"
+    "build": "vite build && npm run build:yuki",
+    "build:yuki": "vite build --config yuki/vite.config.mjs",
+    "check:yuki": "svelte-check --tsconfig ./yuki/tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json && npm run check:yuki"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

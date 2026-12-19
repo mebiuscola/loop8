@@ -5,6 +5,8 @@
 
 ## 通用约定
 
+- 卡 035 的独立界面在 `/yuki/`，`/yuki` 跳转到该地址。原版仍在 `/`。两者使用相同接口与数据，保留原有井号后的页面路径。
+
 - 服务只接受本机地址：Host 须为 `127.0.0.1:<端口>` 或 `localhost:<端口>`（2026-11-24 起接受 localhost），否则返回 `403`；带 `Origin` 且与 Host 不符时也返回 `403`。
 - **手机和平板（2026-12-06，卡 014）：** 服务仍只监听 `127.0.0.1`。用户在电脑上运行 `tailscale serve --bg <端口>` 后，Tailscale 把 `https://<名称>.<tailnet>.ts.net` 转发到本机，并加上请求头 `Tailscale-User-Login`（客户端自己发的同名头会被 Tailscale 删掉）。远程访问打开时（`/api/remote-access`），Host 为已允许的 ts.net 地址（可带 `:443`）、`Tailscale-User-Login` 为已允许的账号的请求被接受，`Origin` 须为 `https://<该地址>`；其余仍为 `403`。带 `Tailscale-User-*`、`X-Forwarded-*` 或 `Forwarded` 头的请求即使 Host 是本机也不当作本机请求。远程请求在服务端被拒绝（`403`，体带 `remote:true`）的操作：`/api/settings…` 和 `/api/remote-access` 的非 GET 请求、`/api/chatgpt/login|disconnect`、`/api/acp/` 下除 `jobs`、`timings` 外的全部接口（含请求日志），以及路径中任一段含 `delete` 或 `clear` 的接口（含各 `*-delete-plan`）和 `DELETE` 方法。规则在 `lib/remote-access.mjs`。
 - 请求体为 JSON（`Content-Type: application/json`），上传类接口例外（见下文）。
