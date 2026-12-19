@@ -78,7 +78,7 @@ test('a reading parsed before: the body line and the footnote are read again, ru
  const {dir,file,p}=await setup(doc);
  try{await offline(async()=>{
   const {units,paragraphRule}=await referenceDocument(p,file,dir);
-  assert.equal(paragraphRule,'v4');
+  assert.equal(paragraphRule,'v5');
   assert(!units.some(u=>/THE MOTIF IN LITERATURE/.test(u.text)),'running heads stay out');
   const joined=units.find(u=>u.text.startsWith(head));
   assert.equal(joined?.text,head+' '+rest,'the first line joins the rest of its paragraph');
@@ -121,4 +121,54 @@ test('stamps the text layer set aside: repeated ones and download notices stay o
  const doc=contentListDocument(list,{id:'ref',name:'Reading.pdf',role:'reading'});doc.provenance='pdf-text-layer';
  const {readmit}=readingNoise(doc);
  assert.deepEqual([...readmit].map(([i,kind])=>[doc.blocks[i].text,kind]),[['Translated from the Swedish by the author','aside_text']]);
+});
+
+test('review: a journal footer with its page number and a header over a short last page are still set apart',()=>{
+ const footer=pageBlocks([...Array.from({length:8},(_,i)=>item(prose(i),50,700-i*13)),item('214 New Literary History (1998)',50,40,9)],595,842);
+ assert.deepEqual(footer.blocks.filter(b=>b.type==='footer').map(b=>b.text),['214 New Literary History (1998)']);
+ assert.equal(footer.pageNumber,'214');
+ const sparse=pageBlocks([item('125 JOURNAL OF X STUDIES',50,800,10),item('The essay ends on this short line here.',50,700),item('And the notes follow on.',50,687)],595,842);
+ assert.deepEqual(sparse.blocks.filter(b=>b.type==='header').map(b=>b.text),['125 JOURNAL OF X STUDIES']);
+});
+
+test('review: a footnote that carries the page’s own number is still read again; stamps on both pages of a two-page text stay out',()=>{
+ const list=[];
+ for(let page=0;page<5;page++)list.push(block('header',`${45+page} THE MOTIF IN LITERATURE`,page),block('text',body('the notes',page+1),page),block('page_number',String(45+page),page));
+ list.push(block('footer','48 Ibid., 112.',3));
+ const doc=contentListDocument(list,{id:'ref',name:'Reading.pdf',role:'reading'});doc.provenance='pdf-text-layer';
+ assert.deepEqual([...readingNoise(doc).readmit].map(([i,kind])=>[doc.blocks[i].text,kind]),[['48 Ibid., 112.','page_footnote']]);
+ const two=[0,1].flatMap(page=>[block('text',body('the handout',page+1),page),block('discarded','Downloaded from the Motif Archive by a guest on 12 March 2024',page)]);
+ const short=contentListDocument(two,{id:'ref',name:'Reading.pdf',role:'reading'});short.provenance='pdf-text-layer';
+ assert.equal(readingNoise(short).readmit.size,0);
+});
+
+test('review: a long running title read again is not joined into the sentence below it',async()=>{
+ const list=[];
+ for(let page=0;page<4;page++){
+  if(page%2)list.push(block('header',`The Motif in Comparative Literature and Its Uses in the Archive ${45+page}`,page));
+  list.push(block('text',page%2?'of the novel that followed it, as page '+(page+1)+' shows in its close reading.':'The essay ends this page with a sentence that runs on into the novel '+(page+1)+' and the history',page),block('page_number',String(45+page),page));
+ }
+ const doc=contentListDocument(list,{id:'ref',name:'Reading.pdf',role:'reading'});doc.provenance='pdf-text-layer';
+ const {dir,file,p}=await setup(doc);
+ try{await offline(async()=>{
+  const {units}=await referenceDocument(p,file,dir);
+  assert(units.some(u=>u.text.startsWith('The Motif in Comparative')),'kept, on its own');
+  assert(!units.some(u=>/Archive \d+ of the novel/.test(u.text)));
+ });}finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('review: a reading translated under card 041 keeps its paragraphs around the lines read again',async()=>{
+ const list=[block('text','The essay ends this page with a long sentence about the archive and the history of the motif that runs on past the foot of the page and into the year',0),block('page_number','45',0),
+  block('header','1984 was the year in which the archive first opened its doors to',1),block('text','of the revolution, and the reading room filled with readers from abroad.',1),block('page_number','1984',1),
+  block('text',body('the end',3),2),block('page_number','47',2)];
+ const doc=contentListDocument(list,{id:'ref',name:'Reading.pdf',role:'reading'});doc.provenance='pdf-text-layer';
+ const {dir,file,p}=await setup(doc);
+ const joined=list[0].text+' '+list[3].text;
+ await writeFile(path.join(dir,'Parsed','ref','reference-translation.json'),JSON.stringify({paragraphRule:'v4',entries:{[contentHash(JSON.stringify([0,'text',joined]))+':1']:{chinese:'旧',status:'complete'}}}));
+ try{await offline(async()=>{
+  const progress=await referenceProgress(p,file,dir);
+  assert.equal(progress.paragraphs[0].english,joined);
+  assert.equal(progress.paragraphs[0].chinese,'旧');
+  assert.equal(progress.pageBreakChecks.length,0);
+ });}finally{await rm(dir,{recursive:true,force:true});}
 });
