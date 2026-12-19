@@ -172,3 +172,12 @@ test('review: a reading translated under card 041 keeps its paragraphs around th
   assert.equal(progress.pageBreakChecks.length,0);
  });}finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('review 2: with no clear page numbering, a body line that gave its year as the page number is still read again',()=>{
+ const list=[block('header','1984 was the year when the',0),block('text','archive opened, and the essay begins there.',0),block('page_number','1984',0),
+  block('header','46 JOURNAL',1),block('text',body('the archive',2),1),block('page_number','46',1)];
+ const doc=contentListDocument(list,{id:'ref',name:'Reading.pdf',role:'reading'});doc.provenance='pdf-text-layer';
+ const {readmit,wrongPrinted}=readingNoise(doc);
+ assert(readmit.has(0),'the body line is read again');
+ assert(wrongPrinted.has(0));
+});
