@@ -855,7 +855,7 @@ async function run(p,settings,{origin,fresh=false,refreshStale=false,mode='prepa
   if(reference){
    const file=p.files.find(f=>f.id===sourceId&&f.role==='reading');if(!file)throw Error('请选择参考文献。');
    const recordProgress=(phase,progress)=>Object.assign(p.tasks[key],{phase,progress});
-   const summary=await translateReference(p,file,settings,{...common,referenceProvider,recordProgress});
+   const summary=await translateReference(p,file,settings,{...common,referenceProvider,recordProgress,recordReuse:usage.localReuse});
    referencePartial=summary.blocked>0;
    if(summary.glossary?.error)warnings.push('本文术语表'+(summary.glossary.count?'只完成了一部分':'未生成')+'，部分译文可能未统一术语。');
    if(referencePartial)warnings.push(`${summary.blocked} 块被模型过滤，已保留原文，可仅补译缺失块。`);
