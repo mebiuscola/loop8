@@ -104,7 +104,7 @@ test('my notes: highlight a reference, annotate a courseware translation, note a
   await waitFor(ui,"document.querySelectorAll('aside[aria-label=\"我的笔记\"] li').length===3",{label:'three notes listed'});
   const panel=await text(ui,'aside[aria-label="我的笔记"]');
   assert.match(panel,/analytical scale/);assert.match(panel,/尺度不是距离/);assert.match(panel,/这里讲到尺度/);
-  assert.match(panel,/Moretti\.pdf/);assert.match(panel,/Lecture\.pptx/);assert.match(panel,/Lecture · Lecture One/);
+  assert.match(panel,/Moretti\.pdf/);assert.match(panel,/Lecture\.pptx/);assert.match(panel,/Lecture One/);assert.doesNotMatch(panel,/Lecture · Lecture/);
   await click(ui,/尺度不是距离/,'aside[aria-label="我的笔记"] li button');
   await waitFor(ui,"location.hash.includes('/read/ppt/')",{label:'opened the courseware'});
   await click(ui,/analytical scale/,'aside[aria-label="我的笔记"] li button');

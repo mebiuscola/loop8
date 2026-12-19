@@ -54,7 +54,7 @@ test('课前问题: find questions, draft with AI, accept a suggestion change by
   await click(ui,'从课程说明找题');
   await waitText(ui,'find an example of a fallacy','[aria-label="题目清单"]');
   await waitText(ui,'原文中找不到','[aria-label="题目清单"]');
-  assert.match(await text(ui,'[aria-label="题目清单"]'),/未作答/);
+  assert.doesNotMatch(await text(ui,'[aria-label="题目清单"]'),/未作答/,'no unanswered reminders (docs/tasks/040-prep-parts.md)');
   // The first question is open; its sentence can be shown in the description.
   await click(ui,'原文');
   await waitFor(ui,`document.querySelector('mark')?.textContent.includes('find an example of a fallacy')`,{label:'quote highlighted'});
@@ -63,13 +63,14 @@ test('课前问题: find questions, draft with AI, accept a suggestion change by
   await click(ui,'和 AI 一起起草');
   await answerHas('Draft two gives an example.',{timeout:15000});
   assert.match(await text(ui,'[aria-label="答案"]'),/AI 生成/);
-  await waitText(ui,'草稿','[aria-label="题目清单"]');
+  await waitText(ui,' 词','[aria-label="题目清单"]');
+  assert.doesNotMatch(await text(ui,'[aria-label="题目清单"]'),/草稿/,'the list shows no draft state');
 
   // 3. Discuss: the change shows in the answer and is decided change by change.
   await fill(ui,'想怎么改','Sharpen the first paragraph and add a conclusion.');
   await click(ui,'发送');
   await waitText(ui,'A new conclusion.','[aria-label="答案"]',{timeout:15000});
-  await waitText(ui,'讨论中','[aria-label="题目清单"]');
+  await waitText(ui,'讨论中','[aria-label="答案"]');
   assert(await has(ui,'del',/Draft/),'the removed words are struck through');
   await click(ui,'接受');   // first change: the sharper first paragraph
   await waitFor(ui,`!document.querySelector('[aria-label="答案"] del')`,{label:'first change applied'});
@@ -99,7 +100,8 @@ test('课前问题: find questions, draft with AI, accept a suggestion change by
   await waitText(ui,'AI 起草','dialog');
   await click(ui,'退回到这个版本','dialog button');
   await answerHas('Draft one argues the point.');
-  await waitText(ui,'草稿','[aria-label="题目清单"]');
+  await waitText(ui,' 词','[aria-label="题目清单"]');
+  assert.doesNotMatch(await text(ui,'[aria-label="题目清单"]'),/草稿/,'the list shows no draft state');
 
   // 7. Write the second answer yourself.
   await click(ui,/consider: how does framing/i,'[aria-label="题目清单"] button');
@@ -111,8 +113,8 @@ test('课前问题: find questions, draft with AI, accept a suggestion change by
 
   // 8. The week page shows the questions' progress under 课前 and links here.
   await go(ui,'/w/'+week.id+'/overview');
-  await waitText(ui,'3 道题','main');
-  assert.match(await text(ui,'section[aria-label="课前"]'),/课前问题[\s\S]*3 道题/);
+  await waitText(ui,'3 部分','main');
+  assert.match(await text(ui,'section[aria-label="课前"]'),/课前问题[\s\S]*3 部分/);
   assert(await ui.evaluate(`[...document.querySelectorAll('section[aria-label="课前"] a')].some(a=>a.getAttribute('href').endsWith('/prep'))`));
  }finally{await ui?.close?.();child.kill();mock.close();await rm(data,{recursive:true,force:true}).catch(()=>{});}
 });

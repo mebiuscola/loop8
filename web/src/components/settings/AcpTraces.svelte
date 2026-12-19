@@ -20,7 +20,7 @@
  </header>
  {#if error}<p class="error">{error}</p>{/if}
  <div class="row"><span>{files.length} 个文件 · 共 {size(total)}</span>
-  <button class="btn btn-quiet" type="button" onclick={load}>刷新</button>
+  <button class="btn btn-quiet btn-text" type="button" onclick={load}>刷新</button>
   {#if files.length}
    {#if confirming}<span class="confirm">删除全部 {files.length} 个日志文件？不能撤销。<button class="btn danger" type="button" disabled={busy} onclick={clear}>确定清除</button><button class="btn btn-quiet" type="button" onclick={()=>confirming=false}>取消</button></span>
    {:else}<button class="btn btn-quiet danger-text" type="button" onclick={()=>confirming=true}>清除全部…</button>{/if}
@@ -35,7 +35,7 @@
 </section>
 
 <style>
- .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-2);max-width:1080px;margin-top:var(--space-4);}
+ .card{padding:var(--card-pad);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-2);max-width:1080px;margin-top:var(--space-4);}
  h2{font-size:var(--text-lg);}
  header p{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
  code{font-size:var(--text-xs);}

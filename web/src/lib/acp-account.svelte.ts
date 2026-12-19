@@ -6,7 +6,7 @@ export type AcpStatus='unknown'|'checking'|'ok'|'needLogin'|'error';
 
 /**
  * What an ACP error says about the sign-in. The backend's wording (lib/acp-client.mjs):
- * "需要官方登录…" means signed out; "已认证；…无需因此重复登录" means signed in but the
+ * “需要官方登录…” means signed out; “已认证；…无需因此重复登录” means signed in but the
  * model list timed out; other failures (start-up, timeouts) say nothing certain.
  */
 export function acpErrorStatus(message:string):AcpStatus{

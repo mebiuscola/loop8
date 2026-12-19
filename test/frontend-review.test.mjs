@@ -48,7 +48,7 @@ test('frontend review fixes: course switching, polling, sidebar, stale scripts, 
   const badge=await ui.evaluate("[...document.querySelectorAll('main section[aria-label=\"课后\"] .badge.stale')].map(b=>b.textContent.trim())");
   assert(badge.some(t=>t.includes('建议更新讲稿')),JSON.stringify(badge));
   await go(ui,hashA.slice(1)+'/class');
-  await waitFor(ui,"[...document.querySelectorAll('main li.stale')].some(l=>l.textContent.trim()==='讲稿待更新')",{label:'class toolbar shows the script as outdated'});
+  await waitFor(ui,"!!document.querySelector('main .ws-toolbar .badge.stale')",{label:'class toolbar shows the script as outdated'});
 
   // "阅读" opens the references when the week has no courseware, with the printed page next to the PDF page.
   await go(ui,hashA.slice(1)+'/read');
@@ -94,14 +94,12 @@ test('frontend review fixes: course switching, polling, sidebar, stale scripts, 
   await waitFor(ui,"document.querySelector('main')?.innerText.includes('先添加课件、参考文献或课堂')",{label:'empty week explains what the whole-week Deep Dive needs'});
   assert.equal(await ui.evaluate("!!document.querySelector('main a[href$=\"/deepdive/week\"]')"),false);
   await go(ui,hashA.slice(1)+'/class');
-  await waitFor(ui,"document.querySelector('select[aria-label=选择课堂] option')?.textContent==='Lecture · Lecture One'",{label:'class list without status words'});
+  await waitFor(ui,"document.querySelector('select[aria-label=选择课堂] option')?.textContent==='Lecture One'",{label:'class list without status words'});
   await go(ui,hashA.slice(1)+'/read/ref');
   await waitFor(ui,"document.querySelector('select[aria-label=选择材料] option')?.textContent==='Reading.pdf'",{label:'material list without status words'});
   await go(ui,hashA.slice(1)+'/class');
-  await ui.screenshot(1000,700);
-  await waitFor(ui,"getComputedStyle(document.querySelector('ul.have')).display==='none'",{label:'marks left out in a narrow work area'});
-  await ui.screenshot(1600,900);
-  await waitFor(ui,"getComputedStyle(document.querySelector('ul.have')).display==='flex'",{label:'marks shown in a wide work area'});
+  // Card 034: the subtitle / recording marks moved into the 录音和字幕 strip, so the toolbar holds one status.
+  await waitFor(ui,"!!document.querySelector('section[aria-label=录音和字幕]')&&!document.querySelector('ul.have')",{label:'recording strip instead of marks'});
 
   // A narrow window collapses the course list; a wide one brings back the user's choice.
   await ui.screenshot(700,800);

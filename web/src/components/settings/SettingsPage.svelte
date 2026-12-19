@@ -1,5 +1,6 @@
 <script lang="ts">
  import {onMount} from 'svelte';
+ import UsageSection from './UsageSection.svelte';
  import AcpTraces from './AcpTraces.svelte';
  import FieldList,{type Field} from './FieldList.svelte';
  import AccountCard from './AccountCard.svelte';
@@ -12,10 +13,11 @@
  import {JobRun} from '../../lib/jobs.svelte';
  import {SettingsModel} from '../../lib/settings.svelte';
 
- type Section='services'|'assign'|'preview'|'asr'|'remote'|'advanced';
+ type Section='services'|'usage'|'assign'|'preview'|'asr'|'remote'|'advanced';
  const sections:[Section,string,string][]=[
   ['services','服务与账号','登录 AI 账号、添加 API 连接，以及参考文献解析用的 MinerU。'],
   ['assign','模型分配','选一个默认模型，需要时为某项功能单独指定。'],
+  ['usage','用量统计','查看本机发出的模型请求，记录翻译前后的每周剩余额度。'],
   ['preview','原页预览','课件原页图片的生成方式。'],
   ['asr','语音识别','把课堂录音在本机识别成字幕。'],
   ['remote','手机和平板','通过 Tailscale 在手机和平板上打开本应用。'],
@@ -26,9 +28,14 @@
  $effect(()=>{try{localStorage.setItem(KEY,section);}catch{/* private mode */}});
 
  const model=new SettingsModel();
- onMount(()=>{model.load();});
+ onMount(()=>{
+  model.load();
+  // Arriving from "去设置填写" (a reference that failed for lack of a MinerU token): open the card that fixes it.
+  let focus='';try{focus=sessionStorage.getItem('settings-focus')||'';sessionStorage.removeItem('settings-focus');}catch{/* private mode */}
+  if(focus==='mineru'){section='services';setTimeout(()=>document.getElementById('settings-mineru')?.scrollIntoView({block:'start',behavior:'smooth'}),300);}
+ });
 
- const dirtyOf=(s:Section)=>s==='remote'||s==='asr'?false:s==='services'?model.servicesDirty:s==='assign'?model.assignDirty:s==='preview'?model.previewDirty:model.advancedDirty;
+ const dirtyOf=(s:Section)=>s==='remote'||s==='asr'||s==='usage'?false:s==='services'?model.servicesDirty:s==='assign'?model.assignDirty:s==='preview'?model.previewDirty:model.advancedDirty;
  const dirty=$derived(!!model.saved&&dirtyOf(section));
  const otherDirty=$derived(model.saved?sections.filter(([id])=>id!==section&&dirtyOf(id)).map(([,label])=>label):[]);
 
@@ -69,7 +76,7 @@
 <div class="settings">
  <nav class="nav" aria-label="设置分类">
   {#each sections as [id,label] (id)}
-   <button class:on={section===id} aria-current={section===id?'page':undefined} onclick={()=>{section=id;model.error='';model.message='';}}>
+   <button class:on={section===id} aria-current={section===id?'page':undefined} onclick={e=>{section=id;model.error='';model.message='';e.currentTarget.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});}}>
     {label}{#if model.saved&&dirtyOf(id)}<span class="dot" title="有未保存的修改">●</span>{/if}
    </button>
   {/each}
@@ -90,7 +97,7 @@
       <AccountCard kind="claude" {model}/>
       <AccountCard kind="chatgpt" {model}/>
       <ApiCard {model}/>
-      <section class="card">
+      <section class="card" id="settings-mineru">
        <header><h2>MinerU</h2><p>扫描版参考文献的云端识别。自带文字的 PDF 直接读取文字，不上传、不占额度；课件不会上传到 MinerU。</p></header>
        <FieldList fields={mineruFields} draft={model.mineru}/>
        {#if model.saved.hasMineruToken}<label class="check"><input type="checkbox" bind:checked={model.mineru.clearMineruToken}/>保存时清除已存 Token</label>{/if}
@@ -101,6 +108,8 @@
        <JobView job={mineruTest.state}/>
       </section>
      </div>
+    {:else if section==='usage'}
+     <UsageSection/>
     {:else if section==='assign'}
      <AssignSection {model}/>
     {:else if section==='preview'}
@@ -116,7 +125,7 @@
    {/if}
   </div>
 
-  {#if model.saved&&section!=='remote'&&section!=='asr'}
+  {#if model.saved&&section!=='remote'&&section!=='asr'&&section!=='usage'}
    <footer class="savebar">
     <span class="state" class:warn={dirty} role="status">
      {#if model.error}<span class="error">{model.error}</span>
@@ -124,32 +133,40 @@
      {:else if otherDirty.length}{otherDirty.join('、')}有未保存的修改
      {:else}{model.message||'所有修改已保存'}{/if}
     </span>
-    <button class="btn btn-primary" onclick={()=>{if(section!=='remote'&&section!=='asr')model.save(section);}} disabled={!dirty||model.saving}>{model.saving?'正在保存…':'保存'}</button>
+    <button class="btn btn-primary" onclick={()=>{if(section!=='remote'&&section!=='asr'&&section!=='usage')model.save(section);}} disabled={!dirty||model.saving}>{model.saving?'正在保存…':'保存'}</button>
    </footer>
   {/if}
  </div>
 </div>
 
 <style>
- .settings{display:grid;grid-template-columns:220px minmax(0,1fr);height:100%;min-height:0;}
- .nav{display:flex;flex-direction:column;gap:2px;padding:var(--space-4) var(--space-3);border-right:1px solid var(--line);background:var(--paper-50);}
- .nav button{display:flex;justify-content:space-between;align-items:center;height:36px;text-align:left;padding:0 var(--space-3);border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-sidebar);}
- .nav button:hover{background:var(--bg-hover);color:var(--fg);}
- .nav button.on{background:var(--bg-raised);border-color:var(--line);box-shadow:var(--shadow-card);color:var(--fg);font-weight:var(--weight-bold);}
- .dot{color:var(--status-stopped-fg);font-size:10px;}
- .main{display:flex;flex-direction:column;min-height:0;}
- .body{flex:1;overflow:auto;padding:var(--space-6) var(--space-6) 64px;}
+ .settings{display:flex;flex-direction:column;height:100%;min-height:0;}
+ /* Sections are tabs above the page, so settings never add a third column next to the app sidebar. */
+ .nav{display:flex;gap:var(--space-5);flex:none;padding:0 max(var(--space-6),calc((100% - 880px) / 2));border-bottom:1px solid var(--line);background:var(--bg-app);overflow-x:auto;}
+ .nav button{position:relative;display:flex;align-items:center;gap:6px;height:44px;padding:0;border:0;border-radius:0;background:transparent;font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-muted);white-space:nowrap;}
+ .nav button{flex:none;}
+ .nav button:hover{color:var(--fg);}
+ /* Phone width: the tabs scroll sideways; a fade at the right edge says there is more. */
+ @media (max-width:640px){.nav{padding:0 var(--space-4);gap:var(--space-4);scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,black calc(100% - 40px),transparent);mask-image:linear-gradient(to right,black calc(100% - 40px),transparent);}.nav::after{content:'';flex:none;width:24px;}}
+ .nav button.on{color:var(--accent);}
+ .nav button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--accent);}
+ .nav button:focus-visible{outline:0;box-shadow:var(--focus-ring);border-radius:4px;}
+ .dot{width:6px;height:6px;border-radius:50%;background:var(--status-stopped-fg);font-size:0;}
+ .main{flex:1;display:flex;flex-direction:column;min-height:0;}
+ .body{flex:1;overflow:auto;scrollbar-gutter:stable both-edges;padding:32px var(--space-6) 64px;}
+ .body>:global(*){max-width:880px;margin-left:auto;margin-right:auto;}
  h1{font-size:var(--text-2xl);}
- .lead{margin:var(--space-1) 0 var(--space-5);color:var(--fg-muted);font-size:var(--text-sm);font-weight:var(--weight-regular);}
- .cards{display:flex;flex-direction:column;gap:var(--space-4);max-width:880px;}
- .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
- .card header h2{font-size:var(--text-lg);}
- .card header p{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
+ .lead{margin:var(--space-2) auto var(--space-5);max-width:880px;color:var(--fg-muted);font-size:var(--text-sm);font-weight:var(--weight-regular);text-wrap:pretty;}
+ .cards{display:flex;flex-direction:column;gap:var(--card-gap);}
+ .card{padding:var(--card-pad);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
+ .card header h2{font-size:var(--text-lg);font-weight:var(--weight-heavy);}
+ .card header p{margin:var(--space-1) 0 0;max-width:640px;color:var(--fg-muted);font-size:var(--text-sm);text-wrap:pretty;}
  .check{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-sm);}
  .tests{display:flex;gap:var(--space-2);}
- .savebar{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3);padding:var(--space-3) var(--space-6);border-top:1px solid var(--line);background:var(--bg-raised);}
+ .savebar{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3);padding:var(--space-3) max(var(--space-6),calc((100% - 880px) / 2));border-top:1px solid var(--line);background:var(--bg-raised);}
  .state{font-size:var(--text-sm);color:var(--fg-muted);}
  .state.warn{color:var(--status-stopped-fg);}
  .error{color:var(--status-failed-fg);}
  .muted{color:var(--fg-muted);}
+ @media (max-width:640px){.body{padding:var(--space-5) var(--space-4) 64px;scrollbar-gutter:auto;}}
 </style>

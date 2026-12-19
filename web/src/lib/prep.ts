@@ -64,10 +64,17 @@ export function changeOutdated(change:PrepChange,q:Pick<PrepQuestion,'answer'|'s
 
 /** The answer in the course description: the text before, the quote, and after (case and spacing tolerant). */
 export function quoteParts(text:string,quote:string):[string,string,string]|null{
- if(!quote.trim())return null;
- const words=quote.trim().split(/\s+/).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/['’‘]/g,"['’‘]").replace(/["“”]/g,'["“”]'));
- const match=new RegExp(words.join('\\s+'),'i').exec(text);
- return match?[text.slice(0,match.index),match[0],text.slice(match.index+match[0].length)]:null;
+ // A part's quote joins its original sentences with " … ": the mark runs from the first to the last.
+ const pieces=quote.split(/\s+(?:…|\.\.\.)\s+/).map(p=>p.trim()).filter(Boolean);
+ if(!pieces.length)return null;
+ let start=-1,end=0;
+ for(const piece of pieces){
+  const words=piece.split(/\s+/).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/['’‘]/g,"['’‘]").replace(/["“”]/g,'["“”]'));
+  const re=new RegExp(words.join('\\s+'),'ig');re.lastIndex=end;
+  const match=re.exec(text);if(!match)return null;
+  if(start<0)start=match.index;end=match.index+match[0].length;
+ }
+ return [text.slice(0,start),text.slice(start,end),text.slice(end)];
 }
 
 export const formatTime=(iso:string)=>{const d=new Date(iso);return isNaN(+d)?'':d.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});};

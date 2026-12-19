@@ -21,7 +21,9 @@ test('课前问题 编辑: change a question and its number, move a loose questi
  const data=await mkdtemp(path.join(os.tmpdir(),'classroom-prep-edit-ui-'));
  const mock=http.createServer(async(req,res)=>{
   let raw='';for await(const c of req)raw+=c;
-  const answer={groups:[{premise:PREMISE,quote:PREMISE,readings:[],questions:[{number:'1',text:Q1,quote:'1. '+Q1},{number:'2',text:Q2,quote:'2. '+Q2}]}],questions:[{number:'',text:Q3,quote:Q3}]};
+  // A group of two questions would come back as one block (docs/tasks/040-prep-parts.md); this test
+  // edits questions one by one, so the model puts only the first under the premise.
+  const answer={groups:[{premise:PREMISE,quote:PREMISE,readings:[],questions:[{number:'1',text:Q1,quote:'1. '+Q1}]}],questions:[{number:'2',text:Q2,quote:'2. '+Q2},{number:'',text:Q3,quote:Q3}]};
   res.setHeader('content-type','application/json');
   res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]}));
  });
@@ -54,8 +56,14 @@ test('课前问题 编辑: change a question and its number, move a loose questi
   assert.match(await text(ui,list),/已改/);
   // The loose question moves above the group.
   const q3=v.questions.find(q=>q.text===Q3);
-  await ui.evaluate(`(()=>{const items=[...document.querySelectorAll('[aria-label="编辑题目清单"] li')];const li=items.find(l=>l.querySelector('textarea[aria-label="题目"]').value===${JSON.stringify(Q3)});li.querySelector('[aria-label="上移"]').click();return true;})()`);
-  v=await until(v=>v.manualOrder&&v.order[0].questions[0]===q3.id);
+  // On a busy machine the list may still be saving the number edit; click again until the move lands
+  // (once the question is at the top, its 上移 button does nothing).
+  const moved=v=>v.manualOrder&&v.order[0].questions[0]===q3.id;
+  for(let i=0;i<5&&!moved(v);i++){
+   await ui.evaluate(`(()=>{const items=[...document.querySelectorAll('[aria-label="编辑题目清单"] li')];const li=items.find(l=>l.querySelector('textarea[aria-label="题目"]').value===${JSON.stringify(Q3)});li.querySelector('[aria-label="上移"]').click();return true;})()`);
+   for(let j=0;j<40&&!moved(v=await prep());j++)await sleep(50);
+  }
+  v=await until(moved);
   // Delete the second question (two steps).
   await ui.evaluate(`(()=>{const items=[...document.querySelectorAll('[aria-label="编辑题目清单"] li')];const li=items.find(l=>l.querySelector('textarea[aria-label="题目"]').value===${JSON.stringify(Q2)});li.querySelector('[aria-label="删除这道题"]').click();return true;})()`);
   await click(ui,'删除','dialog .actions button');

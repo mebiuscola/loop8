@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {flipMenu} from '../../lib/menu-flip';
  import {untrack,onDestroy} from 'svelte';
  import Icon from '../Icon.svelte';
  import StatusBadge from '../StatusBadge.svelte';
@@ -15,7 +16,7 @@
  import {router,courseHref} from '../../lib/router.svelte';
  import {store} from '../../lib/store.svelte';
  import {askContext} from '../../lib/ask-context.svelte';
- import {coursewareStatus,referenceStatus,type MaterialStatus} from '../../lib/reading';
+ import {coursewareStatus,referenceStatus,parseFailure,type MaterialStatus} from '../../lib/reading';
  import {isActive,lockText,pdfTaskKey,taskStage,taskWord} from '../../lib/task-controls';
  import {taskDisplay,taskLabel} from '../../lib/status';
  import {citations} from '../../lib/citations.svelte';
@@ -50,7 +51,8 @@
  const readers=$derived(readerCache.data),loadError=$derived(readerCache.errors);
  function load(k:Kind,id:string,force=false){const f=files[k].find(x=>x.id===id);if(f)return readerCache.load(project,k,f,force);}
  $effect(()=>{
-  const all=[...files.ppt.map(f=>['ppt',f] as const),...files.ref.map(f=>['ref',f] as const)];
+  // A reference that is not parsed yet has nothing to read (the server answers 400), so it is not asked for.
+  const all=[...files.ppt.map(f=>['ppt',f] as const),...files.ref.filter(f=>f.parsed).map(f=>['ref',f] as const)];
   const signatures=all.map(([k,f])=>readerSignature(project,k,f));
   // untrack: loading writes the cache, which must not re-run this effect.
   untrack(()=>{signatures;for(const [k,f] of all)readerCache.load(project,k,f);});
@@ -85,6 +87,13 @@
  const defaults={ppt:{original:true,translation:true,notes:true},ref:{original:true,translation:true,notes:false}};
  let columns=$state((()=>{try{return {...defaults,...JSON.parse(localStorage.getItem(COLS_KEY)||'{}')};}catch{return defaults;}})());
  $effect(()=>{try{localStorage.setItem(COLS_KEY,JSON.stringify(columns));}catch{/* private mode */}});
+ // A phone-wide window shows one column at a time; the toolbar toggles become a one-of choice there.
+ // The desktop column choice is kept as it was (design review round 2, P0-C).
+ let phone=$state(typeof matchMedia==='function'&&matchMedia('(max-width: 640px)').matches);
+ $effect(()=>{const q=matchMedia('(max-width: 640px)'),fit=()=>phone=q.matches;q.addEventListener('change',fit);return ()=>q.removeEventListener('change',fit);});
+ let phoneCol=$state<'original'|'translation'|'notes'>('translation');
+ $effect(()=>{if(citeFocus)phoneCol='translation';});
+ const view=$derived(phone?{original:phoneCol==='original',translation:phoneCol==='translation',notes:phoneCol==='notes'}:null);
 
  // Page position: the reader reports the page in view; we record it in the URL and offer it to Ask.
  let page=$state(1),pageCount=$state(0),seq=0;
@@ -93,7 +102,10 @@
  const total=$derived(current?(kind==='ppt'?Math.max((current as CR).pages.length,(current as CR).nativePageCount||0,preview?.status?.pages||0):pageCount):0);
  // The printed page number of the reference page in view, next to the PDF page number.
  const printed=$derived(kind==='ref'&&current?(current as RR).paragraphs.find(p=>p.pageIndex===page-1&&p.printedPage)?.printedPage||'':'');
- function onPage(n:number){
+ // A reader reports the page at the top of its view; a report from a reader that is no longer the open material
+ // (it may fire once more while the route moves on) must not write its page over the new address.
+ function onPage(n:number,sourceId:string){
+  if(!file||sourceId!==file.id)return;
   page=n;
   if(file){router.remember(href(kind,file.id,n));readerCache.setPage(project.id,kind,file.id,n);}
  }
@@ -152,7 +164,7 @@
    return status.kind==='idle'?'生成本周课件导读':status.kind==='stale'?'更新本周课件导读':'继续生成导读';
   }
   if(needsReparse)return (current as RR).pdf?'重新解析 PDF':null;
-  if(!file.parsed)return /\.pdf$/i.test(file.name)?'解析 PDF':null;
+  if(!file.parsed)return /\.pdf$/i.test(file.name)?(file.parseStatus==='failed'?'重新解析':'解析 PDF'):null;
   if(status.kind==='done'||status.text==='读取中…')return null;
   return status.kind==='idle'?'翻译这份文献':status.kind==='stale'?'重新翻译':'补译剩余';
  });
@@ -204,13 +216,28 @@
  });
  // A drawing started by opening the deck is followed until it is done.
  $effect(()=>{if(kind==='ppt'&&(current as CR|null)?.drawnBy?.kind==='converting'&&preview&&!['queued','running'].includes(preview.status?.status||''))untrack(()=>preview?.refresh());});
- const drawnNote=$derived.by(()=>{
-  const d=kind==='ppt'?(current as CR|null)?.drawnBy:null;if(!d)return '';
-  if(d.kind==='converting')return '正在用 PowerPoint 绘制原页…完成前显示近似图。';
-  if(d.kind==='approximate')return '原页为近似绘制（非 PowerPoint）'+(d.reason?'：'+d.reason:'。');
-  if(d.kind==='pdf')return d.engine==='原始 PDF'?'':'原页按 PDF 绘制'+(d.engine?'（'+d.engine+'）':'')+'。';
-  return '';
+ // Something more pressing than the facts below is being said in the notice line.
+ const hasLead=$derived(!!(actionError||focusHere&&focus?.message||isActive(task)&&taskStage(task)||kind==='ppt'&&materialLock));
+ // Plain-language facts about how this material is shown (C8, D2): one is said, the rest fold away.
+ const about=$derived.by(()=>{
+  const out:{text:string;detail?:string;preview?:boolean}[]=[];
+  const cr=kind==='ppt'?current as CR|null:null,rr=kind==='ref'?current as RR|null:null;
+  const d=cr?.drawnBy;
+  if(d?.kind==='converting')out.push({text:'正在用 PowerPoint 重画原页，完成前先显示近似效果。',preview:true});
+  else if(d?.kind==='approximate')out.push({text:'原页是近似效果，个别字体和版式可能和 PowerPoint 里略有不同。',detail:d.reason||'',preview:true});
+  else if(d?.kind==='pdf'&&d.engine!=='原始 PDF')out.push({text:'原页由 PDF 生成。',detail:d.engine||'',preview:true});
+  // Not when the original could not be drawn at all: then nothing is known to have changed (review round 2).
+  if(cr?.learningStale&&status?.kind==='done'&&!cr.previewIssue){const n=cr.pages.filter(p=>p.learningStale).length;out.push({text:cr.drawnBy?.kind==='powerpoint'?n+' 页的导读按旧的原页生成，可在该页 ⋯ 里重新生成。':'原页已更新，'+n+' 页的导读可以重新生成。'});}
+  for(const note of cr?.notes||[])out.push({text:'缺少原页用到的字体，装上后原页会更准确。',detail:note});
+  if(cr?.previewIssue)out.push({text:'原页预览没有完全显示。',detail:cr.previewIssue,preview:true});
+  if(rr?.sourceWarnings?.missingPages?.length)out.push({text:'有 '+rr.sourceWarnings.missingPages.length+' 页原文没能读出来，可在 ⋯ 里补全。'});
+  if(kind==='ppt'&&list.length>1&&action)out.push({text:'课件导读按整周生成，会一起处理本周全部课件。'});
+  return out;
  });
+ // Notes about how the original page is drawn (近似效果 etc.) are not said in the notice line: they
+ // live under ⋯ › 关于这份材料, next to 原页预览… (design review 2026-12-13). Other facts: one is said.
+ const lead=$derived(hasLead?null:about.find(a=>!a.preview)??null);
+ const aboutRest=$derived(about.filter(a=>a!==lead));
  let dialog=$state<''|'preview'|'trial'|'retry'>(''),dialogPage=$state(0);
  function openDialog(kind:'preview'|'trial'|'retry',pageIndex=page-1){menuOpen=false;dialogPage=pageIndex;dialog=kind;}
 </script>
@@ -218,7 +245,7 @@
 <svelte:window onclick={outside} onkeydown={e=>{if(e.key==='Escape')menuOpen=false;}}/>
 
 <div class="read">
- <div class="toolbar">
+ <div class="ws-toolbar">
   {#if back}<a class="btn btn-quiet back" href={back.hash}>← 回到 {back.label}</a>{/if}
   <div class="seg" role="tablist" aria-label="材料类型">
    <a role="tab" href={href('ppt')} aria-selected={kind==='ppt'} class:on={kind==='ppt'}>课件</a>
@@ -229,6 +256,7 @@
    <select aria-label="选择材料" value={file?.id} onchange={e=>{const id=(e.currentTarget as HTMLSelectElement).value;router.go(href(kind,id,readerCache.lastPage(project.id,kind,id)));}}>
     {#each list as f (f.id)}<option value={f.id}>{f.name}</option>{/each}
    </select>
+   {#if !(kind==='ref'&&file&&!file.parsed)}
    <div class="pager" aria-label="翻页">
     <button class="btn btn-quiet icon" onclick={()=>goPage(page-1)} disabled={page<=1} title="上一页"><Icon name="chevron-left" size={16}/></button>
     <input aria-label="页码" type="number" min="1" max={total||1} value={page} onchange={e=>goPage(Number((e.currentTarget as HTMLInputElement).value))}/>
@@ -236,26 +264,41 @@
     {#if printed}<span class="printed" title="书上印的页码">印刷页 {printed}</span>{/if}
     <button class="btn btn-quiet icon" onclick={()=>goPage(page+1)} disabled={!total||page>=total} title="下一页"><Icon name="chevron-right" size={16}/></button>
    </div>
-   <fieldset class="cols" aria-label="显示"><span class="cols-label">显示</span><span class="seg multi">
+   {#if phone}
+   <fieldset class="cols" aria-label="显示"><span class="seg seg-sm multi">
+    <label><input type="radio" name="phone-col" value="original" bind:group={phoneCol}/>原页</label>
+    <label><input type="radio" name="phone-col" value="translation" bind:group={phoneCol}/>译文</label>
+    {#if kind==='ppt'}<label><input type="radio" name="phone-col" value="notes" bind:group={phoneCol}/>细读</label>{/if}
+   </span></fieldset>
+   {:else}
+   <fieldset class="cols" aria-label="显示"><span class="seg seg-sm multi">
     <label><input type="checkbox" bind:checked={columns[kind].original}/>原页</label>
     <label><input type="checkbox" bind:checked={columns[kind].translation}/>译文</label>
     {#if kind==='ppt'}<label><input type="checkbox" bind:checked={columns.ppt.notes}/>细读</label>{/if}
    </span></fieldset>
+   {/if}
+   {/if}
   {/if}
 
   <div class="end">
+   {#if file&&status}{@const display=taskDisplay(task)||taskDisplay(pdfTask?.status==='cancelled'?pdfTask:undefined)||status}<span class="st" class:idle={display.kind==='idle'}><StatusBadge kind={display.kind} text={display.text}/></span>{/if}
    {#if task&&isActive(task)}<TaskButtons courseId={project.id} {taskKey} {task} primary disabled={starting}/>
-   {:else if action}<button class="btn btn-primary" onclick={start} disabled={starting}>{starting?'正在开始…':action}</button>{/if}
+   {:else if action}<button class="btn btn-primary" onclick={start} disabled={starting}><Icon name="spark" size={16}/>{starting?'正在开始…':action}</button>{/if}
    <div class="menu" bind:this={menuWrap}>
     <button class="btn icon" onclick={()=>menuOpen=!menuOpen} aria-haspopup="menu" aria-expanded={menuOpen} title="更多" aria-label="阅读更多操作">⋯</button>
     {#if menuOpen}
-     <div class="menu-list" role="menu">
+     <div class="menu-list" role="menu" use:flipMenu>
       {#if file&&kind==='ppt'}<a role="menuitem" href={api.sourceUrl(project.id,file.id)}>下载原件</a>{/if}
       {#if file&&kind==='ref'}<a role="menuitem" href={api.referenceFileUrl(project.id,file.id)} target="_blank" rel="noopener">打开原始 PDF <Icon name="external" size={12}/></a>{/if}
       {#if file&&kind==='ref'&&untranslated&&!isActive(translationTask)&&status?.kind!=='stale'}
        <div class="menu-sep" role="separator"></div>
        <span class="menu-label">高级</span>
        <button role="menuitem" onclick={()=>openDialog('retry')}>用其他模型补译…</button>
+      {/if}
+      {#if file&&aboutRest.length}
+       <div class="menu-sep" role="separator"></div>
+       <span class="menu-label">关于这份材料</span>
+       {#each aboutRest as n,i (i)}<p class="menu-note" title={n.detail||undefined}>{n.text}</p>{/each}
       {/if}
       {#if file&&kind==='ppt'}
        <div class="menu-sep" role="separator"></div>
@@ -269,51 +312,52 @@
   </div>
  </div>
 
- {#if !file&&focusHere&&focus?.message}<div class="statusline"><span class="note cite-msg" role="status">{focus.message}</span></div>{/if}
- {#if file&&status}
-  {@const display=taskDisplay(task)||taskDisplay(pdfTask?.status==='cancelled'?pdfTask:undefined)||status}
-  <div class="statusline">
-   <StatusBadge kind={display.kind} text={display.text}/>
-   {#if isActive(task)&&taskStage(task)}<span class="note">{taskStage(task)}</span>{/if}
+ {#if !file&&focusHere&&focus?.message}<div class="ws-notice"><span class="cite-msg" role="status">{focus.message}</span></div>{/if}
+ {#if file&&status&&(actionError||focusHere&&focus?.message||isActive(task)&&taskStage(task)||otherTasks.length||kind==='ppt'&&materialLock||lead)}
+  <div class="ws-notice" class:warn={!!actionError}>
+   {#if actionError}<ErrorNote text={actionError}/>{/if}
+   {#if focusHere&&focus?.message}<span class="cite-msg" role="status">{focus.message}</span>
+   {:else if !actionError}
+    {#if isActive(task)&&taskStage(task)}<span>{taskStage(task)}</span>
+    {:else if kind==='ppt'&&materialLock}<span>{materialLock}</span>
+    {:else if lead}<span title={lead.detail||undefined}>{lead.text}</span>
+    {/if}
+   {/if}
    {#each otherTasks as other (other.key)}
-    <span class="note task-line">{taskLabel(other.key).action} · {taskWord(other.task)}{taskStage(other.task)?' · '+taskStage(other.task):''}
+    <span class="task-line">{taskLabel(other.key).action} · {taskWord(other.task)}{taskStage(other.task)?' · '+taskStage(other.task):''}
      <TaskButtons courseId={project.id} taskKey={other.key} task={other.task}/>
     </span>
    {/each}
-   {#if kind==='ppt'&&materialLock}<span class="note">{materialLock}</span>{/if}
-   {#if kind==='ppt'&&current&&(current as CR).learningStale&&status.kind==='done'}
-    {@const n=(current as CR).pages.filter(p=>p.learningStale).length}
-    <span class="note">{(current as CR).drawnBy?.kind==='powerpoint'?'原页已改用 PowerPoint 绘制，'+n+' 页的导读是按旧图生成的，可在该页 ⋯ 中重新生成。':'原页渲染方式更新过，'+n+' 页的导读是按旧版原页生成的，内容通常仍可用。'}</span>
-   {/if}
-   {#each kind==='ppt'&&current?(current as CR).notes||[]:[] as note (note)}<span class="note">{note}。安装这些字体后，原页显示会更准确。</span>{/each}
-   {#if drawnNote}<span class="note">{drawnNote} <button class="link" onclick={()=>openDialog('preview')}>原页预览…</button></span>{/if}
-   {#if kind==='ppt'&&current&&(current as CR).previewIssue}<span class="note">原页预览：{(current as CR).previewIssue}</span>{/if}
-   {#if kind==='ref'&&current&&(current as RR).sourceWarnings?.missingPages?.length}<span class="note">有 {(current as RR).sourceWarnings!.missingPages!.length} 页原文未能解析</span>{/if}
-   {#if kind==='ppt'&&list.length>1&&action}<span class="note">课件导读按整周生成，会处理本周全部课件。</span>{/if}
-   {#if focusHere&&focus?.message}<span class="note cite-msg" role="status">{focus.message}</span>{/if}
-   {#if actionError}<ErrorNote text={actionError}/>{/if}
   </div>
  {/if}
 
  <div class="body">
   {#if !list.length}
-   <div class="empty">
+   <div class="empty-card">
     <h2>{kind==='ppt'?'本周还没有课件':'本周还没有参考文献'}</h2>
-    <p>在"本周"页添加文件后会出现在这里。</p>
-    <a class="btn btn-primary" href={courseHref(project.id,'overview')}>去本周页添加文件</a>
+    <p>{kind==='ppt'?'课件（PPT 或 PDF）添加到本周后，会在这里逐页对照原页、译文和细读。':'参考文献（PDF）添加到本周后，会在这里逐页对照原文和译文。'}</p>
+    <div class="actions"><a class="btn btn-primary" href={courseHref(project.id,'overview')}>去本周页添加文件</a></div>
    </div>
   {:else if file&&loadError[keyOf(kind,file.id)]}
-   <div class="empty"><h2>无法读取这份材料</h2><p>{loadError[keyOf(kind,file.id)]}</p><button class="btn" onclick={()=>load(kind,file.id,true)}>重试</button></div>
+   <div class="empty-card"><h2>无法读取这份材料</h2><p>{loadError[keyOf(kind,file.id)]}</p><div class="actions"><button class="btn" onclick={()=>load(kind,file.id,true)}>重试</button></div></div>
+  {:else if file&&kind==='ref'&&!file.parsed}
+   {#if file.parseStatus==='failed'}
+    {@const why=parseFailure(file.error)}
+    <!-- Failed: the reason in plain words and what fixes it; the toolbar's 重新解析 is the one main button. -->
+    <div class="empty-card"><h2>这份参考文献解析失败</h2><p>{why.reason}</p>{#if why.settings}<div class="actions"><a class="btn" href="#/settings" onclick={()=>{try{sessionStorage.setItem('settings-focus','mineru');}catch{/* private mode */}}}>去设置填写</a></div>{/if}</div>
+   {:else}
+    <div class="empty-card"><h2>{file.parseStatus==='running'?'这份参考文献正在解析':'这份参考文献还没有解析'}</h2><p>{file.parseStatus==='running'?'解析完成后，这里会逐页对照原文和译文。':'点上方“解析 PDF”，完成后这里会逐页对照原文和译文。'}</p></div>
+   {/if}
   {:else if !current}
    <p class="loading">正在读取…</p>
   {:else if kind==='ppt'}
    {#key file?.id}
-    <CoursewareReader projectId={project.id} reader={current as CR} columns={columns.ppt} {jump} onpage={onPage}
+    <CoursewareReader projectId={project.id} reader={current as CR} columns={view??columns.ppt} {jump} onpage={onPage}
      mode={preview?.mode} pdf={preview?.pdf} pptx={preview?.pptx} reload={preview?.reload} pageCount={preview?.status?.pages||0} oncheck={checkHint} checkLocked={!!materialLock} {generating} redoLocked={isActive(file?.aiTask)} onredo={redo} ontrial={i=>openDialog('trial',i)}/>
    {/key}
   {:else}
    {#key file?.id}
-    <ReferenceReader projectId={project.id} reader={current as RR} columns={columns.ref} {jump} cite={citeFocus} onpage={onPage} onpages={n=>pageCount=n}
+    <ReferenceReader projectId={project.id} reader={current as RR} columns={view??columns.ref} {jump} cite={citeFocus} onpage={onPage} onpages={n=>pageCount=n}
      canRepair={!!file?.pdfRepairSource} repairLocked={starting||!!materialLock||isActive(pdfTask)} onrepair={repairPage}/>
    {/key}
   {/if}
@@ -325,29 +369,30 @@
 {#if dialog==='trial'&&file}<TrialDialog projectId={project.id} sourceId={file.id} fileName={file.name} pageIndex={dialogPage} onclose={()=>dialog=''}/>{/if}
 
 <style>
- .read{display:flex;flex-direction:column;height:100%;min-height:0;}
+ .read{display:flex;flex-direction:column;height:100%;min-height:0;container-type:inline-size;}
+ /* A narrower work area keeps the toolbar on one line: the primary button already says what is missing. */
  .task-line{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);}
- .toolbar{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;min-height:56px;padding:var(--space-2) var(--space-5);background:var(--bg-app);border-bottom:1px solid var(--line);}
  select{min-width:0;max-width:340px;font-size:var(--text-sm);}
  .pager{display:flex;align-items:center;gap:var(--space-1);font-size:var(--text-sm);color:var(--fg-muted);}
  .printed{margin-left:var(--space-1);white-space:nowrap;}
  .pager input{width:52px;padding:0 4px;text-align:center;-moz-appearance:textfield;appearance:textfield;}
  .pager input::-webkit-inner-spin-button,.pager input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
  .cols{display:flex;align-items:center;gap:var(--space-2);margin:0;padding:0;border:0;}
- .cols-label{font-size:var(--text-xs);font-weight:var(--weight-bold);color:var(--fg-muted);}
  .seg.multi>label{position:relative;}
- /* The column toggles: several can be on at once, each a pill that lights up when on. */
- .seg.multi>label:has(input:checked){color:var(--accent-strong);}
+ /* The column toggles can be on together: an on toggle is accent text on an accent tint, an off one plain. */
+ .seg.multi>label:has(input:checked){background:var(--accent-soft);color:var(--accent-strong);box-shadow:none;}
+ /* In a narrower work area a "not started" chip gives way: the primary button next to it already says what is missing. */
+ /* Groups in the toolbar are set apart by a thin rule. */
+ .pager,.cols{padding-left:var(--space-3);border-left:1px solid var(--line);}
+ @container (max-width:600px){select{flex:1 1 100%;max-width:none;}}
+ @container (max-width:1000px){.st.idle:has(+ .btn-primary){display:none;}.pager,.cols{border-left:0;padding-left:0;}}
+ .seg.multi>label:has(input[type=radio]){position:relative;}
+ .seg.multi input[type=radio]{position:absolute;opacity:0;pointer-events:none;}
  .end{margin-left:auto;display:flex;align-items:center;gap:var(--space-2);}
  .menu{position:relative;}
- .statusline{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;min-height:44px;padding:var(--space-2) var(--space-5);border-bottom:1px solid var(--line);background:var(--paper-50);font-size:var(--text-sm);}
- .note{color:var(--fg-muted);}
- .note.cite-msg{color:var(--fg);}
+ .menu-note{margin:0;padding:4px 12px;max-width:300px;font-size:var(--text-xs);line-height:1.5;color:var(--fg-muted);white-space:normal;}
+ .cite-msg{color:var(--fg);}
  .back{flex:none;color:var(--accent-strong);}
- .link{border:0;background:none;padding:0;color:var(--accent);font-size:inherit;cursor:pointer;}
  .body{flex:1;min-height:0;position:relative;}
- .empty{max-width:520px;margin:var(--space-6) auto;padding:0 var(--space-4);}
- .empty h2{font-size:var(--text-lg);margin-bottom:var(--space-2);}
- .empty p{color:var(--fg-muted);}
  .loading{padding:var(--space-5);color:var(--fg-muted);}
 </style>

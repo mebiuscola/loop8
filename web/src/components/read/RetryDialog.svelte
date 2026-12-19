@@ -27,7 +27,7 @@
 </script>
 
 <Modal title="用其他模型补译" {onclose} {busy}>
- <p>{fileName} · 还有 {remaining} 段没有译文。只补译这些段落，已完成的译文保留；"模型分配"中的设置不变。</p>
+ <p>{fileName} · 还有 {remaining} 段没有译文。只补译这些段落，已完成的译文保留；“模型分配”中的设置不变。</p>
  {#if loading}<p class="muted">正在读取模型…</p>
  {:else if profiles.length}
   <label class="field"><span>补译使用的模型</span>

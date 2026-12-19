@@ -10,8 +10,9 @@
  import AddNote from '../notes/AddNote.svelte';
  import {placeNotes,marksFor,type NoteAnchor,type NoteSide} from '../../lib/notes';
  import {notes} from '../../lib/notes.svelte';
+ import {alignSentences,counterpart,type SentencePairs} from '../../lib/sentence-align';
 
- let {projectId,reader,columns,jump,cite=null,onpage,onpages,canRepair,repairLocked,onrepair}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};cite?:{key:string;excerpt:string|null;side?:'original'|'translation';seq:number}|null;onpage:(n:number)=>void;onpages:(n:number)=>void;canRepair:boolean;repairLocked:boolean;onrepair:(index:number,restore:boolean)=>void}=$props();
+ let {projectId,reader,columns,jump,cite=null,onpage,onpages,canRepair,repairLocked,onrepair}:{projectId:string;reader:ReferenceReader;columns:{original:boolean;translation:boolean};jump:{page:number;seq:number};cite?:{key:string;excerpt:string|null;side?:'original'|'translation';seq:number}|null;onpage:(n:number,sourceId:string)=>void;onpages:(n:number)=>void;canRepair:boolean;repairLocked:boolean;onrepair:(index:number,restore:boolean)=>void}=$props();
  let confirmPage=$state<number|null>(null);
 
  // 我的笔记 on this reference, found again by their words in the current paragraphs.
@@ -71,7 +72,7 @@
   const observer=new IntersectionObserver(entries=>{
    for(const e of entries){const n=Number((e.target as HTMLElement).dataset.page);if(e.isIntersecting)visible.add(n);else visible.delete(n);}
    if(!visible.size||Math.abs(scroller.scrollTop-jumpTop)<2)return;
-   onpage(Math.min(...visible));
+   onpage(Math.min(...visible),reader.sourceId);
   },{root:scroller,rootMargin:'-40px 0px -60% 0px'});
   const watch=()=>scroller.querySelectorAll('section[data-page]').forEach(s=>observer.observe(s));
   watch();
@@ -141,18 +142,90 @@
   });
  });
  onMount(()=>()=>{(globalThis as {CSS?:{highlights?:Map<string,unknown>}}).CSS?.highlights?.delete('cite-excerpt');});
+
+ // ---- Sentence pairs (card 037): click or select words in a paragraph's original or translation,
+ // and the matching sentences on both sides are marked. Pairs are worked out in the browser from the
+ // two texts (lib/sentence-align.ts); the marks are CSS highlights, so the reader's own selection,
+ // my notes and the concept underlines are left as they are.
+ const byKey=$derived(new Map(reader.paragraphs.map(p=>[p.key,p])));
+ const pairCache=new Map<string,{en:string;zh:string;pairs:SentencePairs}>();
+ function pairsOf(para:ReferenceParagraph){
+  const hit=pairCache.get(para.key);
+  if(hit&&hit.en===para.english&&hit.zh===para.chinese)return hit.pairs;
+  const pairs=alignSentences(para.english,para.chinese);
+  pairCache.set(para.key,{en:para.english,zh:para.chinese,pairs});
+  return pairs;
+ }
+ const highlights=()=>(globalThis as {CSS?:{highlights?:Map<string,unknown>}}).CSS?.highlights;
+ let pairShown='';
+ function clearPairs(){highlights()?.delete('sentence-pair');pairShown='';}
+ /** Characters of the element's text before (node, offset). */
+ function textOffset(el:HTMLElement,node:Node,offset:number){
+  const r=document.createRange();r.selectNodeContents(el);
+  try{r.setEnd(node,offset);}catch{return 0;}
+  return r.toString().length;
+ }
+ /** A DOM range over characters [from, to) of the element's text. */
+ function textRange(el:HTMLElement,from:number,to:number){
+  const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let at=0,range:Range|null=null;
+  for(let n=walker.nextNode() as Text|null;n;n=walker.nextNode() as Text|null){
+   const end=at+n.data.length;
+   if(!range&&from<end||!range&&from===end&&from===to){range=document.createRange();range.setStart(n,from-at);}
+   if(range&&to<=end){range.setEnd(n,to-at);return range;}
+   at=end;
+  }
+  return null;
+ }
+ function linkSentences(){
+  const sel=getSelection(),H=(globalThis as {Highlight?:new(...r:Range[])=>unknown}).Highlight,registry=highlights();
+  if(!registry||!H)return;
+  if(!sel?.rangeCount){clearPairs();return;}
+  const range=sel.getRangeAt(0);
+  if(!scroller.contains(range.commonAncestorContainer)){clearPairs();return;}
+  const ranges:Range[]=[],shown:string[]=[];
+  const sides=[...scroller.querySelectorAll<HTMLElement>('.para > .en, .para > .zh:not(.earlier)')].filter(el=>range.intersectsNode(el)).slice(0,40);
+  for(const el of sides){
+   const box=el.parentElement!,para=byKey.get(box.dataset.key||'');
+   if(!para?.chinese)continue;
+   const side=el.classList.contains('en')?'en':'zh',otherEl=box.querySelector<HTMLElement>(side==='en'?':scope > .zh':':scope > .en');
+   const text=side==='en'?para.english:para.chinese;
+   if(!otherEl||el.textContent!==text||otherEl.textContent!==(side==='en'?para.chinese:para.english))continue;
+   const from=el.contains(range.startContainer)?textOffset(el,range.startContainer,range.startOffset):0;
+   const to=el.contains(range.endContainer)?textOffset(el,range.endContainer,range.endOffset):text.length;
+   const pairs=pairsOf(para),found=counterpart(pairs,side,from,to);
+   if(!found.other.length)continue;
+   const add=(target:HTMLElement,spans:{start:number;end:number}[],list:number[])=>{for(const i of list){const r=textRange(target,spans[i].start,spans[i].end);if(r)ranges.push(r);}};
+   add(el,pairs[side],found.own);add(otherEl,pairs[side==='en'?'zh':'en'],found.other);
+   shown.push(para.key+':'+side+':'+found.own.join(','));
+  }
+  const id=shown.join('|');
+  // A second click on the same sentence takes the marks away.
+  if(!ranges.length||range.collapsed&&id===pairShown){clearPairs();return;}
+  registry.set('sentence-pair',new H(...ranges));pairShown=id;
+ }
+ function onPointerUp(e:PointerEvent){
+  if(e.button!==0||(e.target as HTMLElement).closest?.('button,a,mark,.concept-term,input,textarea,[role="button"]'))return;
+  // After the browser has placed the caret or finished the selection.
+  setTimeout(linkSentences,0);
+ }
+ function onKeyUp(e:KeyboardEvent){
+  if(e.key==='Escape'){clearPairs();return;}
+  if(e.shiftKey&&e.key.startsWith('Arrow'))linkSentences();
+ }
+ onMount(()=>clearPairs);
 </script>
 
-<div class="scroller" bind:this={scroller}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="scroller" bind:this={scroller} onpointerup={onPointerUp} onkeyup={onKeyUp}>
  <div class="colhead" style:grid-template-columns={template}>
-  {#if columns.original&&reader.pdf}<span class="kind original">原页</span>{/if}
-  {#if columns.translation}<span class="kind translation">双语译文</span>{/if}
+  {#if columns.original&&reader.pdf}<span class="source-label">原页</span>{/if}
+  {#if columns.translation}<span class="source-label translation">双语译文</span>{/if}
  </div>
  {#if pdfError}<p class="warn">{pdfError}</p>{/if}
  {#if !reader.pdf&&columns.original}<p class="warn">这份参考文献没有可显示的原始 PDF，只显示文字。</p>{/if}
  {#if !shown}<p class="empty">请在上方至少勾选一栏。</p>{/if}
  {#if columns.translation&&mine.lost.length}<LostNotes items={mine.lost}/>{/if}
- {#if reader.terminology&&columns.translation}
+ {#if reader.terminology&&columns.translation&&(reader.terminology.terms.length||reader.terminology.status!=='complete'||!reader.terminology.current)}
   {@const g=reader.terminology}
   <!-- AI-compiled from this reference only; kept apart from the original and the translation. -->
   <details class="glossary">
@@ -241,10 +314,7 @@
 
 <style>
  .scroller{position:absolute;inset:0;overflow:auto;padding:0 var(--space-4) var(--space-6);}
- .colhead{position:sticky;top:0;z-index:2;display:grid;gap:var(--space-4);padding:var(--space-2) 0;background:var(--bg-app);border-bottom:1px solid var(--line);}
- .kind{font-size:var(--text-xs);font-weight:var(--weight-medium);}
- .kind.original{color:var(--kind-original);}
- .kind.translation{color:var(--kind-translation);}
+ .colhead{position:sticky;top:0;z-index:2;display:grid;gap:var(--space-4);padding:var(--space-3) 0 var(--space-2);background:var(--bg-app);border-bottom:1px solid var(--line);}
  section{padding:var(--space-3) 0 var(--space-4);border-bottom:1px solid var(--line);}
  .pagehead{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-2);font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--fg-muted);}
  .row{display:grid;gap:var(--space-4);align-items:start;}
@@ -258,8 +328,8 @@
  /* The paragraph a Deep Dive citation points to: a stronger line that stays, and a short flash. */
  .para.cited{border-left:3px solid var(--accent);}
  .para.flash{background:var(--accent-soft);transition:background .6s;}
- .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-size:var(--text-md);color:var(--ink-700);}
- .zh{margin:0;font-size:var(--text-md);}
+ .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.7;color:var(--fg);}
+ .zh{margin:0;font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.7;color:var(--fg-secondary);}
  .zh.earlier{color:var(--fg-muted);}
  .missing{margin:0;font-size:var(--text-sm);color:var(--fg-subtle);}
  .carry{margin:var(--space-1) 0 0;font-size:var(--text-sm);color:var(--fg-subtle);}
@@ -271,7 +341,7 @@
  .ai{margin-right:var(--space-2);font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--kind-analysis);}
  .glossary dl{margin:var(--space-2) 0 0;max-height:320px;overflow:auto;display:grid;gap:var(--space-1);}
  .term{display:grid;grid-template-columns:minmax(120px,220px) 1fr;gap:var(--space-3);padding:var(--space-1) 0;border-bottom:1px solid var(--line);}
- .term dt{font-family:var(--font-reading);color:var(--ink-700);}
+ .term dt{font-family:var(--font-reading);font-weight:var(--weight-reading);color:var(--ink-700);}
  .term dd{margin:0;display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-2);align-items:baseline;}
  .term small{color:var(--fg-muted);font-size:var(--text-xs);}
  .alt{color:var(--fg-muted);}

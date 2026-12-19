@@ -1,4 +1,4 @@
-// 卡 034。全部文件均在临时目录内生成。
+// 卡 043（原卡 034）。全部文件均在临时目录内生成。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';

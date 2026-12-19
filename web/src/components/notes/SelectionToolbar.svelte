@@ -1,6 +1,6 @@
 <script lang="ts">
- // Selecting words in an original, a translation or a transcript offers "划线" and "批注" next to them;
- // on an original also "加入概念索引" and "归到条目…" (docs/tasks/016-concept-index-ui.md).
+ // Selecting words in an original, a translation or a transcript offers “划线” and “批注” next to them;
+ // on an original also “加入概念索引” and “归到条目…” (docs/tasks/016-concept-index-ui.md).
  import {onMount} from 'svelte';
  import {notes,selectionMark} from '../../lib/notes.svelte';
  import {ApiError} from '../../lib/api';

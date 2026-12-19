@@ -48,8 +48,8 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 - 提交前看 `git status` 和 `git diff --cached --stat`，确认没有这些文件；发现已暂存时取消暂存并告诉用户。
 - 开发助手可能会自动读取或索引工作区：不要主动打开、搜索或引用这些文件的内容；需要了解真实数据时按下方"查看真实数据"的规定做，只输出数字和结构。
 - 报错、日志、测试输出和提交信息里不写入这些文件中的内容、密钥或令牌。
-- **课程资料测试副本（用户 2026-11-30 同意）：** Claude 用 `scripts/copy-test-data.ps1` 把 `data/classes`（各周的原件、解析结果、输出和缓存）复制到 `D:\classroom-testdata`；**不复制** `settings.json`、`.chatgpt-*`、`diagnostics/`、`.env`。Codex 可以读取和改动这份副本来测试（例如 `runtime\node.exe scripts/test-server.mjs --data D:\classroom-testdata`；运行时 `scripts/codex-run.ps1 -TestData D:\classroom-testdata` 让沙盒能写入它），用户知道这会让 Codex 读到课程内容。仍然：只用副本、绝不碰 `data/`；副本里没有模型设置，不调用任何模型；不把课程正文写进代码、测试、提交信息、任务卡或报告（只写页数、数量、结构）；副本坏了由 Claude 重新复制。
-- **Codex 沙盒能读不能写（2026-11-30 实测）：** Codex 的沙盒只限制写入，不限制读取，它能读到本文件夹（包括 `data/`）；用户同意读取。**写入**本文件夹（包括 `data/` 和其中的原件）会被沙盒拒绝，Codex 只能写自己的工作文件夹 `D:\classroom-codex`、测试副本 `D:\classroom-testdata` 和系统临时文件夹。所以：Codex 运行时只用 `workspace-write` 或 `read-only` 沙盒，**绝不**用关闭沙盒的方式（`danger-full-access` / `--dangerously-bypass-approvals-and-sandbox`），也不把本文件夹加进可写目录。
+- **课程资料测试副本（用户 2026-11-30 同意）：** Claude 用 `scripts/copy-test-data.ps1` 把 `data/classes`（各周的原件、解析结果、输出和缓存）复制到 `D:\classroom-testdata`；**不复制** `settings.json`、`.chatgpt-*`、`diagnostics/`、`.env`。在 `D:\classroom-test` 验收时用这份副本开测试界面（`runtime\node.exe scripts/test-server.mjs --data D:\classroom-testdata`）。云端的 Codex 和 Claude 读不到它。仍然：只用副本、绝不碰 `data/`；副本里没有模型设置，不调用任何模型；不把课程正文写进代码、测试、提交信息、任务卡或报告（只写页数、数量、结构）；副本坏了由 Claude 重新复制。
+- **本机 Codex 已停用（2026-12-12）：** 以前在用户电脑上运行 Codex 时的沙盒规定（只用 `workspace-write` / `read-only`，绝不关闭沙盒）仍然有效，万一再在本机运行 Codex 时照此执行。
 
 ## 工作方式
 
@@ -76,6 +76,12 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 
 用 `runtime\node.exe`（随包 Node）跑测试，与用户实际运行的版本一致。`web/` 的命令需要系统安装的 Node 与 npm；Git Bash 里找不到 `npm` 时先加 `PATH="/c/Program Files/nodejs:$PATH"`。
 
+### 用户要核对 ChatGPT 的 Token 支出时（卡 038）
+
+本机助手在正在运行的正式版目录执行 `runtime\node.exe scripts\chatgpt-usage.mjs week`（今天用 `today`，最近一次手动记录时段用 `measurement`）。脚本只读本机用量接口，默认 4317。测试副本可在时段后加 `4318`，不要拿测试数据解释正式版消费。无需让用户自己查日志、贴课程内容或重新生成。云端无法直连 Windows 本机，可分析用户主动提供的「复制诊断摘要」。
+
+先报告数据覆盖和不符项，再说明用量最高的步骤、失败与重发涉及的已知 Token 和可比运行的每千原文字符用量。区分实际支出与可能节省的部分，给出有证据的优化建议。不要将 Token 换算成套餐比例。不要为核对启动真实模型任务或上传日志。
+
 ## 命令（云端 Linux 容器）
 
 云端容器里没有 `runtime/`、`node_modules/`，用系统的 Node（22 以上）。2026-12-12 实测（PR 23–28 并入后）：全部测试 456 项，455 通过、1 项跳过（PowerPoint），约 100 秒；前端检查和构建正常。
@@ -92,59 +98,52 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 
 ## 协作约定（多个开发助手轮流工作）
 
-本项目由 Claude Code 和 Codex 等助手在**同一个文件夹**里轮流开发。进度靠 git 和 `docs/STATUS.md` 传递，不靠对话记录。
+本项目由云端的 Codex 和 Claude 等助手轮流开发，各自在自己的分支上工作、用 PR 交付（见"开发路径"）。进度靠 git 和 `docs/STATUS.md` 传递，不靠对话记录。
 
 - **开始时：** 读本文件 → `docs/STATUS.md` → `docs/ARCHITECTURE.md`（改到相关部分时）→ `git status`、`git log --oneline -15`、`git branch`，弄清当前分支和未完成的事。
-- **结束或换手前：** 提交全部改动（不留未提交的半成品；路径 A 由 Claude 审查后提交，Codex 不提交；云端容器会被回收，未推送的改动会丢失）；更新 `docs/STATUS.md` 的"当前状态"和"下一步"，与改动一起提交。
-- **不要同时运行两个助手改这个文件夹。** 需要同时进行时，给另一个助手单独的分支和单独的文件夹（`git worktree`），完成后再合并。
-- **先问用户，再做：** 调用任何模型或外部服务（包括用用户的账号测试）、推送（`git push`）、删除分支或数据、修改 `skills/`。用户的一次同意只对那一次操作有效。例外（用户 2026-11-30 同意）："开发路径"一节的路径 A 里，用户批准一个任务后，Claude 为这个任务运行 Codex 的各轮（实现、按审查意见修改）不再逐次询问；任务验收通过并入 `main` 后，Claude 推送 `main` 到 GitHub 不再询问（推送前确认没有隐私文件，推送后在报告里说明）。路径 B 在云端（用户 2026-12-06 同意）：用户批准一个任务后，Claude 推送这个任务的 `claude/…` 分支并开 PR 不再询问（推送前同样确认没有隐私文件）；把 PR 合并进 `main` 仍由用户决定。其他分支、发版、删除仍要先问。
+- **结束或换手前：** 提交并推送全部改动（不留未提交的半成品；云端容器会被回收，未推送的改动会丢失）；更新 `docs/STATUS.md` 的"当前状态"和"下一步"，与改动一起提交。
+- **一个分支只由一个助手改。** 多个任务同时进行时各开一个分支、各开一个 PR。
+- **先问用户，再做：** 调用任何模型或外部服务（包括用用户的账号测试）、推送（`git push`）、删除分支或数据、修改 `skills/`。用户的一次同意只对那一次操作有效。例外（用户 2026-12-06、12-12 同意）：用户批准一个任务后，云端的 Claude 或 Codex 推送这个任务的分支并开 PR 不再询问（推送前确认没有隐私文件）；把 PR 合并进 `main` 仍由用户决定，合并后在 `D:\classroom-local` 拉取 `main` 不再询问。其他分支、发版、删除仍要先问。
 - **查看真实数据：** 只能通过正在运行的应用接口（默认 `http://127.0.0.1:4317`），或复制到临时目录（不复制 `settings.json`）用完删除；只输出数字和结构（页数、耗时、字段名），不输出课程正文、提示词、模型回复、密钥或令牌。
 - **换行符：** 由 `.gitattributes` 统一（2026-11-24）：文本文件一律 LF，只有 `.cmd`、`.bat`、`.ps1` 用 CRLF；`vendor/`、`public/vendor/` 原样保存。不要手动改换行符；工具写出 CRLF 时 git 会在提交时改回 LF。
 - **发版：** 每个功能分支用一个合并提交并入 `main`（`git merge --no-ff`）；然后一个"Release x.y.z"提交：改 `package.json` 版本、在 `CHANGELOG.md` 的"新版本记录"最上面加一条（中文，写用户能感到的变化）、重新构建前端（用 `git add -A public/next` 提交，旧的构建文件才会一起删除），并跑全部测试。推送前先问用户。
 - **Antigravity 请求日志：** 设置 → 高级可打开"保存 Antigravity 完整请求日志"，文件在 `data/diagnostics/acp/`；分析时只统计时间、数量、结构，不输出内容。
 
-## 开发路径：Claude 直接实现（默认）或 Codex 实现（2026-12-06 起）
+## 开发路径：云端开发 → `D:\classroom-test` 验收 → 合并后拉到 `D:\classroom-local`（2026-12-12 起）
 
-**2026-12-12 起：用户自己用 Codex 在 `D:\classroom-codex` 继续开发。** 这时用户直接给 Codex 布置任务，Codex 按本文件全部规则工作：开始前读本文件、`docs/STATUS.md` 和相关任务卡；在 `D:\classroom-codex` 里从最新 `main` 新建 `fix/…` 或 `feature/…` 分支；先写或更新测试，改完跑全部测试，改了 `web/` 就重新构建并在浏览器里检查；新任务卡编号先看 `docs/tasks` 里已有的（2026-12-12 时下一个空号是 034）；在这个分支上提交（用户要求时），**并入 `main`、推送、发版、删除分支或数据、调用模型都先问用户**；结束前更新 `docs/STATUS.md`。界面改动遵守 `docs/tasks/033-saas-redesign.md` 的设计规范。沙盒限制见"隐私文件"一节，仍然绝不关闭沙盒。
+用户 2026-12-12 定的流程。**开发不在用户电脑上进行。**
 
-下面两条路径是 Claude 参与时的做法，仍然有效（用户找 Claude 时照此执行）。用户只和 Claude Code 对话时，Claude 负责规划和验收。代码由谁来写有两条路径（用户 2026-12-06 选定 Claude 参与时默认走路径 B）：
-
-| | 路径 A：Codex 实现 | 路径 B：Claude 直接实现（**默认**） |
+| 文件夹 / 地方 | 用途 | 能否在里面改代码 |
 |---|---|---|
-| 什么时候用 | 用户点名 Codex；或 Claude 建议、用户同意（例如大块、边界清楚的后端任务，想要另一个模型的视角） | 用户没指定时都走这条 |
-| 谁写代码 | Codex，在 `D:\classroom-codex` | Claude，在本机单独的 worktree 或云端容器 |
-| 谁审查 | Claude（最多 3 轮退回给 Codex） | Claude 自查，再做一次独立审查（见下） |
-| 能否并行 | 同一时间只跑一个 Codex 任务 | 云端的多个讨论串可以各开一个分支并行 |
-
-两条路径共用：任务卡（`docs/tasks/`，模板和给 Codex 的固定开头见 `docs/tasks/README.md`；卡上写"实现路径：A / B"）、固定验收测试、验收标准、本文件全部规则。
-
-- **用户的文件夹**（本文件夹，双击 `Start.cmd` 运行）始终停在 `main`，只合并验收通过的代码；任何路径都不在这个文件夹里直接改代码。
-- **小改动**（一句措辞、文档、一两行）由 Claude 直接改，不写任务卡。
-- **大或有风险的任务**先出方案（路径 A 让 Codex 以只读方式出，路径 B 由 Claude 出），用户决定后再实现。
+| 云端（ChatGPT 里的 Codex 连 GitHub 仓库，或云端 Claude Code / 项目讨论串） | 开分支、改代码、跑测试、推送分支、开 PR | 可以（只在自己的分支上） |
+| `D:\classroom-test`（`D:\classroom-local` 的 `git worktree`，原名 `D:\classroom-codex`，2026-12-12 改名） | **只用来验收 PR**：把 PR 分支拉下来、跑测试、开测试界面给用户看 | 不可以 |
+| `D:\classroom-local`（正式版，含真实资料 `data/`，双击 `Start.cmd` 运行） | 用户日常使用 | 不可以；始终停在 `main`，只在 PR 合并后拉取 |
+| `D:\classroom-testdata` | 课程资料测试副本（见"隐私文件"） | — |
 
 ### 一个任务的流程
 
-1. 用户提出要求；Claude 写任务卡（目标、范围、实现路径、固定验收测试、验收标准），向用户说明，用户批准后提交卡片和固定验收测试。
-   **成组批准（用户 2026-12-01 同意）：** 用户可以在开头和 Claude 把一组任务的总方案谈定（例如"多任务并行"的卡 002–005）；之后组内各卡由 Claude 按总方案写好、直接提交并开始实现，不再逐卡请用户批准，每张卡并入 `main` 后简短报告。以下情况仍先停下问用户：要改变已谈定的方案或用户能看到的行为；需要用户的账号、调用模型或外部服务；提高 Antigravity/ChatGPT 的并发上限；删除数据或分支；发版；修改 `skills/`；3 轮审查仍不通过。
-2. 从最新的 `main` 新建分支，按路径实现（下面两小节）。
-3. 实现者在任务卡末尾写"实现记录"；Claude 审查，意见写进"审查意见"。审查都要：核对改动的文件都在范围内；读全部改动，对照验收标准和本文件的规则；跑全部测试；改了界面就用测试副本在浏览器里检查。
-4. 通过后提交（提交信息说明改了什么、为什么），用 `git merge --no-ff` 并入 `main`（云端的 PR 用 GitHub 的合并提交方式），更新 `docs/STATUS.md`，推送 `main`，再告诉用户改了什么、在自己的应用里查什么。发版仍要用户同意。
+1. **提出与方案：** 用户提出要求。小改动（一句措辞、文档、一两行）直接做；大或有风险的任务先写任务卡（`docs/tasks/`，模板见 `docs/tasks/README.md`；编号先 `ls docs/tasks` 找空号，2026-12-12 时是 034）出方案，用户决定后再实现。
+2. **云端实现：** 从最新 `main` 新建分支（Codex 用 `fix/…` 或 `feature/…`，云端 Claude 用平台指定的 `claude/…`）。先写或更新测试（固定验收测试先确认改动前失败，实现时不改它），再改代码；按"命令（云端 Linux 容器）"跑全部测试；改了 `web/` 就 `npm run check`、`npm run build` 并在浏览器里检查，构建产物一起提交。界面改动遵守 `docs/tasks/033-saas-redesign.md`；重设计期间的分工见下面"这一轮界面重设计由 Claude 做完"。
+3. **开 PR：** 推送分支并开 PR（用户已授权，不必再问；推送前确认没有隐私文件）。PR 说明写：改了什么、云端测试结果、**需要在 `D:\classroom-test` 验收的项目**。实现完再从头独立审查一遍（Claude 用 `/code-review` 或不带实现上下文的审查），结论写进任务卡"审查意见"。
+4. **本机验收（`D:\classroom-test`）：** 由 Claude 用 Remote Control（或用户自己）在 `D:\classroom-test` 里：
+   - `git fetch origin <分支>`，`git checkout --detach FETCH_HEAD`（不在这里提交）；
+   - `runtime\node.exe --test test/*.test.mjs` 跑全部测试；
+   - `runtime\node.exe scripts/test-server.mjs --data D:\classroom-testdata` 打开测试界面（端口 4318），让用户在 Edge 里看。换 PR 前先停掉 4318 上的旧测试服务器。
+   - **Windows 相关的只能在这里验：** 真实 PowerPoint（`CLASSROOM_POWERPOINT=1`）、Edge 下的绘制效果、`Start.cmd`。PR 里列为"待本机验证"的项目在这里逐项确认。
+   - 测试副本会调用用户已登录的 Antigravity（点生成就用真实额度），用之前先问用户。
+5. **合并：** 用户满意后决定合并（在 GitHub 上合并，或让 Claude 合并，PR 用合并提交方式）。**合并之后**才在 `D:\classroom-local` 运行 `git pull --ff-only origin main`（不在 `main` 或有未提交改动时停下报告）。然后更新 `docs/STATUS.md`。发版仍要用户同意。
 
-### 路径 A：Codex 实现
+### 这一轮界面重设计由 Claude 做完（用户 2026-12-12 决定）
 
-- **工作文件夹：** `D:\classroom-codex`（同一仓库的 `git worktree`，没有 `data/`；需要用真实课程资料测试时用 `D:\classroom-testdata` 的副本，见"隐私文件"；`runtime/`、`node_modules/`、`agy-acp-server/`、`web/node_modules/` 是指向本文件夹的链接）。
-- Claude 在这个文件夹里从 `main` 新建 `fix/…` 或 `feature/…` 分支，用 `scripts/codex-run.ps1` 运行 Codex（沙盒 `workspace-write`；只出方案或只审查时 `-ReadOnly`）。每次运行的日志、Codex 的最后报告和会话编号保存在系统临时文件夹的 `codex-jobs` 里。
-- Codex 改代码、补测试、跑测试，写"实现记录"。**Codex 不提交、不合并、不推送、不切换分支**，不改"固定验收测试"，不改范围以外的文件。
-- 需要修改时，Claude 用同一个会话（`-Resume <会话编号>`）把审查意见交给 Codex，**最多 3 轮**；仍不通过就停下来告诉用户。
-- **同一时间只跑一个 Codex 任务**；Codex 运行时 Claude 不改它的工作文件夹。
+- 之后的开发以 Codex 为主。只有**这一轮**新界面重设计（卡 026-redesign-plan、027–033，包括还没做的第 5 步"工作区内部换新组件"，以及 `docs/UI-ISSUES.md` 里属于这轮重设计的问题）由 Claude 做完，不交给 Codex。
+- 重设计进行期间，Codex **不改**整体样式、配色、字体、`web/src/styles/tokens.css`、左栏、顶栏和页面布局；新功能需要界面时只加最少的元素，沿用卡 033 的规范和现有组件，并在 PR 说明里列出加了哪些界面元素。
+- 重设计做完（在 `docs/STATUS.md` 里标明）以后，这条限制取消，界面和其他代码一样由 Codex 开发，仍遵守卡 033、卡 034 的设计规范。**2026-12-13：已做完**（PR 33 经独立设计评审通过并入 main），限制已取消。
 
-### 路径 B：Claude 直接实现
+审查不通过时最多改 **3 轮**；仍有没解决的问题就停下来告诉用户。
 
-- **在用户电脑上：** 用单独的 worktree（例如 `D:\classroom-claude`，建法同 `D:\classroom-codex`），分支用 `fix/…` 或 `feature/…`；测试和测试副本照"命令（Windows，本机）"。
-- **在云端（Claude Code 网页版或项目讨论串）：** 在平台指定的 `claude/…` 分支上改；按"命令（云端 Linux 容器）"装依赖、跑全部测试、构建；推送这个分支并开 PR（推送规则见"协作约定"的"先问用户，再做"），PR 说明写：改了什么、测试结果、**需要用户在本机检查的项目**。云端没有 `data/`、没有测试副本、没有 PowerPoint、Edge 和用户的模型账号，涉及这些的验收标准在 PR 里列为"待本机验证"，由本机的 Claude 或用户确认后再合并。合并进 `main` 由用户决定（在 GitHub 上合并，或让 Claude 合并）；合并后用户在自己的文件夹里 `git pull` 才会用上。
-- **先测试后代码：** 先写固定验收测试并确认它在改动前失败，再写实现；实现时不改它。
-- **独立审查：** 自己写的代码自己审容易漏，所以实现完成后再从头审一遍：用代码审查工具（Claude Code 的 `/code-review`）或另开一个不带实现上下文的审查；高风险任务（数据迁移、删除、原件处理、并发）可让 Codex 用 `scripts/codex-run.ps1 -ReadOnly` 只读审查。审查结论和处理写进任务卡"审查意见"。
-- 同样 **最多 3 轮** 自查修改；仍有没解决的问题就停下来告诉用户。
+### 旧做法（2026-12-12 前，已停用）
+
+- 路径 A（Claude 在用户电脑上用 `scripts/codex-run.ps1` 运行本机 Codex，工作文件夹 `D:\classroom-codex`）和路径 B 在用户电脑上的 worktree（`D:\classroom-claude`）都不再使用；`scripts/codex-run.ps1` 只留作记录。旧任务卡里的"路径 A / B"按当时的做法理解。
 
 ### 多个分支同时进行时
 
@@ -164,7 +163,7 @@ Windows 上运行的本地课程工作台：一个 Node.js 服务（`server.mjs`
 ## 前端结构
 
 - 2026-11-22（v2.26.0）起，`/` 是用 Vite + Svelte 5 + TypeScript 写的新前端，旧前端已删除。后端（`server.mjs`、`lib/`、`skills/`、`test/`）沿用。
-- 视觉方向（2026-12-12 起，卡 033，取代早先的深青/浅砂）：米色底（#F5F1E8，卡片 #FFFDF8）、淡紫 #5B5793 是唯一强调色、全站打包的思源宋体按字号+字重分层级（正文 15/500，最小 13px）；列表行统一网格，每页最多一个主按钮，开关用滑动开关；不使用装饰性插图，不用原作角色画和标志。设计规范以 `docs/tasks/033-saas-redesign.md` 和 `web/src/styles/tokens.css` 为准；页面结构（首页 → 课程页 → 本周页，工作区：本周 / 课前问题 / 阅读 / 课堂 / Deep Dive）见 `docs/tasks/026-redesign-plan.md`，`docs/IA-PROPOSAL.md` 的视觉部分已过时。
+- 视觉方向（2026-12-12 起，卡 033，取代早先的深青/浅砂）：米色底（#F5F1E8，卡片 #FFFDF8）、淡紫 #5B5793 是唯一强调色、字体（2026-12-13 用户决定）：按钮、列表、标签、表格等控件用打包的黑体（Inter + 思源黑体，正文 15/400，最小 13px），页面和卡片标题、整个左栏、顶栏面包屑、阅读正文（原文、译文、讲稿、引文）用打包的衬线（Source Serif 4 + 思源宋体，阅读正文 16/500，字重 400/500/600，只有 h1 用 700）；工作区工具栏标题用黑体 15/600；字号只用 13/14/15/16/17/20/28 七级，次要文字 #56505E；列表行统一网格，每页最多一个主按钮，开关用滑动开关；不使用装饰性插图，不用原作角色画和标志。设计规范以 `docs/tasks/033-saas-redesign.md`、`docs/tasks/034-workspace-internals.md`（工作区工具栏、提示条、空状态卡、滚动条、字号、补充二的设计评审规范）和 `web/src/styles/tokens.css` 为准；页面结构（首页 → 课程页 → 本周页，工作区：本周 / 课前问题 / 阅读 / 课堂 / Deep Dive）见 `docs/tasks/026-redesign-plan.md`，`docs/IA-PROPOSAL.md` 的视觉部分已过时。
 - **信息架构**（2026-12-12 新界面，见 `docs/tasks/026-redesign-plan.md` 与卡 028–030、033）：首页 → 课程页 → 本周页；左栏回答"去哪儿"（首页 / 概念索引 / 课程→周 / 设置），顶栏是本周的工作区胶囊（本周 / 课前问题 / 阅读（课件、参考文献分开）/ 课堂 / Deep Dive）和工具（后台任务、我的笔记、提问（默认收起）、全局搜索 Ctrl+K）；设置为独立页面；打开课程回到上次位置。
 - **目录：**
   - `web/`：前端源码。`web/src/lib/api.ts` 是唯一调用后端的地方；阅读数据缓存在 `web/src/lib/reader-cache.svelte.ts`（阅读页与概览共用）。

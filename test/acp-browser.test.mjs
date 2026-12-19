@@ -68,7 +68,7 @@ test('ACP settings, diagnostics, Ask permissions, navigation, cancellation and A
    await fill(ui,'问题','slow-request');await click(ui,'提问','.ask button[type=submit]');
    await waitFor(ui,stop,{label:'stop button'});
    await click(ui,/Other course$/,'nav.sidebar a');await waitText(ui,'Other course','.topbar .title');
-   assert.equal(await ui.evaluate(stop),false,'another course shows no pending answer');
+   await waitFor(ui,'!'+stop,{label:'another course shows no pending answer'});
    await click(ui,/ACP course$/,'nav.sidebar a');await waitFor(ui,stop,{label:'stop button after returning'});
    await click(ui,'停止','.ask button');
    await waitText(ui,'已停止','.ask');

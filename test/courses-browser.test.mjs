@@ -35,7 +35,8 @@ test('course list: new course, add a week by number, group old weeks by name aft
   await waitFor(ui,"!document.querySelector('dialog[open]')",{label:'plan dialog closed'});
   await waitFor(ui,`!!document.querySelector('nav section[aria-label="课程 Debate"]')`,{label:'Debate group'});
   const debate=await text(ui,'nav section[aria-label="课程 Debate"]');
-  assert.match(debate,/W4 · DebateW4[\s\S]*W8 · DebateW8/,'weeks in week order');
+  assert.match(debate,/W4[\s\S]*W8/,'weeks in week order');
+  assert.doesNotMatch(debate,/DebateW/,'the course name repeated in a week name is not shown again');
   assert.match(await text(ui,'nav section[aria-label="未归类"]'),/Misc notes/);
 
   // A new course (a dialog), then the week dialog for it: a week chosen by number and named.

@@ -169,7 +169,7 @@
       <button type="button" role="radio" aria-checked={color===c.id} class="swatch {c.id}" class:on={color===c.id} onclick={()=>color=c.id} title={c.label}>{c.label}</button>
      {/each}
     </div>
-    <p class="hint">笔记只属于你：AI 不会改动它；提问和 Deep Dive 用到时会标"（我的笔记）"。</p>
+    <p class="hint">笔记只属于你：AI 不会改动它；提问和 Deep Dive 用到时会标“（我的笔记）”。</p>
     {#if confirmDelete}<p class="warn" role="alert">删除后不能恢复。确定删除这条{editing.note?.kind==='highlight'?'划线':'笔记'}吗？</p>{/if}
     {#if error}<p class="warn" role="alert">{error}</p>{/if}
    </div>

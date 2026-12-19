@@ -102,7 +102,7 @@ function searchable(text:string){
 /**
  * Where entries occur in a paragraph as it is shown, found the way the server finds them.
  * Overlapping matches keep the earliest, then the longest. Places the user hid as
- * "不是这个意思" are still underlined here (the card's counts leave them out).
+ * “不是这个意思” are still underlined here (the card's counts leave them out).
  */
 export function termRanges(text:string,entries:ConceptEntry[]):TermRange[]{
  if(!text||!entries.length)return [];

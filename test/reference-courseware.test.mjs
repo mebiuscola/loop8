@@ -65,6 +65,7 @@ test('reference reading and export reuse courseware originals and saved translat
   const reader=await get('/reference-reader?source=ref');
   assert.deepEqual(reader.summary,{total:3,completed:3,blocked:0});
   assert.equal(reader.needsReparse,false);
+  assert.deepEqual(reader.filtered,{notice:0,invisible:0,cover:0,repeated:0,readmitted:0,restored:0,furniture:0},'courseware text is never filtered (card 041 counts)');
   assert.equal(reader.stale,false);
   assert.equal(reader.terminology,null,'old glossary came from tagged input');
   assert.deepEqual(reader.paragraphs.map(p=>p.english),[original,repeated,repeated]);

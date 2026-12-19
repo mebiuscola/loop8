@@ -45,7 +45,8 @@ import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {json,save,atomic,safeName,chunks,parseSrt,cueBatches,parseJson,validateSegments} from './lib/core.mjs';
-import {complete,setChatGPTPlan,setProviderRequests} from './lib/adapters.mjs';
+import {createUsage} from './lib/model-usage.mjs';
+import {complete,setUsage,setChatGPTPlan,setProviderRequests} from './lib/adapters.mjs';
 import {createChatGPTPlan} from './lib/chatgpt-plan.mjs';
 import {materialRouteConfigured} from './lib/page-rounds.mjs';
 import {testConnection,diagnosticError,MODEL_TEST_SECONDS} from './lib/diagnostics.mjs';
@@ -157,6 +158,8 @@ async function saveSettings(settings){
 const acpJobs=interactiveJobs({autoApprove:true,abandonMs:0});
 const chatgptPlan=createChatGPTPlan({data:DATA});
 setChatGPTPlan(chatgptPlan);
+const usage=createUsage(path.join(DATA,'model-usage'));
+setUsage(usage);
 const previewJobs=interactiveJobs({label:'API',starting:'准备单页试解析'});
 const chatgptJobs=interactiveJobs({label:'ChatGPT',starting:'准备 ChatGPT 请求'});
 const chatgptBatchJobs=interactiveJobs({label:'ChatGPT',starting:'准备 ChatGPT 生成任务',abandonMs:0});
@@ -819,11 +822,12 @@ async function run(p,settings,{origin,fresh=false,refreshStale=false,mode='prepa
   const prompts={};for(const name of ['source_normalization','class_script','translation','deep_dive','deep_dive_plan','ppt_translation','ppt_close_reading','weekly_synthesis','class_script_repair','class_script_restore','reference_translation','reference_terminology','page_break_check'])prompts[name]=await skill(name);
   const rootTask=mode==='session'?'classroom':mode==='analysis'?'deepDive':mode==='week'?'weeklyDeepDive':mode==='reference'?'referenceTranslation':'pptExplanation',resolved=resolveModel(settings,rootTask);
   rawModel=await pipeline(dir,{...resolved,modelProfiles:settings.modelProfiles,redactionKeys:[settings.apiKey,settings.parseApiKey,settings.fallbackApiKey]},{fresh,refreshStale,scope:['session','analysis'].includes(mode)?mode+':'+sessionId:mode==='reference'?'reference:'+sourceId:mode,onStatus:text=>stage(p,text),signal:requestSignal,dispatchSignal:signal});
+  const usageRun=randomUUID(),usageSeen=new Set();
   async function routedRequest(name,options,send){
    const taskName=taskForStage(mode,name),provider=reference&&options?.provider||resolveModel(settings,taskName);
    if(!reference){usedModels[taskName]={model:provider.model,baseUrl:provider.baseUrl,profileId:provider.profileId||null};return send({...options,provider,route:taskName});}
    const request=Symbol();
-   try{return await send({...options,provider,route:taskName,onRequest:async()=>{
+   try{return await send({...options,provider,route:taskName,usageRun,usageSeen,usageStage:name.startsWith('参考文献跨页段落检查')?'referenceCheck':taskName,onRequest:async()=>{
     if(!waiting.has(request)){
      waiting.set(request,new Date().toISOString());
      p.tasks[key].models[taskName]={model:provider.model,provider:provider.provider};
@@ -852,7 +856,7 @@ async function run(p,settings,{origin,fresh=false,refreshStale=false,mode='prepa
   if(reference){
    const file=p.files.find(f=>f.id===sourceId&&f.role==='reading');if(!file)throw Error('请选择参考文献。');
    const recordProgress=(phase,progress)=>Object.assign(p.tasks[key],{phase,progress});
-   const summary=await translateReference(p,file,settings,{...common,referenceProvider,recordProgress});
+   const summary=await translateReference(p,file,settings,{...common,referenceProvider,recordProgress,recordReuse:usage.localReuse});
    referencePartial=summary.blocked>0;
    if(summary.glossary?.error)warnings.push('本文术语表'+(summary.glossary.count?'只完成了一部分':'未生成')+'，部分译文可能未统一术语。');
    if(referencePartial)warnings.push(`${summary.blocked} 块被模型过滤，已保留原文，可仅补译缺失块。`);
@@ -940,7 +944,7 @@ async function ask(p,question,settings,{scope='week',focus=null,useNotes=true,..
  let available=settings.contextChars-system.length-JSON.stringify(base).length-3000;if(available<1000)throw Error('本次问题或课程摘要过长，请提高上下文字符上限或缩小问题范围。');
  if(!pool.length&&!focusedEvidence)throw Error('请先生成预习或整理课堂，以便解析本周材料。');
  const selected=[];for(const v of ranked){const length=JSON.stringify(v).length;if(length<=available){selected.push(v);available-=length;}}
- base.coverage.selectedPassages=selected.length;let answer=await complete(settings,system,JSON.stringify({...base,passages:selected}),{images,...interaction});interaction.signal?.throwIfAborted();if(referenceEvidence.length)answer=renderReadingCitations(answer,referenceEvidence.filter(e=>selected.some(p=>p.cite===e.cite)),p.id).text;
+ base.coverage.selectedPassages=selected.length;let answer=await complete(settings,system,JSON.stringify({...base,passages:selected}),{images,...interaction,route:'qa'});interaction.signal?.throwIfAborted();if(referenceEvidence.length)answer=renderReadingCitations(answer,referenceEvidence.filter(e=>selected.some(p=>p.cite===e.cite)),p.id).text;
  const contextLabel=focusFile?(focus.kind==='page'?focusFile.name+' · 第 '+(focus.pageIndex+1)+' 页':focusFile.name+(focusFile.role==='reading'?' · 整篇参考文献':' · 整份课件')):scope==='week'?'本周课':scope==='preparation'?'本周教学材料':p.sessions.find(s=>s.id===scope)?.title;
  const metadata={scope,focus,contextLabel,at:new Date().toISOString(),requestId:randomUUID()};
  const messages=[{role:'user',text:question,...metadata},{role:'assistant',text:answer,...metadata,coverage:base.coverage}];
@@ -1022,6 +1026,8 @@ const server=http.createServer(async(req,res)=>{
    }else if(method!=='GET')throw Error('无效操作。');
    return respond(res,200,{...remoteAccess,port:server.address().port,remote:who.remote,login:who.remote?who.login:'',lastRejected:who.remote?null:lastRejected});
   }
+  if(url.pathname==='/api/usage'&&method==='GET')return respond(res,200,await usage.report(url.searchParams.get('period')??'week'));
+  if(url.pathname==='/api/usage/reading'&&method==='POST')return respond(res,200,await usage.reading(await payload(req)));
   if(url.pathname==='/api/events'&&method==='GET'){
    res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store','Connection':'keep-alive','X-Accel-Buffering':'no'});
    res.write('retry: 3000\n\n');listeners.add(res);req.on('close',()=>listeners.delete(res));return;
@@ -1175,7 +1181,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(url.pathname==='/api/projects'){
    if(method==='GET')return respond(res,200,await classes());
-   if(method==='POST'){const b=await payload(req),place=b.courseId||b.week?checkPlacement({courseId:b.courseId,week:b.week},await listCourses(DATA),await classes()):{courseId:null,week:null},name=safeName(String(b.name||'').trim()||(place.week?'Week '+place.week:'Untitled')),id=`Week_${name.replace(/[^\w\-\u0080-\uffff]/g,'_')}_${randomUUID().slice(0,8)}`;const p={id,name,created:new Date().toISOString(),status:'idle',stage:'等待添加课程材料',files:[],bbText:'',revision:0,materialRevision:0,schemaVersion:2,sourceLayoutVersion:1,sessions:[],chat:[],...(place.courseId?{courseId:place.courseId}:{}),...(place.week?{week:place.week}:{})};for(const d of ['Source','Parsed','Output'])await mkdir(path.join(classDir(id),d),{recursive:true});await putClass(p);return respond(res,201,p);}
+   if(method==='POST'){const b=await payload(req),place=b.courseId||b.week?checkPlacement({courseId:b.courseId,week:b.week},await listCourses(DATA),await classes()):{courseId:null,week:null},name=String(b.name||'').normalize('NFKC').replace(/[\x00-\x1f]/g,' ').trim().slice(0,100)||(place.week?'Week '+place.week:'Untitled'),id=`Week_${name.replace(/[^\w\-\u0080-\uffff]/g,'_')}_${randomUUID().slice(0,8)}`;const p={id,name,created:new Date().toISOString(),status:'idle',stage:'等待添加课程材料',files:[],bbText:'',revision:0,materialRevision:0,schemaVersion:2,sourceLayoutVersion:1,sessions:[],chat:[],...(place.courseId?{courseId:place.courseId}:{}),...(place.week?{week:place.week}:{})};for(const d of ['Source','Parsed','Output'])await mkdir(path.join(classDir(id),d),{recursive:true});await putClass(p);return respond(res,201,p);}
   }
   if(parts[0]==='api'&&parts[1]==='projects'&&parts[2]){
    const id=decodeURIComponent(parts[2]);
@@ -1255,7 +1261,7 @@ const server=http.createServer(async(req,res)=>{
        interaction.status('preparing','准备当前页原图和原生文本');
        const {seed,bytes,sourceHash:hash,renderKey,imageKey}=await pageCache.page(dir,file,s,{origin:url.origin,index:b.pageIndex,signal:job.signal});
        const input={page:b.pageIndex+1,source:file.name,nativeText:seed.nativeText||'',speakerNotes:seed.speakerNotes||'',hidden:!!seed.hidden,renderWarnings:seed.warnings||[],responseContract:PPT_CONTENT_SCHEMA};
-       const raw=await complete(selected,(await doubtRules(ROOT))(await skill('ppt_learning')),JSON.stringify(input),{...interaction,json:true,images:['data:image/png;base64,'+bytes.toString('base64')]});
+       const raw=await complete(selected,(await doubtRules(ROOT))(await skill('ppt_learning')),JSON.stringify(input),{...interaction,route:'pptPreview',json:true,images:['data:image/png;base64,'+bytes.toString('base64')]});
        job.signal.throwIfAborted();
        const page=draftToPage(normalizePptDraft(parseJson(raw)),{fileName:file.name,format:path.extname(file.name).slice(1).toLowerCase(),sha256:hash},input);
        inspectRecognition(page,seed,renderKey,imageKey);
@@ -1535,7 +1541,7 @@ const server=http.createServer(async(req,res)=>{
     const task=p.tasks?.[taskKey('reference',f.id)],settings=await config();
     const {source,paragraphs,pageOrigins,reusableOcrPages,pageBreakChecks,summary,stale,sourceChanged,needsReparse,reader}=await referenceProgress(p,f,dir,{includeCheckpoint:task?.status!=='cancelled'&&task?.status!=='paused'}),glossary=await readReferenceTerms(dir,f.id,source);
     const needsPublish=summary.completed>0&&summary.completed===summary.total&&(!reader||reader.summary?.blocked>0);
-    return respond(res,200,{sourceId:f.id,source:f.name,pageOrigins,reusableOcrPages,sourceWarnings:{missingPages:source.parserCoverage?.missing||[],uncertaintyCount:source.uncertainties?.length||0},pdf:/\.pdf$/i.test(f.name),generated:summary.completed>0||summary.blocked>0,stale,sourceChanged,needsReparse,needsPublish,pageBreakChecks:pageBreakChecks.length,paragraphs,summary,terminology:glossary?{terms:glossary.terms,status:glossary.status,error:glossary.error,current:glossary.current}:null,taskStatus:task?.status,taskError:task?.error,models:settings.modelProfiles.map(({id,name,model})=>({id,name,model}))});
+    return respond(res,200,{sourceId:f.id,source:f.name,pageOrigins,reusableOcrPages,sourceWarnings:{missingPages:source.parserCoverage?.missing||[],uncertaintyCount:source.uncertainties?.length||0},filtered:{...(source.hiddenReasons||{}),restored:source.restoredBlocks||0,furniture:source.furnitureBlocks||0},pdf:/\.pdf$/i.test(f.name),generated:summary.completed>0||summary.blocked>0,stale,sourceChanged,needsReparse,needsPublish,pageBreakChecks:pageBreakChecks.length,paragraphs,summary,terminology:glossary?{terms:glossary.terms,status:glossary.status,error:glossary.error,current:glossary.current}:null,taskStatus:task?.status,taskError:task?.error,models:settings.modelProfiles.map(({id,name,model})=>({id,name,model}))});
    }
    if(action==='reference-file'&&['GET','HEAD'].includes(method)){
     const f=p.files.find(f=>f.id===url.searchParams.get('source')&&f.role==='reading');if(!f)throw Error('参考文献不存在。');return serveLocalFile(req,res,dir,f,{mime:/\.pdf$/i.test(f.name)?'application/pdf':'application/octet-stream'});

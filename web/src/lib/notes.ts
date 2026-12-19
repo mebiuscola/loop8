@@ -1,3 +1,5 @@
+// @ts-expect-error Node's native TypeScript loader needs the extension in the acceptance tests.
+import {sessionTitle} from './session-title.ts';
 // 我的笔记: types and the rules for finding a note's place again in the current text
 // (docs/tasks/015-my-notes.md). Pure functions, also used by test/notes.test.mjs.
 
@@ -96,7 +98,7 @@ export function noteWhere(p:{files:{id:string;name:string}[];sessions:{id:string
  if(a.type==='ppt')return [file?.name||'已删除的课件','第 '+(a.pageIndex+1)+' 页',side].filter(Boolean).join(' · ');
  if(a.type==='reading')return [file?.name||'已删除的文献',a.pageIndex===null?'页码未提供':'PDF 第 '+(a.pageIndex+1)+' 页',side].filter(Boolean).join(' · ');
  const s=p.sessions.find(s=>s.id===a.sessionId);
- return [s?s.type+' · '+s.title:'已删除的课堂',clock(a.atMs),side].filter(Boolean).join(' · ');
+ return [s?sessionTitle(s):'已删除的课堂',clock(a.atMs),side].filter(Boolean).join(' · ');
 }
 
 /** Which notes a Deep Dive read (same rule as lib/notes.mjs notesKey), to tell whether they changed since. */
