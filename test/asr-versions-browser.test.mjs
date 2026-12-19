@@ -8,7 +8,7 @@ import {browserExecutable,launchRenderer} from '../lib/browser-render.mjs';
 import {openApp,go,reload,waitFor,waitText,click,text} from './helpers/app.mjs';
 import {wav} from './helpers/wav.mjs';
 
-const strip=`document.querySelector('section[aria-label="录音和字幕"]')?.textContent.replace(/\\s+/g,' ')||''`;
+const strip=`(document.querySelector('section[aria-label="录音和字幕"]')?.textContent.replace(/\\s+/g,' ')||'')`;
 
 test('recognise from the dialog, manage subtitle versions, choose the default model',async t=>{
  try{await browserExecutable();}catch{return t.skip('Requires Edge / Chrome');}
@@ -38,12 +38,14 @@ test('recognise from the dialog, manage subtitle versions, choose the default mo
   await click(ui,'开始识别');
   await waitFor(ui,`${strip}.includes('使用中：自动识别 · 测试模型二')`,{timeout:20000,label:'second version in use'});
 
-  await click(ui,'管理字幕（2 份）');
+  await click(ui,'字幕版本（2）');
   await waitFor(ui,`document.querySelectorAll('ul[aria-label="本节的字幕"] li').length===2`);
   await shot('2-versions');
   await click(ui,'改用');
-  await waitFor(ui,`${strip}.includes('使用中：自动识别 · 测试模型 ')`,{label:'switched back'});
-  await click(ui,'删除');
+  await waitFor(ui,`${strip}.includes('使用中：自动识别 · 测试模型 ')&&!!document.querySelector('ul[aria-label="本节的字幕"] li.current')&&!document.querySelector('ul[aria-label="本节的字幕"] li.current').textContent.includes('测试模型二')`,{label:'switched back'});
+  // Delete sits in the row's ⋯ menu (card 034), the version not in use.
+  await click(ui,'⋯','button[aria-label="更多 · 自动识别 · 测试模型二"]');
+  await click(ui,'删除这份识别结果…','[role=menu] button');
   await waitText(ui,'删除这份识别结果？');
   await click(ui,'删除','dialog[open] button');
   await waitFor(ui,`document.querySelectorAll('ul[aria-label="本节的字幕"] li').length===1`,{label:'deleted'});
@@ -53,7 +55,7 @@ test('recognise from the dialog, manage subtitle versions, choose the default mo
   await ui.evaluate(`localStorage.setItem('classroom.next.settingsSection','asr');true`);
   await go(ui,'/settings');await reload(ui);
   await click(ui,'设为默认');
-  await waitFor(ui,`[...document.querySelectorAll('ul[aria-label="识别模型"] li')].find(l=>l.textContent.includes('测试模型二'))?.textContent.includes('默认')`,{label:'second model is the default'});
+  await waitFor(ui,`[...document.querySelectorAll('ul[aria-label="识别模型"] li')].some(l=>l.textContent.includes('测试模型二')&&[...l.querySelectorAll('span')].some(s=>s.textContent==='默认'))`,{label:'second model is the default'});
   await shot('3-settings');
   assert.equal((await call('/api/asr')).defaultModel,'fake-2');
  }finally{await ui?.close?.();child.kill();await rm(temp,{recursive:true,force:true});await rm(asrDir,{recursive:true,force:true});}

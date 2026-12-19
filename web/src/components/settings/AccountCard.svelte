@@ -44,7 +44,7 @@
    const result:any=await job.run(()=>api.modelTest('inspect',model.accountProbe(kind)));
    const models=Array.isArray(result?.models)?result.models:[];
    model.setAccountModels(kind,models);if(kind==='acp')model.setThinkingLevels(result?.thinking?.options||[]);account.status='ok';account.problem='';
-   job.state.message=models.length?'已登录，读取到 '+models.length+' 个可用模型。现在可以在"模型分配"中选择它们。':'已登录，但 '+name+' 没有返回可用模型。请稍后点"刷新可用模型"重试。';
+   job.state.message=models.length?'已登录，读取到 '+models.length+' 个可用模型。现在可以在“模型分配”中选择它们。':'已登录，但 '+name+' 没有返回可用模型。请稍后点“刷新可用模型”重试。';
   }catch(e){if(account.status!=='ok')failed(e);/* the message is shown by JobView */}
  }
  let confirmLogout=$state(false),logoutMessage=$state('');
@@ -100,7 +100,7 @@
   {#if claude}
   <div class="line">
    <span class="muted">程序：{model.claudeExecutable?model.claudeSource||'已设置':'未找到随包的 claude-agent-acp.exe'}</span>
-   {#if model.claudeExecutable}<button class="btn btn-quiet" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>{/if}
+   {#if model.claudeExecutable}<button class="btn btn-quiet btn-text" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>{/if}
   </div>
   {#if showPath||!model.claudeExecutable}
    <label class="path">
@@ -112,7 +112,7 @@
   {:else}
   <div class="line">
    <span class="muted">程序：{model.acpExecutable?model.acpSource||'已设置':'未找到随包的 agy_acp_server.exe'}</span>
-   <button class="btn btn-quiet" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>
+   <button class="btn btn-quiet btn-text" type="button" onclick={()=>showPath=!showPath}>{showPath?'收起':'更改程序位置'}</button>
   </div>
   {#if showPath||!model.acpExecutable}
    <label class="path">
@@ -123,24 +123,24 @@
   {/if}
   {/if}
   <div class="actions">
-   <button class="btn btn-primary" type="button" disabled={accountsBusy||!program} onclick={signIn}>{acpStatus==='ok'?'刷新可用模型':acpStatus==='needLogin'?'重新登录':'登录并读取模型'}</button>
+   <button class="btn" type="button" disabled={accountsBusy||!program} onclick={signIn}>{acpStatus==='ok'?'刷新可用模型':acpStatus==='needLogin'?'重新登录':'登录并读取模型'}</button>
    {#if canLogout}
     {#if confirmLogout}
      <span class="confirm">退出后，所有 {name} 模型都需要重新登录才能使用。<button class="btn" type="button" onclick={logout}>确定退出</button><button class="btn btn-quiet" type="button" onclick={()=>confirmLogout=false}>取消</button></span>
     {:else}<button class="btn btn-quiet" type="button" disabled={accountsBusy} onclick={()=>confirmLogout=true}>退出登录</button>{/if}
    {/if}
   </div>
-  {#if claude&&acpStatus!=='ok'}<p class="muted small">点"{acpStatus==='needLogin'?'重新登录':'登录并读取模型'}"会弹出 Claude Code 的登录窗口，在窗口和浏览器中用你的 Claude 账号完成登录；已登录过 Claude Code 时可能直接完成。登录由 Claude Code 自己处理，本应用不读取账号或令牌。</p>{/if}
-  {#if acpStatus==='needLogin'}<p class="muted small">{name} 的登录已失效，点"重新登录"{claude?'，在弹出的窗口中重新登录':'在浏览器中完成授权'}。</p>
+  {#if claude&&acpStatus!=='ok'}<p class="muted small">点“{acpStatus==='needLogin'?'重新登录':'登录并读取模型'}”会弹出 Claude Code 的登录窗口，在窗口和浏览器中用你的 Claude 账号完成登录；已登录过 Claude Code 时可能直接完成。登录由 Claude Code 自己处理，本应用不读取账号或令牌。</p>{/if}
+  {#if acpStatus==='needLogin'}<p class="muted small">{name} 的登录已失效，点“重新登录”{claude?'，在弹出的窗口中重新登录':'在浏览器中完成授权'}。</p>
   {:else if acpStatus==='error'}<p class="error small">无法确认登录：{acpProblem}</p>{/if}
   {#if logoutMessage}<p class="muted small">{logoutMessage}</p>{/if}
   <JobView job={job.state}/>
  {:else}
   <div class="actions">
-   {#if !status?.connected}<button class="btn btn-primary" type="button" disabled={waiting} onclick={()=>chatSignIn(false)}>登录 ChatGPT</button>{/if}
+   {#if !status?.connected}<button class="btn" type="button" disabled={waiting} onclick={()=>chatSignIn(false)}>登录 ChatGPT</button>{/if}
    {#if status?.permissionDeclined}<button class="btn" type="button" onclick={()=>chatSignIn(true)}>重新授权</button>{/if}
    {#if status?.connected}<button class="btn" type="button" onclick={readChatModels}>{available.length?'刷新可用模型':'读取可用模型'}</button><button class="btn btn-quiet" type="button" onclick={disconnect}>断开连接</button>{/if}
-   <a class="btn btn-quiet" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">管理使用量</a>
+   <a class="btn btn-quiet btn-text" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">管理使用量</a>
   </div>
   {#if authUrl}<p class="muted small">如果浏览器没有自动打开，请<a href={authUrl} target="_blank" rel="noopener noreferrer">打开 ChatGPT 授权页面</a>，授权由你本人完成。</p>{/if}
   {#if chatError||status?.error}<p class="error small" role="alert">{chatError||status?.error}</p>{/if}
@@ -152,15 +152,15 @@
    {#each inUse as p (p.id)}<ModelRow profile={p} {model} label={nameOf(p.model)}/>{/each}
   </div>
  {:else if available.length}
-  <p class="muted small">到"模型分配"中为功能选择 {name} 模型后，会出现在这里。</p>
+  <p class="muted small">到“模型分配”中为功能选择 {name} 模型后，会出现在这里。</p>
  {/if}
 </section>
 
 <style>
- .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
+ .card{padding:var(--card-pad);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
  header{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--space-4);}
- h2{font-size:var(--text-lg);}
- header p{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
+ h2{font-size:var(--text-lg);font-weight:var(--weight-heavy);}
+ header p{margin:var(--space-1) 0 0;max-width:640px;color:var(--fg-muted);font-size:var(--text-sm);text-wrap:pretty;}
  .state{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:var(--radius-pill);background:var(--status-idle-bg);color:var(--status-idle-fg);font-size:var(--text-xs);font-weight:var(--weight-bold);}
  .state.warn{background:var(--status-stopped-bg);color:var(--status-stopped-fg);}
  .state.ok{background:var(--status-done-bg);color:var(--status-done-fg);}

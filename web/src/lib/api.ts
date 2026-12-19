@@ -15,7 +15,7 @@ export interface TaskRun{
 }
 export interface Task extends TaskRun{stage?:string;error?:string;queued?:string;request?:{sourceId?:string;sessionIds?:string[];model?:string;useNotes?:boolean};staleUsed?:number;
  /** Recognition only: where it is in the recording, and what it made. */
- recognized?:{doneMs:number;totalMs:number};result?:{fileId:string;cues:number;durationMs:number;model:string;adopted:boolean;speakers?:SpeakerSummary};resources?:{reads:string[];writes:string[]};waitingSince?:string;previous?:TaskRun;warnings?:unknown[];/** Run acknowledged with "知道了" (server rule taskRun). */dismissed?:string;}
+ recognized?:{doneMs:number;totalMs:number};result?:{fileId:string;cues:number;durationMs:number;model:string;adopted:boolean;speakers?:SpeakerSummary};resources?:{reads:string[];writes:string[]};waitingSince?:string;previous?:TaskRun;warnings?:unknown[];/** Run acknowledged with “知道了” (server rule taskRun). */dismissed?:string;}
 /** Per-file AI parsing progress (lib/ai-material.mjs). Fields are optional: older projects lack some. */
 export interface AiParse{status?:string;stage?:string;error?:string;model?:string;started?:number;finished?:number;prepared?:number;completed?:number;total?:number;drafted?:number;
  /** incomplete: pages that could not be recognised; hints: pages with unchecked hints; notes: file-wide notes (docs/API.md). */
@@ -144,7 +144,25 @@ const post=<T>(path:string,body:unknown)=>request<T>(path,{method:'POST',headers
 const project=(id:string)=>'/api/projects/'+encodeURIComponent(id);
 const concept=(id:string)=>'/api/concepts/'+encodeURIComponent(id);
 
+export type UsagePeriod='today'|'week'|'measurement';
+export interface UsageCounts{
+ requests:number;failed:number;retries:number;known:number;
+ input:number|null;output:number|null;cached:number|null;reasoning:number|null;total:number|null;
+}
+interface Reading{at:number;remaining:number}
+interface Meter{start:Reading;end:Reading|null;points:number|null}
+export interface UsageReport{
+ chatgpt:{requests:number;known:number;total:number|null;advice:string;text:string;
+  flagged:{requests:number;total:number|null};stages:{label:string;total:number|null}[]};
+ period:UsagePeriod;summary:UsageCounts;meter:Meter|null;weekly:Reading|null;warning:boolean;
+ groups:(UsageCounts&{label:string;provider:string;model:string;effort:string})[];
+ days:(UsageCounts&{day:string})[];
+ translations:(UsageCounts&{first:number;last:number;referenceTranslation?:number;referenceCheck?:number;referenceTerms?:number})[];
+}
+
 export const api={
+ usage:(period:UsagePeriod)=>request<UsageReport>('/api/usage?period='+period),
+ usageReading:(action:'start'|'end',remaining:number)=>post<Meter>('/api/usage/reading',{action,remaining}),
  /** Server push of course changes (GET /api/events). */
  eventsUrl:()=>'/api/events',
  /** Full Antigravity request logs (docs/API.md). */
@@ -290,7 +308,7 @@ export const api={
  prepDiscuss:(id:string,questionId:string,mode:PrepDiscussMode,message?:string)=>post<PrepJobStart>(project(id)+'/prep-discuss',{questionId,mode,message}),
  prepChange:(id:string,questionId:string,changeId:string,action:'accept'|'reject'|'accept-edited',edited?:{english:string;chinese:string})=>post<unknown>(project(id)+'/prep-change',{questionId,changeId,action,...edited}),
  prepAnswer:(id:string,questionId:string,rev:number,paragraphs:{id?:string;english:string;chinese:string}[])=>post<unknown>(project(id)+'/prep-answer',{questionId,rev,paragraphs}),
- prepQuestion:(id:string,change:{action:'add';text:string;after?:string;groupId?:string|null}|{action:'edit';questionId:string;text?:string;number?:string;notes?:string[]}|{action:'move';questionId:string;to:number}|{action:'group';questionId:string;groupId:string|null})=>post<{result:string}>(project(id)+'/prep-question',change),
+ prepQuestion:(id:string,change:{action:'add';text:string;after?:string;groupId?:string|null}|{action:'edit';questionId:string;text?:string;number?:string;notes?:string[]}|{action:'move';questionId:string;to:number}|{action:'group';questionId:string;groupId:string|null}|{action:'merge';questionId:string;otherId:string;text?:string})=>post<{result:string}>(project(id)+'/prep-question',change),
  prepGroup:(id:string,change:{action:'add';premise:string}|{action:'edit';groupId:string;premise?:string;notes?:string[]}|{action:'readings';groupId:string;readings:PrepReading[]}|{action:'move';groupId:string;to:number}|{action:'delete';groupId:string;confirm:true})=>post<{result:string}>(project(id)+'/prep-group',change),
  prepOrder:(id:string,sections:{groupId:string|null;questions:string[]}[])=>post<unknown>(project(id)+'/prep-order',{sections}),
  prepGroupDeletePlan:(id:string,groupId:string)=>request<{groupId:string;premise:string;questions:number;answered:number}>(project(id)+'/prep-group-delete-plan?group='+encodeURIComponent(groupId)),

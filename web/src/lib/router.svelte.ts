@@ -14,7 +14,7 @@ const COURSE_KEY='classroom.next.lastCourse';
 const PLACE_KEY='classroom.next.lastWorkspacePlace';   // per course, the last place in each workspace
 const RECENT_KEY='classroom.next.recentReading';        // newest first: where reading and class review left off
 
-/** A place in a week's reading or class workspace, for "接着上次读的地方" on the home page. */
+/** A place in a week's reading or class workspace, for “接着上次读的地方” on the home page. */
 export interface RecentPlace{weekId:string;workspace:'read'|'class';hash:string;at:number;}
 function rememberRecent(route:Route,hash:string){
  if(route.page!=='course'||(route.workspace!=='read'&&route.workspace!=='class'))return;

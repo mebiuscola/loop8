@@ -32,7 +32,7 @@
   <section class="card">
    <header>
     <h2>本机识别录音</h2>
-    <p>在课堂页把录音识别成字幕。识别全部在这台电脑上进行，录音不会上传。下面的组件只在你点"下载"时从网上取一次，下载后核对校验值，放在应用文件夹的 asr 文件夹里。</p>
+    <p>在课堂页把录音识别成字幕。识别全部在这台电脑上进行，录音不会上传。下面的组件只在你点“下载”时从网上取一次，下载后核对校验值，放在应用文件夹的 asr 文件夹里。</p>
    </header>
    <ul class="models" aria-label="识别模型">
     {#each status.models as m (m.id)}
@@ -44,14 +44,14 @@
       {#if status.models.length>1}{#if m.id===status.defaultModel}<span class="tag ok">默认</span>{:else if !m.missing.length}<button class="btn btn-quiet" onclick={()=>act(()=>api.asrDefault(m.id))}>设为默认</button>{/if}{/if}</li>
     {/each}
    </ul>
-   {#if status.models.length>1}<p class="muted">识别时在课堂页的"识别录音"小窗里选模型，预先选好的是默认模型；每个模型给同一段录音只留一份结果，再识别会替换它。</p>{/if}
-   <p class="muted">自动区分讲师和学生：{status.speakers?.installed?'已可用，每次识别后自动标出。':'可选。下载"讲师 / 学生区分模型"（约 46 MB）后，每次识别都会自动标出。'}说得最多且明显占优的人标为讲师，其他能分清的人标为学生，拿不准的不标；没有明显的主讲人时都不标。这是机器判断，生成讲稿时照此使用。</p>
+   {#if status.models.length>1}<p class="muted">识别时在课堂页的“识别录音”小窗里选模型，预先选好的是默认模型；每个模型给同一段录音只留一份结果，再识别会替换它。</p>{/if}
+   <p class="muted">自动区分讲师和学生：{status.speakers?.installed?'已可用，每次识别后自动标出。':'可选。下载“讲师 / 学生区分模型”（约 46 MB）后，每次识别都会自动标出。'}说得最多且明显占优的人标为讲师，其他能分清的人标为学生，拿不准的不标；没有明显的主讲人时都不标。这是机器判断，生成讲稿时照此使用。</p>
    {#if missingAll.length>1}<div><button class="btn btn-primary" onclick={installAll}>全部下载（{mb(missingAll.reduce((n,c)=>n+c.size,0))}）</button></div>{/if}
    {#if error}<p class="error">{error}</p>{/if}
   </section>
 
   <section class="card">
-   <header><h2>组件</h2><p>许可：Parakeet 模型按 CC-BY-4.0 署名使用；Whisper 模型和 whisper.cpp 为 MIT 许可，Whisper 识别程序里带有 NVIDIA 的 CUDA 运行库；FFmpeg 为 GPL 程序。本应用只把 FFmpeg 和 Whisper 识别程序当作独立程序调用。Whisper 第一次在显卡上运行时，显卡驱动可能要先准备几分钟。</p></header>
+   <header><h2>组件</h2><p>语音识别要用的程序和模型，下载到本机后离线运行。</p></header>
    <table>
     <thead><tr><th>组件</th><th>大小</th><th>许可 · 来源</th><th>状态</th><th></th></tr></thead>
     <tbody>
@@ -73,13 +73,14 @@
      {/each}
     </tbody>
    </table>
+   <p class="fine">许可：Parakeet 模型按 CC-BY-4.0 署名使用；Whisper 模型和 whisper.cpp 为 MIT 许可，Whisper 识别程序里带有 NVIDIA 的 CUDA 运行库；FFmpeg 为 GPL 程序。本应用只把 FFmpeg 和 Whisper 识别程序当作独立程序调用。Whisper 第一次在显卡上运行时，显卡驱动可能要先准备几分钟。</p>
   </section>
  </div>
 {/if}
 
 <style>
- .cards{display:flex;flex-direction:column;gap:var(--space-4);max-width:1080px;}
- .card{padding:var(--space-5) var(--space-5);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
+ .cards{display:flex;flex-direction:column;gap:var(--card-gap);}
+ .card{padding:var(--card-pad);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:var(--space-3);}
  .card header h2{font-size:var(--text-lg);}
  .card header p{margin:var(--space-1) 0 0;color:var(--fg-muted);font-size:var(--text-sm);}
  .models{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2);font-size:var(--text-sm);}
@@ -89,7 +90,9 @@
  .tag.ok{background:var(--status-done-bg);}
  table{width:100%;border-collapse:collapse;font-size:var(--text-sm);}
  th{text-align:left;font-weight:var(--weight-medium);color:var(--fg-muted);font-size:var(--text-xs);padding:var(--space-1) var(--space-2);border-bottom:1px solid var(--line);}
- td{padding:var(--space-2);border-bottom:1px solid var(--line);vertical-align:middle;}
+ td{height:52px;padding:var(--space-2);border-bottom:1px solid var(--line);vertical-align:middle;}
+ tbody tr:last-child td{border-bottom:0;}
+ .fine{margin:0;max-width:72ch;color:var(--fg-subtle);font-size:var(--text-xs);line-height:1.6;}
  td .error{display:block;margin-top:var(--space-1);}
  .num,.state{white-space:nowrap;}
  .end{text-align:right;white-space:nowrap;}

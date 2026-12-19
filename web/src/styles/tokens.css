@@ -15,8 +15,8 @@
  --shelf:#efe9dc;
  --ink-900:#24212b;
  --ink-700:#46424f;
- --ink-500:#6b6573;
- --ink-300:#9c95a0;
+ --ink-500:#56505e;
+ --ink-300:#736c79;
  --lavender-800:#3d3a6e;
  --lavender-700:#4a4680;
  --lavender-600:#5b5793;
@@ -49,6 +49,7 @@
  --line:var(--paper-250);
  --line-strong:var(--paper-300);
  --fg:var(--ink-900);
+ --fg-secondary:var(--ink-700);   /* a translation under its original: one step quieter */
  --fg-muted:var(--ink-500);
  --fg-subtle:var(--ink-300);
  --accent:var(--lavender-600);
@@ -63,6 +64,7 @@
  /* Countdowns and "now": the accent's soft tint, no second loud colour. */
  --highlight:var(--lavender-100);
  --on-highlight:var(--lavender-800);
+ --sentence-pair:var(--lavender-200);  /* a sentence and its translation marked together in a reference */
  /* The data terminal (the AI discussion panel): the only dark block in the app. */
  --terminal-bg:var(--night-900);
  --terminal-line:var(--night-700);
@@ -72,11 +74,13 @@
  --terminal-ai:var(--lavender-300);
 
  /* Status (the six status words of docs/IA-PROPOSAL.md). */
- --status-idle-fg:#6b6573;    --status-idle-bg:#efe9dc;
- --status-running-fg:#33608c; --status-running-bg:#e6eef7;
- --status-stopped-fg:#6b6573; --status-stopped-bg:#e9e3d5;
+ --status-idle-fg:#56505e;    --status-idle-bg:#efe9dc;
+ --status-running-fg:#5b5793; --status-running-bg:#ecebf5;
+ --status-stopped-fg:#56505e; --status-stopped-bg:#e9e3d5;
  --status-failed-fg:#a3362c;  --status-failed-bg:#f6e1dc;
  --status-done-fg:#2f6b4a;    --status-done-bg:#e3f0e6;
+ /* Progress marks (three parts of a week): distinct hues, not shades of one. */
+ --progress-done:var(--lavender-600); --progress-running:#9d99c4; --progress-idle:var(--paper-250); --progress-failed:#a3362c;
  --status-stale-fg:#8a5a12;   --status-stale-bg:#f7e8c6;
 
  /* Content kinds: original page / translation / classroom speech / AI analysis. */
@@ -91,32 +95,38 @@
  --note-green:#d3ecd2;
  --note-blue:#d6e6f5;
  --note-pink:#f5d9e3;
- --note-card-bg:#fdf8ea;
- --note-card-line:#e7d7ab;
+ --note-card-bg:var(--bg-raised);   /* note cards are plain cards; only their 3px left rule (--kind-mine) marks them as mine */
+ --note-card-line:var(--line);
 
  /* Concept index: entries underlined in originals, and the index pages. */
  --concept-line:#3f5f8a;
  --concept-strong:#3f5f8a;
  --concept-soft:#eaf0f7;
 
- /* Type: one family, 思源宋体 (Noto Serif SC, OFL), bundled with the app (never loaded from the
-    network). A serif's strokes are thin on screen, so text sits at 500 and labels and headings at
-    600–700; size and weight together make two clear steps between levels. Mono only for code. */
- --font-serif:"Noto Serif SC Variable","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
- --font-ui:var(--font-serif);
+ /* Type (2026-12-13, user decision): controls, lists, labels and tables in a sans (Inter for Latin and
+    figures, 思源黑体 / Noto Sans SC for Chinese); page and card titles and all reading text (originals,
+    translations, transcripts, quotes) in 思源宋体 / Noto Serif SC. All three are bundled (OFL), never
+    loaded from the network. The serif sits one weight step above the sans so its thin strokes read. */
+ --font-sans:"Inter Variable","Noto Sans SC Variable","Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+ --font-serif:"Source Serif 4 Variable","Noto Serif SC Variable","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+ --font-ui:var(--font-sans);
  --font-display:var(--font-serif);
  --font-reading:var(--font-serif);
  --font-mono:"JetBrains Mono","Cascadia Mono",Consolas,ui-monospace,monospace;
- --text-xs:13px;   /* secondary facts: sizes, dates, hints */
+ --text-xs:13px;   /* secondary facts: sizes, dates, hints, badges */
  --text-sm:14px;   /* controls, list sub-lines */
- --text-md:15px;   /* body and row titles */
+ --text-md:15px;   /* interface body and row titles */
  --text-lg:17px;   /* card titles */
  --text-xl:20px;
- --text-2xl:24px;  /* page titles */
- --weight-regular:450;
+ --text-2xl:28px;  /* page titles */
+ --text-reading:16px;   /* reading text in the serif */
+ --weight-regular:400;
  --weight-medium:500;
- --weight-bold:600;
- --weight-heavy:700;
+ --weight-bold:500;    /* emphasis in Chinese UI text: 500, never heavier (design review 2026-12-13) */
+ --weight-heavy:600;   /* card and section titles */
+ --weight-title:700;   /* page titles */
+ --weight-reading:500;  /* the serif's body weight */
+ --tracking-tight:-0.011em;   /* Inter at display sizes */
 
  /* Space and shape (4px grid) */
  --space-1:4px;
@@ -146,4 +156,11 @@
  --sidebar-collapsed:64px;
  --topbar-height:56px;
  --ask-width:380px;
+ --page-wide:1240px;   /* home, course and week pages */
+ --card-pad:24px;
+ --card-gap:16px;
+ --measure:68ch;       /* reading line length */
 }
+
+/* A phone: cards keep a 16px inset. */
+@media (max-width:640px){:root{--card-pad:16px;}}

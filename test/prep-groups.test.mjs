@@ -91,7 +91,7 @@ test('export is grouped: the premise and its reading come before the questions',
  assert(at('其他问题')>at(Q2));assert(at(Q3)>at('其他问题'));
 });
 
-test('drafting sends the premise, the other questions of the group and passages from the named reading first',async()=>{
+test('drafting sends the premise, the whole part as one question and passages from the named reading first',async()=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'classroom-prep-group-'));
  try{
   await mkdir(path.join(dir,'Source'));
@@ -124,7 +124,11 @@ test('drafting sends the premise, the other questions of the group and passages 
   const findInput=inputs.find(i=>i.system.includes('finding')).input;
   assert.deepEqual(findInput.readings.map(r=>[r.ref,r.name]),[['R1','Said Orientalism Introduction.pdf'],['R2','Venuti Translation.pdf']],'the model is told which readings this week has');
   let state=await service.store.read(dir);
-  const g=state.groups[0],q1=state.questions.find(q=>q.number==='1');
+  // The group's three questions come back as one block (docs/tasks/040-prep-parts.md).
+  const g=state.groups[0],q1=state.questions.find(q=>q.groupId===g.id);
+  assert.equal(state.questions.filter(q=>q.groupId===g.id).length,1,'one block per part');
+  assert.deepEqual(q1.text.split('\n'),['1. '+Q1,'2. '+Q2,'3. An invented question?']);
+  assert.equal(q1.number,'');
   assert.deepEqual(g.readings.filter(r=>r.sourceId).map(r=>r.sourceId),['said']);
   await service.draft(p,dir,q1.id);
   for(let i=0;i<50&&!inputs.some(x=>x.system.includes('drafting'));i++)await new Promise(r=>setTimeout(r,20));
@@ -132,8 +136,8 @@ test('drafting sends the premise, the other questions of the group and passages 
   const draft=inputs.find(i=>i.system.includes('drafting')).input;
   assert.equal(draft.premise.text,PREMISE);
   assert.deepEqual(draft.premise.readings,['Said Orientalism Introduction.pdf']);
-  assert.equal(draft.number,'1');
-  assert.deepEqual(draft.siblings.map(s=>s.number),['2','3'],'the other questions of the group are given so answers do not repeat each other');
+  assert.equal(draft.question,q1.text,'the whole part is drafted as one answer');
+  assert.deepEqual(draft.siblings,[]);
   assert.equal(draft.passages[0].source,'Said Orientalism Introduction.pdf','evidence starts with the named reading');
   state=await service.store.read(dir);
   assert.equal(state.questions.find(q=>q.id===q1.id).answer.paragraphs[0].source,'ai_generated');

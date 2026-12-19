@@ -40,8 +40,8 @@
  .label{margin:0 0 var(--space-2);color:var(--fg-muted);}
  h3{font-size:var(--text-sm);margin:var(--space-4) 0 var(--space-2);}
  .para{padding:0 0 var(--space-2) var(--space-3);border-left:2px solid var(--kind-translation);margin-bottom:var(--space-2);}
- .en{margin:0 0 var(--space-1);font-family:var(--font-reading);}
- .zh{margin:0;}
+ .en{margin:0 0 var(--space-1);font-family:var(--font-reading);font-weight:var(--weight-reading);}
+ .zh{margin:0;font-family:var(--font-reading);font-weight:var(--weight-reading);}
  .notes{white-space:pre-wrap;padding-left:var(--space-3);border-left:2px solid var(--kind-analysis);line-height:1.7;margin:0;}
  .warn{color:var(--status-stopped-fg);margin:0 0 var(--space-1);}
  .muted{color:var(--fg-muted);}

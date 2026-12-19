@@ -75,7 +75,7 @@ test('frame: breadcrumb, workspace pills, dialogs closed by Escape, next week by
 
   // A middling window: opening 提问 folds the course list so work area and panel stay side by side;
   // closing it brings the list back.
-  await ui.screenshot(1100,900);await go(ui,'/w/Week_Rhetoric_00000004/overview');await reload(ui);
+  await ui.screenshot(1240,900);await go(ui,'/w/Week_Rhetoric_00000004/overview');await reload(ui);
   await click(ui,'提问');
   await waitFor(ui,`!!document.querySelector('aside[aria-label="提问"]')&&document.querySelector('.frame').classList.contains('sidebar-collapsed')`,{label:'ask open, course list folded'});
   const beside=await ui.evaluate(`(()=>{const m=document.querySelector('.main').getBoundingClientRect(),a=document.querySelector('aside[aria-label="提问"]').getBoundingClientRect();return {main:m.width,right:m.right,left:a.left};})()`);

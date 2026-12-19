@@ -3,6 +3,7 @@
  // (docs/tasks/016-concept-index-ui.md). Sources stay apart: each place says which kind of text it is.
  import {untrack} from 'svelte';
  import Modal from '../Modal.svelte';
+ import Menu from '../Menu.svelte';
  import ErrorNote from '../ErrorNote.svelte';
  import {api,ApiError} from '../../lib/api';
  import {concepts} from '../../lib/concepts.svelte';
@@ -69,7 +70,7 @@
 
  // ---- merge, delete, remove: each asks first ----
  type Confirm={kind:'merge';from:string}|{kind:'delete';plan:DeletePlan}|{kind:'relation';id:string;text:string}|{kind:'filed';id:string;text:string}|{kind:'pick-merge'};
- let confirm=$state<Confirm|null>(null),mergeSearch=$state('');
+ let confirm=$state<Confirm|null>(null),mergeSearch=$state(''),entryMenu=$state(false);
  const mergeChoices=$derived.by(()=>{const q=mergeSearch.trim().toLowerCase();return others.filter(e=>!q||[e.name,...e.aliases,e.chinese||''].some(a=>a.toLowerCase().includes(q))).slice(0,50);});
  async function askDelete(){try{confirm={kind:'delete',plan:await api.conceptDeletePlan(entryId)};}catch(e){error=fail(e);}}
  async function confirmed(){
@@ -90,7 +91,6 @@
 </script>
 
 <section class="page">
- <p class="back"><a href="#/concepts">← 概念索引</a></p>
  {#if missing}
   <h1>条目不存在</h1>
   <p class="muted">它可能已被删除，或并入了另一个条目。</p>
@@ -106,8 +106,16 @@
    </div>
    <div class="actions">
     <button class="btn" type="button" onclick={openEdit}>编辑</button>
-    <button class="btn" type="button" onclick={()=>{mergeSearch='';confirm={kind:'pick-merge'};}}>把另一个条目并入这里…</button>
-    <button class="btn btn-quiet" type="button" onclick={askDelete}>删除</button>
+    <div class="menu">
+     <button class="btn icon" type="button" onclick={()=>entryMenu=!entryMenu} aria-haspopup="menu" aria-expanded={entryMenu} title="更多" aria-label="条目更多操作">⋯</button>
+     {#if entryMenu}
+      <Menu label="条目更多操作" onclose={()=>entryMenu=false}>
+       <button role="menuitem" type="button" onclick={()=>{entryMenu=false;mergeSearch='';confirm={kind:'pick-merge'};}}>把另一个条目并入这里…</button>
+       <hr/>
+       <button role="menuitem" type="button" class="danger" onclick={()=>{entryMenu=false;askDelete();}}>删除条目…</button>
+      </Menu>
+     {/if}
+    </div>
    </div>
   </header>
   {#if error}<p><ErrorNote text={error}/></p>{/if}
@@ -121,7 +129,7 @@
 
   <section>
    <h2>出现在 {weeks.length} 周 · {detail.hits.length} 处</h2>
-   {#if e.type==='theme'}<p class="muted small">主题不按名称查找。在原文里选中段落，点"归到条目…"放进这里。</p>{/if}
+   {#if e.type==='theme'}<p class="muted small">主题不按名称查找。在原文里选中段落，点“归到条目…”放进这里。</p>{/if}
    {#each weeks as g (g.key)}
     <h3>{g.title}</h3>
     <ul class="places">
@@ -134,7 +142,7 @@
      {/each}
     </ul>
    {:else}
-    {#if e.type!=='theme'}<p class="muted">各周原文里还没找到"{e.name}"{e.aliases.length?'或它的别名':''}。可以加别名，或在原文里选中段落归到这里。</p>{/if}
+    {#if e.type!=='theme'}<p class="muted">各周原文里还没找到“{e.name}”{e.aliases.length?'或它的别名':''}。可以加别名，或在原文里选中段落归到这里。</p>{/if}
    {/each}
   </section>
 
@@ -157,7 +165,7 @@
   {#if detail.hidden.length}
    <section>
     <h2>已隐藏 {detail.hidden.length} 处</h2>
-    <p class="muted small">你标为"不是这个意思"的地方，不算在出现次数里。</p>
+    <p class="muted small">你标为“不是这个意思”的地方，不算在出现次数里。</p>
     <ul class="places">
      {#each detail.hidden as h (h.key)}
       <li class="hidden-place">
@@ -226,12 +234,12 @@
    <label>搜索<input type="search" bind:value={mergeSearch}/></label>
    <ul class="pick">{#each mergeChoices as o (o.id)}<li><button type="button" onclick={()=>confirm={kind:'merge',from:o.id}}>{o.name}</button><span class="muted small">{typeLabel(o.type)} · {o.weeks} 周</span></li>{/each}</ul>
   {:else if c.kind==='merge'}
-   <p>把「{nameOf(c.from)}」并入「{detail?.entry.name}」？之后可以在"并入这里的条目"里拆回。</p>
+   <p>把「{nameOf(c.from)}」并入「{detail?.entry.name}」？之后可以在“并入这里的条目”里拆回。</p>
   {:else if c.kind==='delete'}
    <p>删除「{c.plan.name}」：一并删除 {c.plan.relations} 条关系、{c.plan.manualHits} 段归入的原文{c.plan.mergedFrom?'、'+c.plan.mergedFrom+' 个并入的条目':''}。{c.plan.keeps}</p>
    {#if detail?.entry.origin==='term'}<p class="muted small">这个条目来自术语表；删除后不会再自动建回来。</p>{/if}
   {:else if c.kind==='relation'}
-   <p>删除关系"{c.text}"？</p>
+   <p>删除关系“{c.text}”？</p>
   {:else}
    <p>从这个条目移除这段原文？原文本身不受影响。</p><blockquote class="quote">{c.text}</blockquote>
   {/if}
@@ -243,13 +251,14 @@
 {/if}
 
 <style>
- .page{max-width:900px;margin:0 auto;}
+ .page{max-width:var(--page-wide);margin:0 auto;padding:var(--space-6) var(--space-6) 56px;}
+ .menu{position:relative;}
  .back{margin:0 0 var(--space-2);font-size:var(--text-sm);}
  .back a{text-decoration:none;}
  header{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-4);margin-bottom:var(--space-4);}
  .kind{margin:0;font-size:var(--text-xs);color:var(--fg-muted);}
- h1{font-size:var(--text-xl);}
- .zh{margin-left:var(--space-3);font-size:var(--text-lg);font-weight:normal;color:var(--fg-muted);}
+ h1{font-size:var(--text-2xl);line-height:1.3;}
+ .zh{margin-left:var(--space-3);font-size:var(--text-xl);font-weight:var(--weight-regular);color:var(--fg-muted);}
  .aliases{margin:var(--space-1) 0 0;font-size:var(--text-sm);color:var(--fg-muted);}
  .actions{display:flex;flex-wrap:wrap;gap:var(--space-2);justify-content:flex-end;}
  section{margin-bottom:var(--space-5);}
@@ -267,14 +276,14 @@
  .places li.filed{border-left-color:var(--kind-mine);}
  .places li.hidden-place{opacity:.75;border-style:dashed;}
  .where{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);font-size:var(--text-xs);color:var(--fg-muted);}
- .tag{padding:0 var(--space-2);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--kind-original);font-weight:var(--weight-medium);}
+ .tag{padding:0;background:transparent;color:var(--kind-original);font-weight:var(--weight-medium);}
  li.speech .tag{color:var(--kind-speech);}
- .tag.mine{color:var(--kind-mine);background:var(--note-card-bg);}
+ .tag.mine{color:var(--kind-mine);}
  .status{margin-left:auto;}
  li.lost .status,li.unavailable .status{color:var(--status-stopped-fg);}
- .excerpt{margin:var(--space-1) 0;font-family:var(--font-reading);font-size:var(--text-sm);line-height:1.6;}
+ .excerpt{margin:var(--space-1) 0;font-family:var(--font-reading);font-weight:var(--weight-reading);font-size:var(--text-reading);line-height:1.7;}
  .excerpt strong{background:var(--concept-soft);font-weight:var(--weight-bold);}
- .link{border:0;padding:0;background:transparent;color:var(--fg-muted);font-size:var(--text-sm);text-decoration:underline;}
+ .link{border:0;padding:0;background:transparent;color:var(--accent);font-size:var(--text-sm);text-decoration:none;font-weight:var(--weight-medium);}
  .link:hover:not(:disabled){color:var(--fg);}
  .row a{text-decoration:none;}
  .relations{list-style:none;margin:0 0 var(--space-2);padding:0;display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-sm);}
@@ -289,5 +298,5 @@
  .pick li{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}
  .pick button{flex:1;text-align:left;padding:var(--space-1) var(--space-2);border:0;border-radius:var(--radius-sm);background:transparent;font-size:var(--text-sm);}
  .pick button:hover{background:var(--concept-soft);}
- .quote{margin:0;padding:var(--space-2) var(--space-3);border-left:3px solid var(--kind-original);background:var(--bg-surface);font-family:var(--font-reading);}
+ .quote{margin:0;padding:var(--space-2) var(--space-3);border-left:3px solid var(--kind-original);background:var(--bg-surface);font-family:var(--font-reading);font-weight:var(--weight-reading);}
 </style>

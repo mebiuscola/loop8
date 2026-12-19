@@ -1,5 +1,5 @@
 <script lang="ts">
- // "识别录音" (card 024): the one place to choose the model and the Lecturer / Student step. Every
+ // “识别录音” (card 024): the one place to choose the model and the Lecturer / Student step. Every
  // entry (empty class, the recording strip, later the week page's next step) opens this dialog.
  import Modal from '../Modal.svelte';
  import type {AsrStatus,Project,Session} from '../../lib/api';
@@ -18,18 +18,22 @@
 <Modal title="识别录音" {onclose} {busy}>
  <div class="body">
   <p class="muted">在这台电脑上识别，录音不会上传。识别在后台进行，可以先去读别的材料。</p>
-  {#if asr.models.length>1}
-   <fieldset>
-    <legend>用哪个模型</legend>
+  <fieldset>
+   <legend>用哪个模型</legend>
+   <div class="models">
     {#each asr.models as m (m.id)}
-     <label class="option" class:off={!!m.missing.length}>
+     <label class="model" class:off={!!m.missing.length}>
       <input type="radio" name="asr-model" value={m.id} bind:group={model} disabled={!!m.missing.length}/>
-      <span><span class="name"><strong>{m.name}</strong>{#if m.id===asr.defaultModel}<span class="tag">默认</span>{/if}</span>
-       <small>{m.summary}{#if m.missing.length} 还没有下载，<a href="#/settings" onclick={toSettings}>去设置下载</a>。{/if}</small></span>
+      <span class="body2">
+       <span class="name"><strong>{m.name}</strong>{#if m.id===asr.defaultModel}<span class="tag">默认</span>{/if}</span>
+       <span class="sum">{m.summary}</span>
+       {#if m.languages}<span class="lang">{m.languages}</span>{/if}
+       {#if m.missing.length}<span class="lang">还没有下载 · <a href="#/settings" onclick={toSettings}>去设置下载</a></span>{/if}
+      </span>
      </label>
     {/each}
-   </fieldset>
-  {:else if ready[0]}<p>用 <strong>{ready[0].name}</strong> 识别。<small class="muted">{ready[0].summary}</small></p>{/if}
+   </div>
+  </fieldset>
   <label class="option" class:off={!speakersReady}>
    <input type="checkbox" role="switch" bind:checked={speakers} disabled={!speakersReady}/>
    <span><strong>区分讲师和学生</strong>
@@ -43,18 +47,29 @@
 </Modal>
 
 <style>
- .body{display:flex;flex-direction:column;gap:var(--space-3);}
- fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2);}
- legend{font-weight:var(--weight-medium);margin-bottom:var(--space-1);}
- .option{display:flex;gap:var(--space-2);align-items:flex-start;cursor:pointer;}
+ .body{display:flex;flex-direction:column;gap:var(--space-4);}
+ fieldset{border:0;margin:0;padding:0;min-width:0;}
+ legend{font-weight:var(--weight-bold);font-size:var(--text-sm);margin-bottom:var(--space-2);}
+ .models{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--space-2);}
+ .model{position:relative;display:flex;gap:var(--space-3);align-items:flex-start;padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg-raised);cursor:pointer;transition:border-color var(--ease),box-shadow var(--ease);}
+ .model:hover:not(.off){border-color:var(--line-strong);}
+ .model:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-soft);}
+ .model.off{cursor:default;opacity:.7;}
+ .model input{margin-top:4px;}
+ .body2{display:flex;flex-direction:column;gap:4px;min-width:0;}
+ .name{display:flex;align-items:center;gap:var(--space-2);}
+ .sum{font-size:var(--text-sm);color:var(--fg);}
+ .lang{font-size:var(--text-xs);color:var(--fg-muted);}
+ .lang a{color:var(--accent);}
+ .option{display:flex;gap:var(--space-3);align-items:flex-start;cursor:pointer;padding:var(--space-3) var(--space-4);border:1px solid var(--line);border-radius:var(--radius-md);}
  .option.off{cursor:default;}
  .option.off strong{color:var(--fg-muted);}
  .option input{margin-top:3px;}
  .option span{display:flex;flex-direction:column;gap:2px;}
  small{color:var(--fg-muted);font-size:var(--text-xs);}
- .name{display:flex;align-items:center;}
- .tag{margin-left:var(--space-2);padding:0 var(--space-2);border-radius:999px;background:var(--status-done-bg);color:var(--status-done-fg);font-size:var(--text-xs);font-weight:normal;}
- .muted{color:var(--fg-muted);margin:0;}
+ small a{color:var(--accent);}
+ .tag{display:inline-flex;align-items:center;height:20px;padding:0 var(--space-2);border-radius:var(--radius-pill);background:var(--status-done-bg);color:var(--status-done-fg);font-size:var(--text-xs);font-weight:var(--weight-bold);}
+ .muted{color:var(--fg-muted);margin:0;font-size:var(--text-sm);}
  p{margin:0;}
- .note{padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--status-idle-bg);color:var(--status-idle-fg);}
+ .note{padding:var(--space-2) var(--space-3);border-radius:var(--radius-sm);background:var(--status-stale-bg);color:var(--status-stale-fg);font-size:var(--text-sm);}
 </style>

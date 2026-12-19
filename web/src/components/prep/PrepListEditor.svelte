@@ -2,6 +2,7 @@
  // Editing the question list by hand (docs/tasks/026-prep-edit.md): every question, number,
  // premise and remark is a box saved when it loses focus; questions and groups move up and down.
  // A found sentence the student changed keeps its original, shown with a way back to it.
+ import Icon from '../Icon.svelte';
  import {api,ApiError,type PrepGroup,type PrepQuestion} from '../../lib/api';
  import {type OrderSection,moveQuestionInOrder,moveGroupInOrder,notesText,notesFromText} from '../../lib/prep';
 
@@ -31,6 +32,8 @@
   if(!Object.keys(change).length)return;
   void run(()=>api.prepGroup(projectId,{action:'edit',groupId:g.id,...change}));
  }
+ /** Joins a question to the one above it in the same block: one part, answered as a whole (docs/tasks/040-prep-parts.md). */
+ function mergeUp(above:PrepQuestion,q:PrepQuestion){void run(()=>api.prepQuestion(projectId,{action:'merge',questionId:above.id,otherId:q.id}));}
  function reorder(next:OrderSection[]|null){if(next)void run(()=>api.prepOrder(projectId,next));}
  const upQ=(q:PrepQuestion)=>moveQuestionInOrder(order,q.id,-1),downQ=(q:PrepQuestion)=>moveQuestionInOrder(order,q.id,1);
  const upG=(g:PrepGroup)=>moveGroupInOrder(order,g.id,-1),downG=(g:PrepGroup)=>moveGroupInOrder(order,g.id,1);
@@ -74,9 +77,10 @@
        {/key}
        {#if q.textEdited}<span class="edited">已改</span>{/if}
        <span class="moves">
+        {#if i>0}<button class="btn btn-quiet small" onclick={()=>mergeUp(section.questions[i-1],q)} disabled={busy||!!q.running||!!section.questions[i-1].running} title="和上一题合成一块，一起回答">和上一题合并</button>{/if}
         <button class="btn btn-quiet small" onclick={()=>reorder(upQ(q))} disabled={busy||!upQ(q)} aria-label="上移">↑</button>
         <button class="btn btn-quiet small" onclick={()=>reorder(downQ(q))} disabled={busy||!downQ(q)} aria-label="下移">↓</button>
-        <button class="btn btn-quiet small danger" onclick={()=>ondeletequestion(q)} disabled={!!q.running} aria-label="删除这道题">删除</button>
+        <button class="btn btn-quiet small del" onclick={()=>ondeletequestion(q)} disabled={!!q.running} aria-label="删除这道题" title="删除这道题"><Icon name="close" size={14}/></button>
        </span>
       </div>
       {#key q.text}
@@ -106,15 +110,18 @@
  .row-head{display:flex;align-items:center;gap:var(--space-2);}
  .moves{margin-left:auto;display:flex;gap:2px;}
  .small{min-height:0;padding:0 var(--space-2);}
- .danger{color:var(--status-failed-fg);}
+ .del{color:var(--fg-subtle);}
+ .del:hover:not(:disabled){color:var(--status-failed-fg);background:var(--status-failed-bg);}
  .tag{font-size:var(--text-xs);color:var(--kind-original);font-weight:var(--weight-medium);}
  .edited{font-size:var(--text-xs);color:var(--status-running-fg);}
  .loose{font-size:var(--text-sm);color:var(--fg-muted);margin:0;}
- textarea,input{width:100%;padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);field-sizing:content;resize:vertical;}
- textarea.premise,textarea.qtext{font-family:var(--font-reading);line-height:1.45;}
- textarea.notes{font-size:var(--text-xs);color:var(--fg-muted);font-family:var(--font-reading);}
- input.number{width:4.5em;flex:none;field-sizing:fixed;}
- .original{margin:0;font-size:var(--text-xs);color:var(--fg-muted);font-family:var(--font-reading);}
+ textarea,input{width:100%;padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);border:1px solid var(--line-strong);background:var(--bg-raised);font-size:var(--text-sm);field-sizing:content;resize:none;}
+ /* The editor shows the questions as the list does: interface text, not reading text. */
+ textarea.premise,textarea.qtext{font-family:var(--font-ui);font-size:var(--text-sm);font-weight:var(--weight-medium);line-height:1.5;}
+ textarea.notes{font-size:var(--text-xs);color:var(--fg-muted);}
+ input.number{width:48px;flex:none;field-sizing:fixed;text-align:center;}
+ .original{margin:0;font-size:var(--text-xs);color:var(--fg-muted);font-family:var(--font-reading);font-weight:var(--weight-reading);}
  .original span{font-family:var(--font-ui);}
- .link{border:0;background:none;padding:0;color:var(--accent);font-size:var(--text-xs);text-decoration:underline;font-family:var(--font-ui);}
+ .link:hover:not(:disabled){text-decoration:underline;}
+ .link{border:0;background:none;padding:0;color:var(--accent);font-size:var(--text-xs);text-decoration:none;font-weight:var(--weight-medium);font-family:var(--font-ui);}
 </style>

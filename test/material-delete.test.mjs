@@ -77,6 +77,15 @@ test('course list scrolls independently and the overview material menu deletes o
   assert(layout.page<=layout.height,'the page itself does not scroll: '+JSON.stringify(layout));
   await click(browser,'⋯','button[aria-label="更多 · '+file.name+'"]');
   assert(await browser.evaluate("(()=>{const m=document.querySelector('[role=menu]').getBoundingClientRect();return m.top>=0&&m.bottom<=innerHeight;})()"),'the material menu fits in the window');
+  // Design review round 2 (P0-A): with the row at the bottom of a short window the menu opens upward,
+  // so its last item (删除材料…) is still visible.
+  await browser.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.body.click();true`);
+  await browser.screenshot(1280,460);
+  await browser.evaluate(`document.querySelector('button[aria-label="更多 · '+${JSON.stringify(file.name)}+'"]').scrollIntoView({block:'end'});true`);
+  await waitFor(browser,`!document.querySelector('[role=menu]')||true`);
+  if(!(await browser.evaluate(`!!document.querySelector('[role=menu]')`)))await click(browser,'⋯','button[aria-label="更多 · '+file.name+'"]');
+  const fit=await browser.evaluate(`(()=>{const m=document.querySelector('[role=menu]').getBoundingClientRect(),b=[...document.querySelectorAll('[role=menu] [role=menuitem]')].find(x=>x.textContent.includes('删除材料'));const r=b.getBoundingClientRect();const t=document.querySelector('button[aria-label="更多 · '+${JSON.stringify(file.name)}+'"]').getBoundingClientRect();return {top:m.top,bottom:m.bottom,item:r.bottom,trigger:t.top,height:innerHeight};})()`);
+  assert(fit.top>=0&&fit.bottom<=fit.height&&fit.item<=fit.height,'the menu flips up near the bottom: '+JSON.stringify(fit));
   await click(browser,'删除材料…');
   await waitFor(browser,`document.querySelector('dialog[open]')?.innerText.includes(${JSON.stringify(file.name)})`,{label:'delete dialog names the material'});
   if(process.env.CLASSROOM_MATERIAL_EVIDENCE)await writeFile(process.env.CLASSROOM_MATERIAL_EVIDENCE,await browser.screenshot(1280,720));

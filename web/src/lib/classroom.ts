@@ -27,7 +27,9 @@ export function scriptStatus(project:Project,s:Session):ClassStatus{
  return {kind:'idle',text:'未生成讲稿'};
 }
 
-export const speakerLabel:Record<TranscriptParagraph['speaker'],string>={Lecturer:'Lecturer',Student:'Student','Unclear speaker':'Unclear'};
+export const speakerLabel:Record<TranscriptParagraph['speaker'],string>={Lecturer:'讲师',Student:'学生','Unclear speaker':'不确定'};
+/** Class types in the interface; the data keeps the English values. */
+export {sessionTypeLabel,sessionTitle} from './session-title';
 
 /** "mm:ss" or "h:mm:ss" from milliseconds. */
 export function clock(ms:number){
