@@ -28,6 +28,8 @@
  const chapters=$derived(chapterStarts(paragraphs));
  const toc=$derived([...chapters.entries()].map(([index,title])=>({index,title,startMs:paragraphs[index].startMs})));
  const issues=$derived(new Map((data.contentAudit||[]).map(a=>[a.segmentIndex,a.issues])));
+ // 段落来源默认收起，只在左侧时间下给一个小入口，避免每段多占一行。
+ let sourceOpen=$state<string|null>(null);
  const audio=$derived(data.audio);
  const playable=$derived(!!track?.matched);
  const offset=$derived((audio?.offsetMs||0)/1000);
@@ -139,18 +141,18 @@
       <span class="speaker {p.speaker==='Lecturer'?'lecturer':p.speaker==='Student'?'student':'unclear'}" title={speakerLabel[p.speaker]}>{p.speaker==='Lecturer'?'讲师':p.speaker==='Student'?'学生':'发言人不明'}</span>
       <button class="time" type="button" onclick={()=>seek(i)} disabled={!playable} title={playable?'从这里播放':audio?'录音未关联当前字幕':'上传录音后可播放'}>{clock(p.startMs)}</button>
       {#if issues.has(i)}<span class="check" title={issues.get(i)!.join('；')}>待核对</span>{/if}
+      <button class="source-toggle" type="button" aria-expanded={sourceOpen===p.id} onclick={()=>sourceOpen=sourceOpen===p.id?null:p.id}>来源</button>
      </div>
      <div class="speech-text">
      <p class="en" lang="en" data-note-anchor={anchorText(p.startMs,'original')}><NoteText text={p.english} marks={marksFor(mine.placed,p.id,'original')} terms={concepts.terms(p.english)} links={links.get(p.id)}/></p>
      <p class="zh" lang="zh-CN" data-note-anchor={anchorText(p.startMs,'translation')}><NoteText text={p.chinese} marks={marksFor(mine.placed,p.id,'translation')}/></p>
      <NoteCards items={mine.placed.filter(x=>x.para===p.id)} onplay={playable?seekMs:undefined}/>
-     <details class="source">
-      <summary>来源</summary>
+     {#if sourceOpen===p.id}<div class="source">
       <p>字幕 {clock(p.startMs)} → {clock(p.endMs)} · 第 {p.cueIds[0]}–{p.cueIds.at(-1)} 条 · {p.speaker}</p>
       {#if p.corrections.length}<p>识别修正：{p.corrections.join('；')}</p>{/if}
       {#if issues.has(i)}<p class="warn">内容待核对：{issues.get(i)!.join('；')}</p>{/if}
       {#if playable}<button class="btn btn-quiet" type="button" onclick={()=>seek(i,true)}>只听这一段</button>{/if}
-     </details>
+     </div>{/if}
      </div>
      <AddNote anchor={anchor(p.startMs)}/>
     </section>
@@ -223,7 +225,8 @@
  .en{font-size:calc(var(--reading-size)*1.12);line-height:calc(var(--reading-leading) - .18);}
  .zh{color:var(--ink-700);font-size:var(--reading-size);line-height:var(--reading-leading);margin-top:var(--space-2);}
  .source{margin-top:var(--space-2);font-size:var(--text-xs);color:var(--fg-muted);}
- .source summary{cursor:pointer;width:max-content;}
+ .source-toggle{border:0;background:none;padding:0;font:inherit;color:var(--fg-muted);cursor:pointer;}
+ .source-toggle:hover,.source-toggle[aria-expanded=true]{color:var(--accent);}
  .source p{margin:var(--space-1) 0;}
  .toc{position:sticky;top:0;align-self:start;max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs);}
  .toc h3{font:inherit;color:var(--fg-muted);margin:0 var(--space-2) var(--space-2);}

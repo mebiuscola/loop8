@@ -298,7 +298,7 @@
      {@const pending=project.deletionPending?.sessionId===s.id}
      {@const deleteLock=classDeleteLock(s)}
      <div class="list-row">
-      <span class="kind-tile {s.type==='Seminar'?'seminar':'lecture'}" title={s.type} aria-hidden="true">{typeLabel[s.type]||'课'}</span>
+      <span class="kind-tile {s.type==='Seminar'?'seminar':'lecture'}" title={typeLabel[s.type]||'课堂'} aria-hidden="true"><Icon name={s.type==='Seminar'?'ask':'mic'} size={16}/></span>
       <div class="name"><span class="row-title">{plainTitle(s)?s.type:s.title}</span><small class="row-sub">{s.date?dayText(s.date):'未填日期'}</small></div>
       <ul class="status chips" aria-label="本节进度">
        <li class:on={!!s.srtId}>{s.srtId?'有字幕':'无字幕'}</li>
@@ -345,7 +345,7 @@
      {@const script=scriptOf(s)}
      {@const dive=diveOf(s)}
      <div class="list-row">
-      <span class="kind-tile {s.type==='Seminar'?'seminar':'lecture'}" title={s.type} aria-hidden="true">{typeLabel[s.type]||'课'}</span>
+      <span class="kind-tile {s.type==='Seminar'?'seminar':'lecture'}" title={typeLabel[s.type]||'课堂'} aria-hidden="true"><Icon name={s.type==='Seminar'?'ask':'mic'} size={16}/></span>
       <div class="name"><span class="row-title">{plainTitle(s)?s.type:s.title}</span><small class="row-sub">本节 Deep Dive：{dive.text}</small></div>
       <div class="status"><StatusBadge kind={script.kind} text={script.kind==='done'?'讲稿已就绪':script.kind==='idle'&&!s.srtId?'等待字幕':script.kind==='idle'?'未生成讲稿':script.text}/></div>
       <div class="action">

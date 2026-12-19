@@ -170,8 +170,9 @@
 
     {#if canGenerate || active}
      {#key route}
-      <details open={!result.available||active||status.kind!=='done'}>
-       <summary>{active?'任务进度':'生成设置'}{#if !session}<span>本周教学材料{chosen.size?' + '+chosen.size+' 节课堂':''}</span>{/if}</summary>
+      <!-- 已有结果时默认收起，正文不被推到第二屏；要更新时标题上会写明。 -->
+      <details open={!result.available||active||status.kind==='failed'}>
+       <summary>{active?'任务进度':'生成设置'}{#if !session}<span>本周教学材料{chosen.size?' + '+chosen.size+' 节课堂':''}</span>{/if}{#if result.available&&!active&&status.kind!=='done'&&status.kind!=='failed'}<span class="stale">{status.text}</span>{/if}</summary>
        {#if !session}
         <div class="scope" role="group" aria-label="纳入的课堂">
          {#each project.sessions as s (s.id)}
@@ -266,6 +267,7 @@
  details { margin:var(--space-5) 0; padding:var(--space-3) 0; border-block:1px solid var(--line) }
  summary { cursor:pointer; color:var(--accent); font-weight:var(--weight-bold) }
  summary span { margin-left:var(--space-3); color:var(--fg-muted); font-weight:var(--weight-regular) }
+ summary span.stale { color:var(--status-stale-fg) }
  .scope { display:grid; gap:var(--space-2); margin-block:var(--space-3); color:var(--fg) }
  label { cursor:pointer }
  label.off { cursor:default; color:var(--fg-muted) }

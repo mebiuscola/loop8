@@ -52,14 +52,28 @@
   if(loose.length)rows.push({id:'',name:'未归类',course:null,weeks:loose});
   return rows;
  });
- const latest=(group:typeof loop[number])=>group.course?group.weeks.at(-1):group.weeks[0];
+ const started=(w:StageWeek)=>{const s=stagesOf.get(w.id)!;return (['pre','inClass','post'] as StageName[]).some(n=>s[n].kind!=='idle');};
+ const finished=(w:StageWeek)=>{const s=stagesOf.get(w.id)!;return (['pre','inClass','post'] as StageName[]).every(n=>s[n].kind==='done');};
+ // 课程行显示正在进行的那周：最新一周还没动、前面有一周做到一半时，先显示那一周。
+ const latest=(group:typeof loop[number])=>{
+  const newest=group.course?group.weeks.at(-1):group.weeks[0];
+  if(!newest||started(newest))return newest;
+  const ordered=group.course?[...group.weeks].reverse():group.weeks;
+  const open=ordered.find(w=>started(w));
+  return open&&!finished(open)?open:newest;
+ };
  const cellLabel=(w:StageWeek)=>{const s=stagesOf.get(w.id)!;return weekLabel(w)+'：'+(['pre','inClass','post'] as StageName[]).map(n=>stageNames[n]+' '+stageWord[s[n].kind]).join('，');};
  import Schedule from './Schedule.svelte';
  import Cover from './Cover.svelte';
  import Icon from '../src/components/Icon.svelte';
  import {courseActions} from '../src/lib/course-actions.svelte';
  let {oncreate}:{oncreate:()=>void}=$props();
- const focus=$derived(recent[0]?.week??upcoming?.week??weeks.find(w=>w.id===router.lastCourse())??weeks[0]);
+ // 没有阅读记录和排课时，挑有进度的课程周，避免落到空的未归类周。
+ const fallback=$derived.by(()=>{
+  const active=loop.filter(g=>g.course).map(latest).filter((w):w is StageWeek=>!!w);
+  return active.find(started)??active[0]??weeks.find(started)??weeks[0];
+ });
+ const focus=$derived(recent[0]?.week??upcoming?.week??weeks.find(w=>w.id===router.lastCourse())??fallback);
  const resume=$derived(recent[0]);
  function weekSummary(w:StageWeek){
   const count=w.files?.filter(f=>['ppt','reading','bb'].includes(f.role)).length??0;
@@ -309,8 +323,8 @@
  @container(max-width:580px){
   .inner{padding:16px 14px 38px}
   .spread{gap:14px}
-  .feature .art,.spread:not(.single) .art,.single .art{mask-image:none;inset:auto 0 0;height:134px;background:linear-gradient(var(--y-sky),transparent 44%),url('./window.svg') right bottom/cover no-repeat}
-  .feature .copy{width:auto;padding:22px 22px 108px}
+  .feature .art,.spread:not(.single) .art,.single .art{mask-image:none;inset:auto 0 0;height:104px;background:linear-gradient(var(--y-sky),transparent 44%),url('./window.svg') right bottom/cover no-repeat}
+  .feature .copy{width:auto;padding:20px 22px 84px}
   .feature h2{font-size:28px;margin:8px 0}
   .feature .btn{margin-top:14px;height:38px}
   .headline button{font-size:13px;padding:0 10px}
