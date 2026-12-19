@@ -44,7 +44,9 @@ test('课前问题 grouped: the premise and its reading head the group and the a
   await waitText(ui,PREMISE,list);
   const shown=await text(ui,list);
   assert.match(shown,/本周没有上传这篇/,'a named reading that is not uploaded is pointed out');
-  assert.match(shown,/0\/2 已定稿/,'the group shows its progress');
+  // One block per part, with no reminder of what is not done yet (docs/tasks/040-prep-parts.md).
+  assert.doesNotMatch(shown,/已定稿|未作答/,'no progress or unanswered reminders');
+  assert.equal(await ui.evaluate(`document.querySelectorAll('[aria-label="题目清单"] button.item').length`),2,'the two questions of the group are one block');
   assert.match(shown,/其他问题/);
   assert(shown.indexOf(PREMISE)<shown.indexOf('imaginative geography')&&shown.indexOf('imaginative geography')<shown.indexOf('其他问题')&&shown.indexOf('其他问题')<shown.indexOf(Q3),'questions sit under their premise; loose questions come last');
   // The open question shows its premise above it.
@@ -53,8 +55,8 @@ test('课前问题 grouped: the premise and its reading head the group and the a
   // Move the first question out of the group.
   await click(ui,'⋯','[aria-label="这道题更多操作"]');
   await click(ui,'移到：其他问题','[role=menuitem]');
-  await waitText(ui,'0/1 已定稿',list);
-  const prep=await call('/api/projects/'+week.id+'/prep');
+  let prep;
+  for(let i=0;i<100;i++){prep=await call('/api/projects/'+week.id+'/prep');if(prep.questions.filter(q=>!q.groupId).length===2)break;await sleep(50);}
   assert.equal(prep.questions.filter(q=>!q.groupId).length,2);
  }finally{await ui?.close?.();child.kill();mock.close();await rm(data,{recursive:true,force:true}).catch(()=>{});}
 });

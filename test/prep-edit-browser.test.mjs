@@ -21,7 +21,9 @@ test('课前问题 编辑: change a question and its number, move a loose questi
  const data=await mkdtemp(path.join(os.tmpdir(),'classroom-prep-edit-ui-'));
  const mock=http.createServer(async(req,res)=>{
   let raw='';for await(const c of req)raw+=c;
-  const answer={groups:[{premise:PREMISE,quote:PREMISE,readings:[],questions:[{number:'1',text:Q1,quote:'1. '+Q1},{number:'2',text:Q2,quote:'2. '+Q2}]}],questions:[{number:'',text:Q3,quote:Q3}]};
+  // A group of two questions would come back as one block (docs/tasks/040-prep-parts.md); this test
+  // edits questions one by one, so the model puts only the first under the premise.
+  const answer={groups:[{premise:PREMISE,quote:PREMISE,readings:[],questions:[{number:'1',text:Q1,quote:'1. '+Q1}]}],questions:[{number:'2',text:Q2,quote:'2. '+Q2},{number:'',text:Q3,quote:Q3}]};
   res.setHeader('content-type','application/json');
   res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]}));
  });

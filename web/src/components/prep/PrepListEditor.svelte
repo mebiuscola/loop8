@@ -32,6 +32,8 @@
   if(!Object.keys(change).length)return;
   void run(()=>api.prepGroup(projectId,{action:'edit',groupId:g.id,...change}));
  }
+ /** Joins a question to the one above it in the same block: one part, answered as a whole (docs/tasks/040-prep-parts.md). */
+ function mergeUp(above:PrepQuestion,q:PrepQuestion){void run(()=>api.prepQuestion(projectId,{action:'merge',questionId:above.id,otherId:q.id}));}
  function reorder(next:OrderSection[]|null){if(next)void run(()=>api.prepOrder(projectId,next));}
  const upQ=(q:PrepQuestion)=>moveQuestionInOrder(order,q.id,-1),downQ=(q:PrepQuestion)=>moveQuestionInOrder(order,q.id,1);
  const upG=(g:PrepGroup)=>moveGroupInOrder(order,g.id,-1),downG=(g:PrepGroup)=>moveGroupInOrder(order,g.id,1);
@@ -75,6 +77,7 @@
        {/key}
        {#if q.textEdited}<span class="edited">已改</span>{/if}
        <span class="moves">
+        {#if i>0}<button class="btn btn-quiet small" onclick={()=>mergeUp(section.questions[i-1],q)} disabled={busy||!!q.running||!!section.questions[i-1].running} title="和上一题合成一块，一起回答">和上一题合并</button>{/if}
         <button class="btn btn-quiet small" onclick={()=>reorder(upQ(q))} disabled={busy||!upQ(q)} aria-label="上移">↑</button>
         <button class="btn btn-quiet small" onclick={()=>reorder(downQ(q))} disabled={busy||!downQ(q)} aria-label="下移">↓</button>
         <button class="btn btn-quiet small del" onclick={()=>ondeletequestion(q)} disabled={!!q.running} aria-label="删除这道题" title="删除这道题"><Icon name="close" size={14}/></button>
