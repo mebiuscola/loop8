@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -37,6 +37,11 @@ test('Yuki reading room keeps page, notes and type size while switching views',a
   await post(route+'/parsed?source='+file.id,lines.map((text,page_idx)=>({type:'text',page_idx,text})),{'x-parse-format':'json'});
   const {paragraphs}=await (await fetch(base+route+'/reference-reader?source='+file.id)).json();
   await post(route+'/notes',{anchor:{type:'reading',sourceId:file.id,key:paragraphs[1].key,pageIndex:1,side:'original'},text:'对照第一页。'});
+  // 在临时测试目录放两段合成译文，验证并排阅读与原版句子对照共存。
+  const saved=join(dir,'classes',id,'Parsed',file.id);
+  await mkdir(saved,{recursive:true});
+  const entries=Object.fromEntries(paragraphs.map((p,i)=>[p.key,{status:'complete',chinese:['图书馆在日出时开放。','图书馆后面有一条河。'][i]}]));
+  await writeFile(join(saved,'reference-translation.json'),JSON.stringify({entries}));
   ui=await launchRenderer(base,{});
   await ui.screenshot(1290,760);
   await ui.evaluate(`setTimeout(()=>location.href='/yuki/#/w/${id}/read/ref/${file.id}/p/2',0);true`);
@@ -57,6 +62,14 @@ test('Yuki reading room keeps page, notes and type size while switching views',a
   await click(ui,'无衬线');
   await click(ui,'并排');
   await press('关闭阅读偏好');
+  await ui.evaluate(`(()=>{
+   const el=document.querySelector('.para .zh'),w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+   let node=w.nextNode();while(node&&!node.data.trim())node=w.nextNode();
+   getSelection().collapse(node,1);
+   el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0}));
+   return true;
+  })()`);
+  await waitFor(ui,"CSS.highlights.get('sentence-pair')?.size===2",{label:'原文与译文同步标记'});
   const paper="getComputedStyle(document.querySelector('main .paper')).backgroundColor";
   const warm=await ui.evaluate(paper);
   assert.notEqual(warm,'rgb(255, 255, 255)');

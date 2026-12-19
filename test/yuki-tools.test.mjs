@@ -51,6 +51,9 @@ test('Yuki · 概念筛选、新建与说明，搜索弹窗，设置分区与服
   await go(ui,'/settings');
   await click(ui,'MinerU','.y-settings button');
   await waitFor(ui,"document.querySelector('.y-settings .body').scrollTop>0");
+  await click(ui,'用量统计','.y-settings .nav button');
+  await waitFor(ui,"!!document.querySelector('.y-settings [aria-label=每周剩余百分比]')");
+  await waitText(ui,'本机模型请求','.y-settings');
   await click(ui,'原页预览');
   await waitText(ui,'Edge / Chrome','.y-settings');
   await waitFor(ui,"document.querySelector('.y-settings .body').scrollTop===0");

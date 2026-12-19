@@ -106,3 +106,31 @@ test('Yuki 近七天能按天查课、切周、回到当天并进入所选的课
  await click(ui,/格律与声音/,schedule+' a');
  await waitFor(ui,`location.hash.endsWith('/class/${session.id}')`);
 });
+
+test('Yuki 与原版打开同一周，按部分显示已找题，不把未回答的题标为定稿',async t=>{
+ try{await browserExecutable();}catch{return t.skip('Requires Edge / Chrome');}
+ const base=await server(t);
+ const post=async(url,body)=>{
+  const response=await fetch(base+'/api/'+url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  assert.ok(response.ok);
+  return response.json();
+ };
+ const {id:courseId}=await post('courses',{name:'比较文学'});
+ const {id}=await post('projects',{courseId,week:2,name:'叙事结构'});
+ const {result:q}=await post('projects/'+id+'/prep-question',{action:'add',text:'How does the text begin?'});
+ const ui=await launchRenderer(base,{});
+ t.after(()=>ui.close());
+ await ui.screenshot(1280,800);
+ for(const entry of ['/','/yuki/']){
+  await ui.evaluate(`setTimeout(()=>location.href='${entry}#/w/${id}/overview',0);true`);
+  await waitFor(ui,`location.pathname==='${entry}'&&document.querySelector('main')?.innerText.includes('叙事结构')`);
+  const text=await ui.evaluate("document.querySelector('main').innerText");
+  assert.match(text,/1 部分/);
+  assert.match(text,/已找题/);
+  assert.doesNotMatch(text,/已定稿|未作答/);
+ }
+ await ui.evaluate(`location.hash='/w/${id}/prep/${q}';true`);
+ await waitText(ui,'How does the text begin?','main .answer');
+ assert.doesNotMatch(await ui.evaluate("document.querySelector('.study .strip').innerText"),/已定稿/);
+ assert.equal(await ui.evaluate("!!document.querySelector('.study .strip button:last-child:not(:disabled)')?.clientWidth"),false);
+});

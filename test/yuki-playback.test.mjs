@@ -34,6 +34,17 @@ test('Yuki keeps the same recording playing in reading, returns to the timed pas
   await ui.screenshot(1280,800);
   await ui.evaluate(`setTimeout(()=>location.href='/yuki/#/w/${id}/class',0);true`);
   await waitFor(ui,`!!document.querySelector('.frame [aria-label="讲稿"]')`,{label:'Yuki transcript'});
+  // 截获本页文件选择器，不打开本机对话框，不提交文件。
+  await click(ui,/录音与字幕/,'button');
+  await ui.evaluate(`window.picked=[];document.addEventListener('click',e=>{
+   if(e.target.matches('input[type=file]')){e.preventDefault();window.picked.push(e.target.accept);}
+  },true);true`);
+  for(const label of [/替换字幕/,/替换录音/]){
+   await click(ui,'上传','[aria-label="录音和字幕"] button');
+   await click(ui,label,'[aria-label="上传录音或字幕"] [role=menuitem]');
+  }
+  assert.deepEqual(await ui.evaluate("picked.map(v=>v.split(',')[0])"),['.srt','.mp3']);
+  await click(ui,/录音与字幕/,'button');
   const bar='[aria-label="录音播放器"]';
   assert.equal(await ui.evaluate(`!!document.querySelector('${bar}')`),false);
   // Our renderer uses DevTools Runtime.evaluate for clicks. Chromium only allows audio

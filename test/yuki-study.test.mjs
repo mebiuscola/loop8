@@ -51,6 +51,18 @@ test('Yuki study: focus without losing a draft, review by heading and switch sco
   await waitFor(ui,`document.querySelector('aside[aria-label="讨论"]').clientWidth>200 &&
    document.querySelector('aside[aria-label="题目清单"]').clientWidth>200 &&
    document.querySelector('[aria-label="第 1 段英文"]').clientWidth>400`);
+  // 窄屏下清单、编辑和讨论共用一块空间，始终有且仅有一个面板可见。
+  await ui.screenshot(390,815);
+  const pane=name=>waitFor(ui,`[...document.querySelectorAll('.prep > [aria-label]')].filter(e=>e.clientWidth>0).map(e=>e.getAttribute('aria-label')).join()===${JSON.stringify(name)}`,{label:'窄屏 '+name});
+  await pane('题目清单');
+  await click(ui,/What has changed/,'aside button');
+  await pane('答案');
+  await click(ui,'讨论','.study .strip button');
+  await pane('讨论');
+  await click(ui,'讨论','.study .strip button');
+  await pane('答案');
+  assert.equal(await ui.evaluate(`document.querySelector('[aria-label="第 1 段英文"]').value`),'My answer.');
+  await ui.screenshot(1366,810);
   await click(ui,'定稿');
   await waitText(ui,'取消定稿','[aria-label="答案"]');
   assert.equal((await api('/prep')).questions[0].final,true);
