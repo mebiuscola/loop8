@@ -10,6 +10,7 @@ import {hiddenBlocks,readingNoise} from '../lib/reading-noise.mjs';
 import {readingIndex} from '../lib/reading-index.mjs';
 import {referenceDocument,referenceProgress,translateReference} from '../lib/reference-study.mjs';
 import {contentListDocument,contentHash} from '../lib/materials.mjs';
+import {readingParagraphs} from '../lib/reading-paragraphs.mjs';
 
 const motif=n=>`Motif ${n} in literature is not necessarily fixed (p. ${49+n}).`;
 const body=(topic,page)=>`The essay turns on page ${page} to ${topic}, and it reads the passage slowly, sentence by sentence.`;
@@ -127,7 +128,7 @@ test('9. many propositions in the same form stay',()=>{
 test('10. true running heads and footers leave the reading, also two stacked lines and the page’s own number',()=>{
  const list=[];
  for(let page=0;page<5;page++)list.push(
-  block('text','Comparative Studies in Motif and Memory',page),
+  block('text','COMPARATIVE STUDIES IN MOTIF AND MEMORY',page),
   block('text',`${45+page} Maja Lindqvist · The Motif`,page),
   block('text',body(['ledgers','harbours','tides','towns','memory'][page],page+1),page),
   printed(page),
@@ -135,6 +136,9 @@ test('10. true running heads and footers leave the reading, also two stacked lin
  assert.deepEqual(keptTexts(list).filter(t=>!/^\d+$/.test(t)),[0,1,2,3,4].map(page=>body(['ledgers','harbours','tides','towns','memory'][page],page+1)));
  const {reasons,restored}=readingNoise(docOf(list));
  assert.equal(reasons.repeated,15);assert.equal(restored.size,0);
+ // The same head in title case read as body text could be a refrain: it stays (left in, not lost).
+ const titled=list.map(b=>b.text==='COMPARATIVE STUDIES IN MOTIF AND MEMORY'?{...b,text:'Comparative Studies in Motif and Memory'}:b);
+ assert.equal(keptTexts(titled).filter(t=>t.startsWith('Comparative')).length,5);
  // The same footer read as body text ends like a sentence: it stays rather than risk a line of the work.
  const unmarked=list.map(b=>b.type==='footer'?{...b,type:'text'}:b);
  assert.equal(keptTexts(unmarked).filter(t=>t.startsWith('Copyright')).length,5);
@@ -241,9 +245,11 @@ test('a refrain without end punctuation at the foot of every page stays',()=>{
  const refrain='And the river keeps its own counsel';
  const list=[];for(let page=0;page<4;page++)list.push(block('text','Over the stones the evening falls on stanza '+(page+1)+',',page),block('text',refrain,page));
  assert.equal(keptTexts(list).filter(t=>t===refrain).length,4);
- // The same in capitals or title case reads as a running head.
- const head=list.map(b=>b.text===refrain?{...b,text:'And the River Keeps Its Own Counsel'}:b);
- assert.equal(keptTexts(head).filter(t=>t.startsWith('And the River')).length,0);
+ // Title case too (a villanelle's refrain); only a line in capitals reads as a running head.
+ const titled=list.map(b=>b.text===refrain?{...b,text:'And the River Keeps Its Own Counsel'}:b);
+ assert.equal(keptTexts(titled).filter(t=>t.startsWith('And the River')).length,4);
+ const caps=list.map(b=>b.text===refrain?{...b,text:'AND THE RIVER KEEPS ITS OWN COUNSEL'}:b);
+ assert.equal(keptTexts(caps).filter(t=>t.startsWith('AND THE RIVER')).length,0);
 });
 
 test('the paragraph rule is saved before the first translation request',async()=>{
@@ -303,5 +309,46 @@ test('15–17. a reading translated before the fix keeps every translation, show
   assert.equal(calls.length,1);assert.match(calls[0],/批量/);
   const after=await referenceProgress(p,file,dir);
   assert.deepEqual(after.paragraphs.map(r=>r.chinese),['旧译文 1','旧译文 2',...[1,2,3,4].map(n=>'新译文 '+motif(n)),'旧译文 3','旧译文 4']);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('in a new reading, a restored sentence that ends with punctuation keeps its place in the reading order',async()=>{
+ const list=[block('text','The argument developed in this chapter shows that',0),block('text',motif(2),0),block('text','and therefore the reading of the chapter has to slow down.',0)];
+ for(let page=1;page<4;page++)list.push(block('text',motif(2+page),page),block('text',body('the chapter',page+1),page));
+ const {dir,file,p}=await setup(list);
+ try{await offline(async()=>{
+  const {units}=await referenceDocument(p,file,dir);
+  assert.deepEqual(units.slice(0,3).map(u=>u.text),list.slice(0,3).map(b=>b.text));
+ });}finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('restored lines in a reading translated before do not change how its page breaks are judged',()=>{
+ // 40 paragraphs, 5 of them indented: the text indents its paragraphs, so a flush start on the next page continues.
+ const units=[];let k=0;
+ for(let i=0;i<40;i++)units.push({unitKey:'u'+k,blockIndex:k++,pageIndex:Math.floor(i/10),kind:'text',text:'Paragraph '+i+' ends here.',indent:i%8===0});
+ const long='A long paragraph that runs to the foot of the page and is not finished when the page ends, because the argument continues across the page break into its second half and its examples';
+ units.push({unitKey:'u'+k,blockIndex:k++,pageIndex:4,kind:'text',text:long,indent:false});
+ units.push({unitKey:'u'+k,blockIndex:k++,pageIndex:5,kind:'text',text:'Moretti takes it up again.',indent:false});
+ const before=readingParagraphs(units);
+ const restored=Array.from({length:11},(_,i)=>({unitKey:'r'+i,blockIndex:100+i,pageIndex:i%4,kind:'text',text:motif(i+1),indent:false,restored:true,restoredStrict:true}));
+ const after=readingParagraphs([...units,...restored]);
+ assert.equal(before.find(u=>u.text.startsWith('A long')).text,after.find(u=>u.text.startsWith('A long')).text);
+ assert(before.find(u=>u.text.startsWith('A long')).text.endsWith('Moretti takes it up again.'));
+});
+
+test('a reading translated before with a partial glossary builds the same glossary parts as before',async()=>{
+ const {dir,file,p}=await setup(runningReading());
+ const entries={[keyOf(3,'text',body('the conclusion',4))]:{chinese:'旧',status:'complete'}};
+ await writeFile(path.join(dir,'Parsed','ref','reference-translation.json'),JSON.stringify({entries}));
+ const sent=[];
+ const model={
+  object:async(name,system,user)=>{const input=JSON.parse(user);sent.push(input.pages.map(x=>x.text).join('\n'));return {terms:[]};},
+  text:async(name,system,user)=>JSON.stringify({translations:JSON.parse(user).items.map(i=>({id:i.id,chinese:'新'}))}),
+ };
+ const settings={parseConcurrency:1,modelRoutes:{},modelProfiles:[],defaultProfileId:'',model:'fixture',baseUrl:'https://example.test',apiKey:'x'};
+ try{
+  await translateReference(p,file,settings,{dir,model,prompts:{reference_translation:'t',reference_terminology:'g',page_break_check:''},stage:async()=>{},putClass:async()=>{},signal:new AbortController().signal,publishResult:async()=>{}});
+  assert.equal(sent.length,1);
+  assert(!sent[0].includes('necessarily fixed'),'restored lines are not part of the glossary text');
  }finally{await rm(dir,{recursive:true,force:true});}
 });
