@@ -159,7 +159,7 @@ test('11–13. JSTOR download notices, the JSTOR cover sheet and invisible lines
  const list=[block('text','A Learned Society is collaborating with JSTOR to digitize, preserve and extend access to A Journal',0),block('text','Stable URL',0)];
  for(let page=1;page<=4;page++)list.push(block('text',body('the article',page),page),block('text','This content downloaded from 192.0.2.'+page+' on Thu, 03 Dec 2026 02:51:36 UTC',page),block('text','All use subject to https://about.jstor.org/terms',page),block('text','\u0000\u200b',page));
  assert.deepEqual(keptTexts(list),[1,2,3,4].map(page=>body('the article',page)));
- assert.deepEqual(readingNoise(docOf(list)).reasons,{notice:8,invisible:4,cover:2,repeated:0});
+ assert.deepEqual(readingNoise(docOf(list)).reasons,{notice:8,invisible:4,cover:2,repeated:0,readmitted:0});
 });
 
 /** A paragraph runs from page 1 to page 2 past a footnote and two motif lines; motif lines are on three pages. */
@@ -205,7 +205,7 @@ test('a line the old rule dropped is read as ordinary text in a reading with no 
  const {dir,file,p}=await setup(continuedReading());
  try{await offline(async()=>{
   const {units,paragraphRule}=await referenceDocument(p,file,dir);
-  assert.equal(paragraphRule,'v4');
+  assert.equal(paragraphRule,'v5');
   assert.equal(units.length,5);
   assert.equal(units[0].text,head(0)+' the 1891s, as the letter of page 13 shows.','the next page carries the sentence on');
  });}finally{await rm(dir,{recursive:true,force:true});}
@@ -235,7 +235,7 @@ test('in a new reading, a running head left in the text is passed over, not join
  const {dir,file,p}=await setup(list);
  try{await offline(async()=>{
   const {units,paragraphRule}=await referenceDocument(p,file,dir);
-  assert.equal(paragraphRule,'v4');
+  assert.equal(paragraphRule,'v5');
   assert.equal(units.filter(u=>/COMPARATIVE/.test(u.text)).length,4,'kept, each on its own');
   assert(units.some(u=>u.text===start+' and the novel that followed it on page 2 closes the chapter.'),units.map(u=>u.text).join(' | '));
  });}finally{await rm(dir,{recursive:true,force:true});}
@@ -260,8 +260,8 @@ test('the paragraph rule is saved before the first translation request',async()=
  const settings={parseConcurrency:1,modelRoutes:{},modelProfiles:[],defaultProfileId:'',model:'fixture',baseUrl:'https://example.test',apiKey:'x'};
  try{
   await translateReference(p,file,settings,{dir,model,prompts:{reference_translation:'t',reference_terminology:'',page_break_check:''},stage:async()=>{},putClass:async()=>{},signal:new AbortController().signal,publishResult:async()=>{}});
-  assert(seen.length>0&&seen.every(r=>r==='v4'),JSON.stringify(seen));
-  assert.equal((await referenceProgress(p,file,dir)).paragraphRule,'v4');
+  assert(seen.length>0&&seen.every(r=>r==='v5'),JSON.stringify(seen));
+  assert.equal((await referenceProgress(p,file,dir)).paragraphRule,'v5');
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
@@ -284,9 +284,9 @@ test('15–17. a reading translated before the fix keeps every translation, show
   await offline(async()=>{
    progress=await referenceProgress(p,file,dir);
    const index=await readingIndex(p,dir);
-   assert.equal(index.schema,'classroom.reading-index.v4','the old index is rebuilt locally');
+   assert.equal(index.schema,'classroom.reading-index.v5','the old index is rebuilt locally');
    assert.equal(index.units.filter(u=>u.restored).length,4);
-   assert.deepEqual(index.sources[0].hiddenReasons,{notice:0,invisible:0,cover:0,repeated:0});
+   assert.deepEqual(index.sources[0].hiddenReasons,{notice:0,invisible:0,cover:0,repeated:0,readmitted:0});
    assert.equal(index.sources[0].restoredBlocks,4);
   });
   assert.deepEqual(progress.summary,{total:8,completed:4,blocked:0});
