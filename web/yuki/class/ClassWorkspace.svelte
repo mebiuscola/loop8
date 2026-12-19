@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {sessionTitle} from '../../src/lib/session-title';
  import {untrack} from 'svelte';
  import StatusBadge from '../../src/components/StatusBadge.svelte';
  import ErrorNote from '../../src/components/ErrorNote.svelte';
@@ -101,7 +102,7 @@
 
  $effect(()=>{
   if(!session){askContext.set(null);return;}
-  askContext.set({label:session.type+' · '+session.title,scope:session.id,focus:null});
+  askContext.set({label:sessionTitle(session),scope:session.id,focus:null});
  });
  $effect(()=>()=>askContext.set(null));
 
@@ -147,7 +148,7 @@
  const track=$derived.by(():Track|null=>{
   if(!session?.audio||!recording)return null;
   const audio=transcript?.available&&transcript.audio?.fileId===recording.id?transcript.audio:null;
-  return {projectId:project.id,sessionId:session.id,title:session.title,fileId:recording.id,
+  return {projectId:project.id,sessionId:session.id,title:sessionTitle(session),fileId:recording.id,
    url:audio?.url||api.sourceUrl(project.id,recording.id),offsetMs:session.audio.offsetMs,matched:!!audio?.matched};
  });
  $effect(()=>{
@@ -178,7 +179,7 @@
  {:else if session&&status}
   <div class="toolbar">
    <select aria-label="选择课堂" value={session.id} onchange={e=>router.go(href(sessions.find(s=>s.id===(e.currentTarget as HTMLSelectElement).value)!))}>
-    {#each sessions as s (s.id)}<option value={s.id}>{s.type} · {s.title}{s.date?' · '+s.date:''}</option>{/each}
+    {#each sessions as s (s.id)}<option value={s.id}>{sessionTitle(s)}{s.date?' · '+s.date:''}</option>{/each}
    </select>
    {#if track&&!playback.owns(track)}
     <button class="listen btn btn-sm" onclick={()=>track&&playback.play(track)}><span aria-hidden="true"></span>播放录音</button>
@@ -224,7 +225,8 @@
   </div>
 
   {/if}
-  {#if (materials||!session.generation)&&(recording||subtitles.length)}<div class="materials"><RecordingStrip {project} {session} {asr} locked={!!uploadLock||starting} recognising={isActive(asrTask)} onrecognize={openRecognize} onchanged={refreshAll}/></div>{/if}
+  {#if (materials||!session.generation)&&(recording||subtitles.length)}<div class="materials"><RecordingStrip {project} {session} {asr} locked={!!uploadLock||starting} uploadLocked={!!uploadLock||!!uploading}
+   recognising={isActive(asrTask)} onrecognize={openRecognize} onupload={kind=>pick(kind==='srt'?srtInput:audioInput)} onchanged={refreshAll}/></div>{/if}
 
   <div class="body">
    {#if !session.srtId}
@@ -264,7 +266,7 @@
     <div class="empty"><h2>讲稿暂时无法按段落显示</h2><p>{transcript.message}</p>{#if session.generation}<a class="btn" href={api.outputUrl(project.id,'Class_Script_Bilingual.md',session.id)}>下载 Markdown 讲稿</a>{/if}</div>
    {:else}
     {#key readerKey}
-     <ClassReader {track} title={session.title} projectId={project.id} sessionId={session.id} data={transcript} {jump} onparagraph={onParagraph} onproject={()=>store.refresh()} onupload={()=>audioInput?.click()}/>
+     <ClassReader {track} title={sessionTitle(session)} projectId={project.id} sessionId={session.id} data={transcript} {jump} onparagraph={onParagraph} onproject={()=>store.refresh()} onupload={()=>audioInput?.click()}/>
     {/key}
    {/if}
   </div>

@@ -3,6 +3,7 @@
  import Editor from '../../src/components/prep/PrepWorkspace.svelte';
  import Icon from '../../src/components/Icon.svelte';
  import type {Project} from '../../src/lib/api';
+ import {prepParts} from '../../src/lib/week-stages';
  import {router} from '../../src/lib/router.svelte';
 
  let {project, rest=''}: {project: Project; rest?: string} = $props();
@@ -12,6 +13,22 @@
  const summary = $derived(project.prep);
  let listOpen = $state(true);
  let chatOpen = $state(false);
+ let canDiscuss = $state(false);
+ // 共用编辑器只在有答案、对话或进行中的任务时挂载讨论栏。
+ // 只观察三个面板的增减，不干预输入、保存和答案更新。
+ $effect(()=>{
+  void project.id;
+  const panes=host.querySelector('.prep');
+  if(!panes)return;
+  const sync=()=>{
+   canDiscuss=!!panes.querySelector(':scope > .talk');
+   if(!canDiscuss)chatOpen=false;
+  };
+  sync();
+  const observer=new MutationObserver(sync);
+  observer.observe(panes,{childList:true});
+  return ()=>observer.disconnect();
+ });
  let preferred = $state<'list'|'chat'>('list');
  const both = $derived(width >= 1080);
  const list = $derived(listOpen && (!chatOpen || both || preferred === 'list'));
@@ -31,13 +48,19 @@
  $effect(()=>{
   const id=rest;
   untrack(()=>{
-   if(host?.clientWidth<720 && id) listOpen=false;
+   if(host?.clientWidth<720){
+    listOpen=!id;
+    chatOpen=false;
+   }
    tick().then(()=>host?.querySelector('.answer')?.scrollTo(0,0));
   });
  });
  // Selecting the current item does not change the route on a phone.
  function choose(event:MouseEvent){
-  if(narrow && event.target instanceof Element && event.target.closest('.list .item')) listOpen=false;
+  if(narrow && event.target instanceof Element && event.target.closest('.list .item')){
+   listOpen=false;
+   chatOpen=false;
+  }
  }
 </script>
 
@@ -48,10 +71,10 @@
    <Icon name="panel" size={16}/>题目清单
   </button>
   {#if summary?.total}
-   <span class="progress">{summary.final} / {summary.total} 已定稿</span>
+   <span class="progress">{prepParts(summary)}</span>
   {/if}
   <a class="read" href={router.placeHref(project.id,'read')}><Icon name="book" size={16}/>对照原文</a>
-  <button class="btn btn-quiet" aria-expanded={chat} onclick={()=>toggle('chat')}>
+  <button class="btn btn-quiet" aria-expanded={chat} disabled={!canDiscuss} title={canDiscuss?'展开或收起讨论':'写下答案后可以讨论'} onclick={()=>toggle('chat')}>
    <Icon name="ask" size={16}/>讨论
   </button>
  </header>
@@ -93,7 +116,11 @@
   padding:var(--space-5) var(--space-4); background:var(--paper-50);
  }
  .study:not(.list) :global(.prep .list),.study:not(.chat) :global(.prep .talk) { display:none }
- .narrow :global(.fit .prep) { grid-template-columns:minmax(0,1fr) }
+ /* 窄屏只用上方的清单和讨论开关，避免与共用编辑器的返回栏和抽屉叠加。 */
+ .study :global(.phone-bar),.study :global(.talk-close) { display:none }
+ .study.narrow :global(.fit .prep) { grid-template-columns:minmax(0,1fr) }
+ .study.narrow.list :global(.fit .prep > .list),.study.narrow.chat :global(.fit .prep > .talk) { display:flex }
+ .study.narrow:not(.list,.chat) :global(.fit .prep > .answer) { display:block }
  .narrow :global(.fit .prep > *) { grid-area:1/1; border:0 }
  .narrow:is(.list,.chat) :global(.prep .answer) { display:none }
 

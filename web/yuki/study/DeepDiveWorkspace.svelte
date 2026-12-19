@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {sessionTitle} from '../../src/lib/session-title';
  import {tick,untrack} from 'svelte';
  import type {Project} from '../../src/lib/api';
  import {api} from '../../src/lib/api';
@@ -20,7 +21,7 @@
  const session=$derived(project.sessions.find(s=>s.id===rest.split('/')[0]));
  const scope=$derived(session?.id??'week');
  const name=$derived(session?'Deep_Dive.md':'Weekly_Deep_Dive.md');
- const title=$derived(session?session.type+' · '+session.title:'整周 Deep Dive');
+ const title=$derived(session?sessionTitle(session):'整周 Deep Dive');
  const taskKey=$derived(session?'analysis:'+scope:'week');
  const task=$derived(project.tasks?.[taskKey]);
  const active=$derived(isActive(task));
@@ -135,7 +136,7 @@
     {#each project.sessions as s (s.id)}
      {@const state=sessionDiveStatus(project,s)}
      <a href={href(s.id)} aria-current={scope===s.id?'page':undefined}>
-      {s.type} · {s.title}<small class={state.kind}>{state.text}</small>
+      {sessionTitle(s)}<small class={state.kind}>{state.text}</small>
      </a>
     {/each}
    </nav>
@@ -176,7 +177,7 @@
          {#each project.sessions as s (s.id)}
           <label class:off={!s.generation}>
            <input type="checkbox" checked={chosen.has(s.id)} disabled={!s.generation||active||starting} onchange={e=>choose(s.id,e.currentTarget.checked)}/>
-           {s.type} · {s.title}{#if !s.generation}（无讲稿）{:else if scriptStale(project,s)}（使用旧讲稿）{/if}
+           {sessionTitle(s)}{#if !s.generation}（无讲稿）{:else if scriptStale(project,s)}（使用旧讲稿）{/if}
           </label>
          {/each}
         </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
  import {store} from '../src/lib/store.svelte';
  import {router,courseHref,coursePageHref} from '../src/lib/router.svelte';
+ import {sessionTitle} from '../src/lib/session-title';
  import {groupWeeks,weekLabel} from '../src/lib/courses';
  import {weekStages,nextClass,currentWeeks,dayText,today,stageNames,stageWord,type StageName,type StageWeek,type Todo} from '../src/lib/week-stages';
 
@@ -60,11 +61,18 @@
  let {oncreate}:{oncreate:()=>void}=$props();
  const focus=$derived(recent[0]?.week??upcoming?.week??weeks.find(w=>w.id===router.lastCourse())??weeks[0]);
  const resume=$derived(recent[0]);
+ function weekSummary(w:StageWeek){
+  const count=w.files?.filter(f=>['ppt','reading','bb'].includes(f.role)).length??0;
+  return [w.week?'第 '+w.week+' 周':'',count+' 份材料',(w.sessions?.length??0)+' 节课堂'].filter(Boolean).join(' · ');
+ }
  function placeTitle(item:typeof resume){
   const w=item.week!;
   const parts=item.hash.split('/');
-  return item.workspace==='class'?w.sessions?.find(s=>s.id===parts[4])?.title||w.name:
-   w.files?.find(f=>f.id===parts[5])?.name.replace(/\.[a-z0-9]{2,5}$/i,'')||w.name;
+  if(item.workspace==='class'){
+   const session=w.sessions?.find(s=>s.id===parts[4]);
+   return session?sessionTitle(session):w.name;
+  }
+  return w.files?.find(f=>f.id===parts[5])?.name.replace(/\.[a-z0-9]{2,5}$/i,'')||w.name;
  }
  let page=$state<'courses'|'recent'|'semester'>('courses');
  const views=[['courses','我的课程'],['recent','最近打开'],['semester','学期进度']] as const;
@@ -92,8 +100,8 @@
     {#if focus}
      <strong>{resume?resume.workspace==='class'?'上次课堂':'上次读到':upcoming?'即将上课':'最近一周'} <i>／</i> {courseName(focus.courseId)}</strong>
      <h2 title={resume?placeTitle(resume):focus.name}>{resume?placeTitle(resume):focus.name}</h2>
-     <p>{resume?weekLabel(focus):upcoming?dayText(upcoming.session.date!)+' · '+(upcoming.session.title||upcoming.session.type):weekLabel(focus)}
-      {#if resume?.hash.match(/\/p\/\d+$/)} · 第 {resume.hash.split('/').at(-1)} 页{/if}
+     <p>{resume?weekLabel(focus):upcoming?dayText(upcoming.session.date!)+' · '+sessionTitle(upcoming.session):weekSummary(focus)}
+      {#if resume?.hash.match(/\/p\/\d+$/)} · 第 {resume.hash.split('/').at(-1)} {resume.workspace==='class'?'段':'页'}{/if}
      </p>
      <a class="btn btn-lg btn-primary" href={resume?.hash||courseHref(focus.id,'overview')}>{resume?resume.workspace==='class'?'回到课堂':'继续阅读':'进入本周'}<span aria-hidden="true"></span></a>
     {:else if store.courses.length}

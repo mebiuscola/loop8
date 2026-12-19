@@ -17,7 +17,7 @@
  import {taskEntries} from '../../src/lib/status';
  import {MAX_WEEK,weekLabel} from '../../src/lib/courses';
  import Menu from '../../src/components/Menu.svelte';
- import {weekStages,weekClassDay,prepKind,hasCourseText,dayText,daysUntil,countdown,stageNames,sessionName,type StageName,type NextStep} from '../../src/lib/week-stages';
+ import {weekStages,weekClassDay,prepKind,prepParts,hasCourseText,dayText,daysUntil,countdown,stageNames,sessionName,type StageName,type NextStep} from '../../src/lib/week-stages';
 
  let {project}:{project:Project}=$props();
  const fail=(e:unknown)=>e instanceof ApiError?e.message:String(e);
@@ -283,9 +283,9 @@
     <div class="section-line prep">
      <div>
       <h3>课前问题</h3>
-      <p class="note">{#if project.prep?.total}{project.prep.total} 道题 · {project.prep.final}/{project.prep.total} 已定稿{project.prep.bbChanged?' · 课程说明已变化':''}{:else if hasCourseText(project)}可从课程说明中找题{:else}填写课程说明或添加 MD、TXT 文件后即可找题{/if}</p>
+      <p class="note">{#if project.prep?.total}{prepParts(project.prep)}{project.prep.bbChanged?' · 课程说明已变化':''}{:else if hasCourseText(project)}可从课程说明中找题{:else}填写课程说明或添加 MD、TXT 文件后即可找题{/if}</p>
      </div>
-     <StatusBadge kind={prepState} text={prepState==='done'?'已定稿':prepState==='running'?'进行中':'未开始'}/>
+     <StatusBadge kind={prepState} text={prepState==='done'?'已找题':'未开始'}/>
      <a class="btn" href={courseHref(project.id,'prep')}>打开</a>
     </div>
    </section>

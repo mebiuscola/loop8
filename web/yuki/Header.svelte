@@ -160,7 +160,7 @@
   .brand{margin:0;font-size:22px;gap:4px}
   .primary>a:not(.brand),.primary>button{font-size:14px}
   .find :global(button[title^="搜索全部课程"]){width:36px;margin:0;background:transparent;border:0;padding:0;justify-content:center}
-  .find :global(button[title^="搜索全部课程"])::after,.tasks span{display:none}
+  .find :global(button[title^="搜索全部课程"])::after,.find :global(.label),.tasks span{display:none}
   .tasks :global(.panel){position:fixed;top:52px;right:12px}
   .utilities,.assist{gap:0}
   .tool{padding:0 8px}

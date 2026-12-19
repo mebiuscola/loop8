@@ -74,6 +74,7 @@ test('Yuki 书桌能新建课程和周，切换工作区和辅助面板，窄屏
  await ui.evaluate("document.querySelector('dialog[open]').dispatchEvent(new Event('cancel',{cancelable:true}));true");
  for(const width of [1100,820,390,320]){
   await ui.screenshot(width,820);
+  if(width<=800)assert.equal(await ui.evaluate(`document.querySelector('.topbar .find .label').getClientRects().length`),0,'窄屏搜索只用图标，避免与任务按钮重叠');
   await waitFor(ui,"document.documentElement.scrollWidth<=innerWidth&&document.querySelector('main').scrollWidth<=document.querySelector('main').clientWidth+1",{label:'书桌宽度 '+width});
  }
 });
@@ -129,6 +130,9 @@ test('Yuki 与原版打开同一周，按部分显示已找题，不把未回答
   assert.match(text,/已找题/);
   assert.doesNotMatch(text,/已定稿|未作答/);
  }
+ await click(ui,'书桌','nav a');
+ await waitText(ui,'叙事结构','.feature h2');
+ assert.doesNotMatch(await ui.evaluate("document.querySelector('.feature p').innerText"),/叙事结构/);
  await ui.evaluate(`location.hash='/w/${id}/prep/${q}';true`);
  await waitText(ui,'How does the text begin?','main .answer');
  assert.doesNotMatch(await ui.evaluate("document.querySelector('.study .strip').innerText"),/已定稿/);
