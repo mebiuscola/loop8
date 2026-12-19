@@ -3,7 +3,7 @@
 - 状态：审查中
 - 实现者：云端 Claude
 - 分支：`claude/project-thread-ib63x6-042`（建在卡 041 的分支 `claude/project-thread-ib63x6` 之上，用到卡 041 的拼段规则；PR 39 合并后再并入最新 main）
-- PR：见实现记录
+- PR：https://github.com/mebiuscola/loop8/pull/40
 - 本机验收（D:\classroom-test）：待验收
 - 用户批准：2026-12-19（卡 041 报告此问题后，用户回复"修"）
 
